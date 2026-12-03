@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import subprocess
 import sys
 import tempfile
@@ -40,14 +41,15 @@ TASK_OK = "# Active Task State\n\n## 1. Goal\nx\n## 2. Active Task\nx\n## 3. Que
 
 
 def run(files: dict[str, str]) -> list[str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     with tempfile.TemporaryDirectory() as root:
-        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True)
         for name, body in files.items():
             path = Path(root) / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(body)
-        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
-        result = subprocess.run([sys.executable, str(SCRIPT), root], capture_output=True, text=True)
+        subprocess.run(["git", "add", "-A"], cwd=root, env=env, check=True)
+        result = subprocess.run([sys.executable, str(SCRIPT), root], env=env, capture_output=True, text=True)
         return [line for line in result.stdout.splitlines() if not line.startswith("check-rules:")]
 
 

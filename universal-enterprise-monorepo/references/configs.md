@@ -1,0 +1,87 @@
+# Monorepo Configuration Examples (`universal-enterprise-monorepo`)
+
+Reference templates for pnpm + Turborepo monorepos. Adapt to your package manager or build runner.
+
+## Workspace Protocol & Catalogs (§3.2–3.4)
+
+`.npmrc`:
+```ini
+shamefully-hoist=false
+strict-peer-dependencies=true
+auto-install-peers=true
+```
+
+`pnpm-workspace.yaml`:
+```yaml
+packages:
+  - "apps/*"
+  - "packages/*"
+
+catalog:
+  typescript: "^5.5.0"
+  zod: "^3.23.0"
+  react: "^18.3.1"
+```
+
+`apps/web/package.json`:
+```json
+{
+  "dependencies": {
+    "@repo/types": "workspace:*",
+    "@repo/ui": "workspace:*",
+    "react": "catalog:",
+    "zod": "catalog:"
+  }
+}
+```
+
+## `turbo.json` (§4)
+
+```json
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["src/**", "package.json", "tsconfig.json"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "build/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": ["src/**", "tests/**", "tsconfig*.json"]
+    },
+    "lint": {
+      "inputs": ["src/**", "tests/**", ".eslintrc*", "biome.json"]
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "inputs": ["src/**", "tests/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}
+```
+
+## Shared `tsconfig.json` (§5.1)
+
+```json
+{
+  "extends": "@repo/config-typescript/node.json",
+  "compilerOptions": { "outDir": "./dist" },
+  "include": ["src/**/*"]
+}
+```
+
+## Docker Pruning (`turbo prune`, §6.2)
+
+```dockerfile
+FROM node:20-alpine AS installer
+WORKDIR /app
+COPY --from=builder /app/out/json/ .
+RUN pnpm install --frozen-lockfile
+COPY --from=builder /app/out/full/ .
+RUN pnpm turbo run build --filter=api
+```

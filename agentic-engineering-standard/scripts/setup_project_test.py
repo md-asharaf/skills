@@ -11,16 +11,17 @@ SCRIPT = Path(__file__).with_name("setup-project.sh")
 SKILLS_SOURCE = Path(__file__).resolve().parents[2]
 DETECTOR = runpy.run_path(str(SCRIPT.with_name("detect-project.py")))
 TASK = "# Active Task State\n\n## 1. Goal\nx\n## 2. Active Task\nx\n## 3. Queued Tasks\nx\n## 4. Waiting on User / Blockers\nx\n"
+CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
 def run(files: dict[str, str], check: bool = True) -> tuple[int, str]:
     with tempfile.TemporaryDirectory() as root:
-        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
         for name, body in files.items():
             path = Path(root) / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(body)
-        environment = os.environ | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root}
+        environment = CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root}
         command = ["bash", str(SCRIPT)]
         if check:
             command.append("--check")
@@ -36,8 +37,8 @@ def run(files: dict[str, str], check: bool = True) -> tuple[int, str]:
 
 def created_pointers() -> tuple[int, str, dict[str, str]]:
     with tempfile.TemporaryDirectory() as root:
-        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-        environment = os.environ | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root}
+        subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
+        environment = CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root}
         result = subprocess.run(
             ["bash", str(SCRIPT), root],
             capture_output=True,
@@ -56,8 +57,8 @@ def created_pointers() -> tuple[int, str, dict[str, str]]:
 
 def configured_setup_check(mode: str) -> tuple[int, str]:
     with tempfile.TemporaryDirectory() as root:
-        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-        environment = os.environ | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root}
+        subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
+        environment = CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root}
         subprocess.run(
             ["bash", str(SCRIPT), root],
             capture_output=True,
@@ -330,7 +331,7 @@ def main() -> int:
         "legacy/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n',
     }
     with tempfile.TemporaryDirectory() as root:
-        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
         for name, body in ignored_case.items():
             path = Path(root, name)
             path.parent.mkdir(parents=True, exist_ok=True)
