@@ -37,14 +37,15 @@ Shared code rules (zero comments, strict types, zero suppressions, plain naming)
 
 ### 2.3 One Responsibility per File Kind
 - **Controller:** Protocol handling, DTO validation, status mapping. Makes **at most one domain service call** per route handler (auth/guard middleware excluded). Never touches repositories or DB.
-- **Domain Service:** Use cases, rules, state transitions, port calls. Never contains SQL text, DB clients, HTTP SDKs, or filesystem I/O.
+- **Domain Service:** Use cases, rules, state transitions, port calls. Never contains SQL text, DB clients, HTTP SDKs, or filesystem I/O. A method that forwards to its own repository is expected (controllers never reach repositories). A method that only passes its arguments to another service is a pass-through: delete it and let the caller inject that service, except at a module's public entry point that other modules call (Facade) or in a port implementation (Adapter).
 - **Repository:** Sole persistence boundary (one per aggregate root). Maps DB `snake_case` rows to `camelCase` domain models. Never decides authorization or leaks query builders.
 - **Port (`<module>.ports.ts`):** Pure interface/DI contract, zero implementation.
 - **Adapter:** Concrete port implementation in `@infra` or adapter folder.
-- **DTO (`<module>.dto.ts`):** Wire shape & input validation. **Terminates at the Controller** — never imported, accepted, or returned by services, repositories, interfaces, or utilities.
+- **Job Handler:** Runs one queued job type: parses its versioned payload, calls domain services, and returns a result. Registered with the job registry; never contains SQL or business rules; the only place a provider call runs (through an adapter).
+- **DTO (`dto/<name>.dto.ts`):** Wire shape & input validation. **Terminates at the Controller** — never imported, accepted, or returned by services, repositories, interfaces, or utilities.
 - **Constants (`<module>.constants.ts`):** Plain literals/maps only; zero functions or schema/validator builders.
-- **Pure Util (`<module>.util.ts`):** Deterministic helpers with zero DB, network, or filesystem I/O.
-- **One Class per Class File:** Module, controller, service, repository, and guard files declare at most one class and zero top-level functions outside it (helpers become private methods or move to `<module>.util.ts`; plain constants allowed).
+- **Pure Util (`utils/<name>.util.ts`):** Deterministic helpers with zero DB, network, or filesystem I/O.
+- **One Class per Class File:** Module, controller, service, repository, and guard files declare at most one class and zero top-level functions outside it (helpers become private methods or move to a `utils/` file; plain constants allowed).
 
 ### 2.4 SOLID Laws for Services
 - Split classes serving distinct business actors (SRP by reason to change, not line count).
@@ -72,7 +73,7 @@ Shared code rules (zero comments, strict types, zero suppressions, plain naming)
 ## 3. Module Anatomy & Boundary Hygiene
 
 ### 3.1 Single-File vs. Layer Folder Rule
-- Allowed module root files: `index.ts`, `<module>.{module,controller,service,repository,interface,ports,errors,constants,dto,util}.ts`.
+- Allowed module root files: `index.ts`, `<module>.{module,controller,service,repository,interface,ports,errors,constants}.ts`. DTOs live in `dto/`, pure helpers in `utils/`, and job handlers in `jobs/`, even when there is only one file.
 - Exactly 1 controller, service, or repository lives at the module root (`<module>.<kind>.ts`). Use `controllers/`, `services/`, or `repositories/` **only when 2+ files of that kind exist**. A layer subfolder with only 1 file is a defect. Multi-file names are kebab-case matching their class.
 
 ### 3.2 Direct Contract Imports (Anti-Barrel Law)
