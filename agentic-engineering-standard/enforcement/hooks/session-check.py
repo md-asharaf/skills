@@ -6,21 +6,14 @@ import sys
 from pathlib import Path
 
 REQUIRED = [".skills", "TASK.md", "AGENTS.md", "docs/AUDIT_BACKLOG.md"]
-MEMORY_AND_AGENTIC_FILES = (
+MEMORY_FILES = (
     "TASK.md",
     "SPEC.md",
     "AGENTS.md",
-    "CLAUDE.md",
-    "GEMINI.md",
-    ".github/copilot-instructions.md",
-    ".cursor/rules/standards.mdc",
     "docs/README.md",
     "docs/BACKLOG.md",
     "docs/AUDIT_BACKLOG.md",
     "docs/DECISIONS.md",
-    ".agents/hooks.json",
-    ".claude/settings.json",
-    ".cursor/hooks.json",
 )
 SKILLS = Path.home() / "coding" / "skills"
 STANDARD = SKILLS / "agentic-engineering-standard"
@@ -79,7 +72,7 @@ def machine_drift(cli: str) -> list[str]:
 
 def git_tracking_drift(root: Path) -> list[str]:
     notes: list[str] = []
-    existing = [rel for rel in MEMORY_AND_AGENTIC_FILES if (root / rel).exists()]
+    existing = [rel for rel in MEMORY_FILES if (root / rel).exists()]
     if not existing:
         return notes
     ignored_res = subprocess.run(
@@ -90,7 +83,7 @@ def git_tracking_drift(root: Path) -> list[str]:
     )
     ignored = {line.strip() for line in ignored_res.stdout.splitlines() if line.strip()} if ignored_res.returncode in (0, 1) else set()
     if ignored:
-        notes.append(f"Key project memory or agentic files are gitignored ({', '.join(sorted(ignored))}).")
+        notes.append(f"Core project memory files are gitignored ({', '.join(sorted(ignored))}).")
     has_head = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "HEAD"], capture_output=True, text=True).returncode == 0
     if has_head:
         candidates = [rel for rel in existing if rel not in ignored]
@@ -99,7 +92,7 @@ def git_tracking_drift(root: Path) -> list[str]:
             tracked = {line.strip() for line in tracked_res.stdout.splitlines() if line.strip()} if tracked_res.returncode == 0 else set()
             untracked = [rel for rel in candidates if rel not in tracked]
             if untracked:
-                notes.append(f"Untracked project memory/agentic files ({', '.join(untracked)}); stage and commit them.")
+                notes.append(f"Untracked project memory files ({', '.join(untracked)}); stage and commit them.")
     return notes
 
 

@@ -171,7 +171,7 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
         )
         Path(root, "scripts").mkdir(exist_ok=True)
         gate = ""
-        if mode == "valid" or mode == "staged-only-secret":
+        if mode in ("valid", "staged-only-secret", "differing-rules", "split-ci-mismatch"):
             gate = (
                 "#!/usr/bin/env bash\n"
                 "case \"${1:-staged}\" in\n"
@@ -181,6 +181,24 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
                 "    ;;\n"
                 "  ci)\n"
                 "    python3 scripts/checks/check-rules.py\n"
+                "    ;;\n"
+                "  *) exit 2 ;;\n"
+                "esac\n"
+            )
+        elif mode in ("split-ci", "split-ci-partial"):
+            gate = (
+                "#!/usr/bin/env bash\n"
+                "case \"${1:-staged}\" in\n"
+                "  staged)\n"
+                "    gitleaks git --staged\n"
+                "    python3 scripts/checks/check-rules.py --staged\n"
+                "    ;;\n"
+                "  static)\n"
+                "    gitleaks git --redact --no-banner .\n"
+                "    python3 scripts/checks/check-rules.py\n"
+                "    ;;\n"
+                "  runtime)\n"
+                "    echo ok\n"
                 "    ;;\n"
                 "  *) exit 2 ;;\n"
                 "esac\n"
@@ -221,6 +239,18 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
             )
         elif mode == "staged-only-secret":
             workflow = "name: verify\njobs:\n  verify:\n    steps:\n      - run: ./scripts/gates.sh ci\n"
+        elif mode == "split-ci":
+            workflow = (
+                "name: verify\njobs:\n  static:\n    steps:\n      - run: ./scripts/gates.sh static\n"
+                "  runtime:\n    steps:\n      - run: ./scripts/gates.sh runtime\n"
+            )
+        elif mode == "split-ci-partial":
+            workflow = "name: verify\njobs:\n  static:\n    steps:\n      - run: ./scripts/gates.sh static\n"
+        elif mode == "split-ci-mismatch":
+            workflow = (
+                "name: verify\njobs:\n  static:\n    steps:\n      - run: ./scripts/gates.sh static\n"
+                "  runtime:\n    steps:\n      - run: ./scripts/gates.sh runtime\n"
+            )
         else:
             workflow = (
             "name: verify\njobs:\n  verify:\n    steps:\n"
@@ -228,6 +258,8 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
             "      - run: ./scripts/gates.sh ci\n"
             )
         Path(root, ".github/workflows/verify.yml").write_text(workflow)
+        if mode == "differing-rules":
+            Path(root, "scripts/checks/check-rules.py").write_text("import sys\nsys.exit(0)\n")
         Path(root, "cspell.json").write_text("{}\n" if mode == "inert" else '{"flagWords":[]}\n')
         Path(root, ".eslintrc.json").write_text('{"note":"catch-or-return"}\n')
         result = subprocess.run(
@@ -431,6 +463,27 @@ def main() -> int:
     check("CI does not run scripts/gates.sh ci" in output and "CI does not run gitleaks git" in output, "decoy CI commands: expected setup check failure")
     status, output = configured_setup_check("valid")
     check(status == 0 and "Setup check passed" in output, f"configured gates: expected setup check success, got exit {status}")
+    status, output = configured_setup_check("split-ci")
+    check(status == 0 and "Setup check passed" in output, f"split static+runtime CI: expected setup check success, got {status}: {output}")
+    status, output = configured_setup_check("split-ci-partial")
+    check(status != 0 and "CI does not run scripts/gates.sh ci" in output, f"partial split CI without runtime must fail: {output}")
+    status, output = configured_setup_check("split-ci-mismatch")
+    check(status != 0 and "CI does not run scripts/gates.sh ci" in output, f"split CI against ci-only gates.sh must fail: {output}")
+    status, output = configured_setup_check("differing-rules")
+    check(status == 0 and "Optional update: scripts/checks/check-rules.py differs from the skills copy" in output, f"differing check-rules should advise without failing check: {status} {output}")
+    _, parent_ignored_out = run({
+        ".gitignore": ".skills\n.agents/\n.claude/\n.codex/\n.cursor/\nCLAUDE.md\nGEMINI.md\n.github/copilot-instructions.md\n",
+        "AGENTS.md": "rules\n",
+        "CLAUDE.md": "@AGENTS.md\n",
+        "GEMINI.md": "@AGENTS.md\n",
+        ".github/copilot-instructions.md": "AGENTS.md\n",
+        ".claude/settings.json": "{}\n",
+        ".agents/hooks.json": "{}\n",
+        "TASK.md": TASK,
+    })
+    for bridge in (".agents/skills/", ".claude/skills", ".codex/skills", ".cursor/skills"):
+        check(f"{bridge} in .gitignore" not in parent_ignored_out, f"parent directory ignore must satisfy {bridge}: {parent_ignored_out}")
+    check("cross-device continuity is unverified" not in parent_ignored_out, f"ignored vendor shims must not fire memory warning: {parent_ignored_out}")
     profile_cases = [
         ("Rust UI", {"Cargo.toml": "[dependencies]\nyew = \"1\"\n"}, {"frontend"}, {"rust"}),
         ("Android Gradle UI", {"build.gradle.kts": "plugins { id(\"com.android.application\") }"}, {"frontend"}, {"jvm"}),

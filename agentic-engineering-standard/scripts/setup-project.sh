@@ -87,6 +87,19 @@ has_gate_invocation() {
   return 1
 }
 
+gates_has_ci() {
+  [ -f scripts/gates.sh ] && grep -Eq '^[[:space:]]*ci\)' scripts/gates.sh
+}
+
+gates_has_split() {
+  [ -f scripts/gates.sh ] && grep -Eq '^[[:space:]]*static\)' scripts/gates.sh && grep -Eq '^[[:space:]]*runtime\)' scripts/gates.sh
+}
+
+has_ci_gate_invocation() {
+  { has_gate_invocation ci "$@" && gates_has_ci; } && return 0
+  has_gate_invocation static "$@" && has_gate_invocation runtime "$@" && gates_has_split
+}
+
 gate_branch() {
   local mode="$1"
   [ -f scripts/gates.sh ] || return 0
@@ -101,8 +114,13 @@ has_secret_scan() {
       return 0
     fi
   done
-  if has_gate_invocation ci "$@" && [ -x scripts/gates.sh ] && gate_branch ci | grep -Eq '^[[:space:]]*gitleaks[[:space:]]+git([[:space:]]|$)'; then
-    return 0
+  if [ -x scripts/gates.sh ]; then
+    if has_gate_invocation ci "$@" && gates_has_ci && gate_branch ci | grep -Eq '^[[:space:]]*gitleaks[[:space:]]+git([[:space:]]|$)'; then
+      return 0
+    fi
+    if has_gate_invocation static "$@" && has_gate_invocation runtime "$@" && gates_has_split && gate_branch static | grep -Eq '^[[:space:]]*gitleaks[[:space:]]+git([[:space:]]|$)'; then
+      return 0
+    fi
   fi
   return 1
 }
@@ -113,16 +131,24 @@ fi
 
 ensure_gitignore() {
   local entry="$1" pattern="$2"
-  if ! grep -qxE "$pattern" .gitignore 2>/dev/null; then
-    if [ "$MODE" = "check" ]; then
-      MISSING+=("${entry} in .gitignore")
-    else
-      if [ -s .gitignore ] && [ "$(tail -c1 .gitignore | wc -l)" -eq 0 ]; then
-        printf '\n' >> .gitignore
-      fi
-      printf '%s\n' "$entry" >> .gitignore
-      CREATED+=("${entry} in .gitignore")
+  local check_path="${entry%/}"
+  if grep -qxE "$pattern" .gitignore 2>/dev/null; then
+    return 0
+  fi
+  if git rev-parse --git-dir >/dev/null 2>&1 && {
+    git -c core.excludesFile=/dev/null check-ignore -q --no-index "$entry" 2>/dev/null \
+      || git -c core.excludesFile=/dev/null check-ignore -q --no-index "$check_path" 2>/dev/null
+  }; then
+    return 0
+  fi
+  if [ "$MODE" = "check" ]; then
+    MISSING+=("${entry} in .gitignore")
+  else
+    if [ -s .gitignore ] && [ "$(tail -c1 .gitignore | wc -l)" -eq 0 ]; then
+      printf '\n' >> .gitignore
     fi
+    printf '%s\n' "$entry" >> .gitignore
+    CREATED+=("${entry} in .gitignore")
   fi
 }
 
@@ -552,7 +578,7 @@ EOF
 if [ ! -f scripts/checks/check-rules.py ]; then
   if [ "$MODE" = "check" ]; then MISSING+=("scripts/checks/check-rules.py (language-independent rule check)"); else mkdir -p scripts/checks; cp "${SCRIPTS}/check-rules.py" scripts/checks/check-rules.py; chmod +x scripts/checks/check-rules.py; CREATED+=("scripts/checks/check-rules.py"); fi
 elif ! cmp -s "${SCRIPTS}/check-rules.py" scripts/checks/check-rules.py; then
-  MISSING+=("scripts/checks/check-rules.py is older than the skills copy: cp ${SCRIPTS}/check-rules.py scripts/checks/ (a gate file: the owner approves)")
+  OWNER+=("Optional update: scripts/checks/check-rules.py differs from the skills copy (cp ${SCRIPTS}/check-rules.py scripts/checks/ after reviewing diff)")
 fi
 
 for dir in docs/designs docs/reports; do
@@ -634,9 +660,12 @@ if any_file_exists "${CI_FILES[@]}"; then
 else
   MISSING+=("CI that runs the gates (templates in ${ENFORCEMENT}/ci: verify.yml for GitHub, gitlab-ci.yml, bitbucket-pipelines.yml, Jenkinsfile)")
 fi
+has_ci_branches() {
+  gates_has_ci || gates_has_split
+}
 if [ ! -x scripts/gates.sh ]; then
   MISSING+=("scripts/gates.sh with 'staged' and 'ci' modes, called by both the pre-commit hook and CI (template: ${ENFORCEMENT}/templates/gates.sh)")
-elif ! grep -Eq '^[[:space:]]*staged\)' scripts/gates.sh || ! grep -Eq '^[[:space:]]*ci\)' scripts/gates.sh; then
+elif ! grep -Eq '^[[:space:]]*staged\)' scripts/gates.sh || ! has_ci_branches; then
   MISSING+=("scripts/gates.sh is missing staged or ci modes")
 elif grep -Eq 'fill_in|REPLACE_WITH_TOOLCHAIN|Replace this step' scripts/gates.sh; then
   MISSING+=("scripts/gates.sh still contains an unfilled gate placeholder")
@@ -647,7 +676,26 @@ fi
 branch_runs_rules() {
   gate_branch "$1" | grep -Eq '^[[:space:]]*(python3([[:space:]]+-[A-Za-z]+)*[[:space:]]+(\./)?scripts/checks/check-rules\.py|(\./)?scripts/checks/check-rules\.py|((node|npx|pnpm|bun|npm)[[:space:]].*verify-all\.mjs|make[[:space:]]+check|nox|mage))([[:space:]]|$)'
 }
-if [ -x scripts/gates.sh ] && { ! branch_runs_rules staged || ! branch_runs_rules ci; }; then
+ci_branch_runs_rules() {
+  if any_file_exists "${CI_FILES[@]}"; then
+    if has_gate_invocation ci "${CI_FILES[@]}"; then
+      gates_has_ci && branch_runs_rules ci && return 0
+      return 1
+    fi
+    if has_gate_invocation static "${CI_FILES[@]}" && has_gate_invocation runtime "${CI_FILES[@]}"; then
+      gates_has_split && { branch_runs_rules static || branch_runs_rules runtime; } && return 0
+      return 1
+    fi
+  fi
+  if gates_has_ci; then
+    branch_runs_rules ci && return 0
+  fi
+  if gates_has_split; then
+    { branch_runs_rules static || branch_runs_rules runtime; } && return 0
+  fi
+  return 1
+}
+if [ -x scripts/gates.sh ] && { ! branch_runs_rules staged || ! ci_branch_runs_rules; }; then
   MISSING+=("scripts/gates.sh does not run scripts/checks/check-rules.py")
 fi
 HOOK_FILES=(.husky/pre-commit lefthook.yml lefthook.yaml .pre-commit-config.yaml .git/hooks/pre-commit)
@@ -681,7 +729,7 @@ fi
 if [ "$has_commit_msg" -eq 0 ]; then
   MISSING+=("commit-msg hook, single-line Conventional Commit (template: ${ENFORCEMENT}/templates/commit-msg)")
 fi
-if any_file_exists "${CI_FILES[@]}" && ! has_gate_invocation ci "${CI_FILES[@]}"; then
+if any_file_exists "${CI_FILES[@]}" && ! has_ci_gate_invocation "${CI_FILES[@]}"; then
   MISSING+=("CI does not run scripts/gates.sh ci")
 fi
 if any_file_exists "${CI_FILES[@]}" && ! has_secret_scan "${CI_FILES[@]}"; then
@@ -747,28 +795,26 @@ if [ -f AGENTS.md ]; then
     MISSING+=("project rules or memory checks failed (see check-rules.py output above)")
   fi
 fi
-TRACKED_MEMORY_AND_AGENTIC=(
-  AGENTS.md CLAUDE.md GEMINI.md .github/copilot-instructions.md .cursor/rules/standards.mdc
-  .agents/hooks.json .claude/settings.json .cursor/hooks.json
-  TASK.md SPEC.md docs/README.md docs/BACKLOG.md docs/AUDIT_BACKLOG.md docs/DECISIONS.md
+CORE_MEMORY_FILES=(
+  AGENTS.md TASK.md SPEC.md docs/README.md docs/BACKLOG.md docs/AUDIT_BACKLOG.md docs/DECISIONS.md
 )
-for path in "${TRACKED_MEMORY_AND_AGENTIC[@]}"; do
+for path in "${CORE_MEMORY_FILES[@]}"; do
   if [ -e "$path" ] && git check-ignore -q "$path"; then
     LOCAL_ONLY=1
   fi
 done
 if [ "$LOCAL_ONLY" -eq 1 ]; then
-  OWNER+=("Key guidance or memory files are ignored by Git; cross-device continuity is unverified until approved files are tracked")
+  OWNER+=("Core guidance or memory files (AGENTS.md, SPEC.md, TASK.md, docs/) are ignored by Git; cross-device continuity is unverified until approved files are tracked")
 fi
 if git rev-parse --verify HEAD >/dev/null 2>&1; then
   UNTRACKED_META=()
-  for path in "${TRACKED_MEMORY_AND_AGENTIC[@]}"; do
+  for path in "${CORE_MEMORY_FILES[@]}"; do
     if [ -e "$path" ] && ! git check-ignore -q "$path" && ! git ls-files --error-unmatch "$path" >/dev/null 2>&1; then
       UNTRACKED_META+=("$path")
     fi
   done
   if [ ${#UNTRACKED_META[@]} -gt 0 ]; then
-    OWNER+=("Track project memory and agentic files in Git: git add ${UNTRACKED_META[*]}")
+    OWNER+=("Track project memory in Git: git add ${UNTRACKED_META[*]}")
   fi
 fi
 
@@ -781,10 +827,18 @@ fi
 if [ ! -e "$HOME/.claude/agents/standards-reviewer.md" ]; then
   OWNER+=("Link the reviewer agent: run ${SCRIPTS}/install-machine.sh")
 fi
-if git remote get-url origin >/dev/null 2>&1 || [ -n "$(git remote 2>/dev/null)" ]; then
+HAS_UNPUSHED=0
+if [ ${#CREATED[@]} -gt 0 ] || [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+  HAS_UNPUSHED=1
+elif [ "$(git rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)" -gt 0 ]; then
+  HAS_UNPUSHED=1
+fi
+if [ "$MODE" = "setup" ] && { git remote get-url origin >/dev/null 2>&1 || [ -n "$(git remote 2>/dev/null)" ]; }; then
   OWNER+=("On the remote: protect the default branch, require the CI check, require your review for .github/ changes")
 fi
-OWNER+=("Push yourself after reading the diff: ! git push")
+if [ "$HAS_UNPUSHED" -eq 1 ]; then
+  OWNER+=("Push yourself after reading the diff: ! git push")
+fi
 
 echo "Project setup report ($(pwd), mode: ${MODE})"
 echo "Detected: ${ECOSYSTEMS}; server parts: ${BACKEND_DIRS[*]:-none}; UI parts: ${FRONTEND_DIRS[*]:-none}"
