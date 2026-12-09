@@ -28,7 +28,7 @@ Use the project's shared UI primitives for interactive controls, forms, cards, b
 - Select from the primitive's defined props (`variant`, `intent`/`tone`, `size`, `density`, `elevation`). Never override colors, borders, or paddings via ad-hoc `className` utilities on a primitive; if a new visual variant is needed, add it to the primitive itself with light/dark tokens.
 
 ### 1.3 Project Primitive Lookup
-Follow the repository's directory `CLAUDE.md` component lookup table (e.g. `apps/web/CLAUDE.md`) for exact primitive paths before adding any new UI element.
+Follow the repository's `AGENTS.md` / directory `CLAUDE.md` component lookup table (e.g. `apps/web/CLAUDE.md`) for exact primitive paths before adding any new UI element.
 
 ---
 
@@ -44,7 +44,7 @@ Never bypass primitive ergonomics with ad-hoc children:
 
 ## 3. Five Mandatory View Lifecycle States
 
-Every page, table, drawer, modal, and async widget must explicitly handle all 5 states:
+Every async data view, page, table, drawer, modal, and widget must explicitly handle all applicable lifecycle states (`Loading`, `Success`, `Empty`, `Pending`, `Error`):
 
 | State | Trigger | Mandatory Behavior |
 | :--- | :--- | :--- |
@@ -129,7 +129,7 @@ Keep headers clean; show a docked bottom selection bar when `>= 1` rows are sele
 Navigation, labels, empty states, helper text, and error messages must read cleanly to a non-technical user.
 
 ### 6.2 Developer Jargon Ban
-- **Banned in user-facing UI text:** `UUID`, `ID` (use *"Order #"*, *"Reference"*), `Slug` (use *"Web address"*), `Database`, `Entity`, `Null`, `Undefined`, `Payload`, `Mutation`, `Tenant`, `Control Plane`, `API endpoint`, `Failed to fetch`, `500 Internal Server Error`.
+- **Banned in user-facing UI text:** `UUID`, internal record `ID` (use *"Order #"*, *"Reference"*; standard domain labels like *"Tax ID"* are allowed when specified), `Slug` (use *"Web address"*), `Database`, `Entity`, `Null`, `Undefined`, `Payload`, `Mutation`, `Tenant`, `Control Plane`, `API endpoint`, `Failed to fetch`, `500 Internal Server Error`.
 
 ---
 
@@ -147,8 +147,8 @@ Navigation, labels, empty states, helper text, and error messages must read clea
 ## 8. Visual Verification Gate
 
 Static checks do not prove layout or contrast. Visually inspect screenshots of changed views across:
-1. **Viewports:** Desktop (`1280px+`) and mobile (`320px–375px`, zero horizontal overflow).
-2. **Themes:** Light mode and Dark mode.
+1. **Viewports:** Desktop (`1280px+`) and mobile (`320px–375px`, zero horizontal overflow) when responsive layout is supported.
+2. **Themes:** Supported color modes (light and dark when the application themes both).
 3. **States:** Loading skeleton, populated success, empty, and error recovery states.
 
 ---

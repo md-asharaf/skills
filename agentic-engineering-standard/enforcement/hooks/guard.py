@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+from __future__ import annotations
+
 import argparse
 import json
 import re
@@ -7,6 +9,7 @@ from pathlib import Path
 
 PROTECTED_PATHS = [
     r"/etc/claude-code",
+    r"/Library/Application Support/ClaudeCode",
     r"managed-settings\.json",
     r"agentic-engineering-standard/enforcement/",
     r"HARD-RULES\.md",
@@ -55,6 +58,7 @@ TOOL_ACTIONS = {
     "bash": "shell",
     "run_command": "shell",
     "shell": "shell",
+    "shell_exec": "shell",
     "execute_command": "shell",
     "terminal": "shell",
     "local_shell": "shell",
@@ -63,13 +67,18 @@ TOOL_ACTIONS = {
     "write": "write",
     "multiedit": "write",
     "notebookedit": "write",
+    "edit_notebook": "write",
     "edit_file": "write",
     "write_file": "write",
     "write_to_file": "write",
+    "write_blob": "write",
+    "file_change": "write",
     "replace_file_content": "write",
     "multi_replace_file_content": "write",
     "strreplace": "write",
     "delete": "write",
+    "delete_directory": "write",
+    "move": "write",
     "apply_patch": "write",
     "create_file": "write",
     "patch": "write",
@@ -92,8 +101,7 @@ PATCH_KEYS = ("patch", "input")
 PATCH_PATH = re.compile(r"^(?:\*\*\* (?:(?:Update|Add|Delete) File|Move to): |\+\+\+ (?:[ab]/)?)(.+)$", re.MULTILINE)
 
 WRITE_MARKERS = [
-    r"(^|\s)-i(\s|$)",
-    r"--in-place",
+    r"\b(?:sed|perl|ruby|python[23]?)\b[^|;&\n]*\s-i(?:\S*)?(?:\s|$)|--in-place",
     r"(?<![<>&0-9])>{1,2}(?!&)",
     r"\btee\b",
     r"\bmv\b",
@@ -108,12 +116,13 @@ WRITE_MARKERS = [
 ]
 
 GIT_COMMAND = re.compile(
-    r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*git(?:\s+(?:-[Cc]\s+\S+|-[pP]|--[a-zA-Z0-9-]+(?:=\S+)?))*\s+(?P<rest>.*)$"
+    r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:(?:/[\w./-]+/)?git)(?:\s+(?:-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|-[pP]|--[a-zA-Z0-9-]+(?:=(?:\"[^\"]*\"|'[^']*'|\S+))?))*\s+(?P<rest>.*)$"
 )
 
 GIT_DENY = [
     (r"^push\b", "Pushing is done by the user after reviewing the diff. Ask the user to run `! git push`."),
     (r"^commit\b.*\s-[a-zA-Z]*n[a-zA-Z]*(\s|$)", "`git commit -n` skips hooks; hooks are never bypassed."),
+    (r"^commit\b.*\s--no-verify(\s|$)", "Hooks are never bypassed."),
     (r"^filter-(branch|repo)\b", "Rewriting history needs the user."),
     (r"^config\b.*\bcore\.hooksPath\b", "Hooks are never redirected."),
 ]
@@ -123,7 +132,7 @@ GIT_ASK = [
     (r"^rebase\b", "Rewrites history."),
     (r"^clean\b.*\s-[a-zA-Z]*f", "Deletes untracked files."),
     (r"^checkout\b\s+(--\s|\.\s*$)", "Discards changes."),
-    (r"^restore\b", "Discards changes."),
+    (r"^restore\b(?![^#\n]*--staged\b)|^restore\b.*(?:--worktree|-W\b)", "Discards changes."),
     (r"^branch\b.*\s-D\b", "Deletes a branch."),
 ]
 
@@ -146,28 +155,128 @@ MIGRATIONS = (
 )
 
 DENY = [
-    (r"--no-verify", "Hooks are never bypassed."),
-    (r"(^|\s)HUSKY=0\b|\bHUSKY_SKIP|\bSKIP=\S|\bPRE_COMMIT_ALLOW_NO_CONFIG|\bLEFTHOOK=0\b", "Hooks are never bypassed."),
+    (r"(?:^|\s)--no-verify(?:\s|$)", "Hooks are never bypassed."),
+    (r"(^|\s)HUSKY=0\b|\bHUSKY_SKIP|\bPRE_COMMIT_ALLOW_NO_CONFIG|\bLEFTHOOK=0\b|\bSKIP=\S+.*\b(git\s+commit|pre-commit|lefthook|husky)\b", "Hooks are never bypassed."),
     (MIGRATIONS, "Migrations and schema changes against a database are applied by the user."),
-    (r"--dangerously-skip-permissions", "Permission checks are never bypassed."),
+    (r"(?:^|\s)--dangerously-skip-permissions(?:\s|$)", "Permission checks are never bypassed."),
 ]
 
 ASK = [
     (r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*f|\brm\s+-[a-zA-Z]*f[a-zA-Z]*r", "Deletes files recursively."),
-    (r"(^|[;&|]\s*)(psql|pg_restore|dropdb|mysql|mongosh|mongo|redis-cli|sqlcmd|sqlite3)\b", "Runs commands against a database."),
+    (r"(?:^|\s)(psql|pg_restore|dropdb|mysql|mongosh|mongo|redis-cli|sqlcmd|sqlite3(?!\s+:memory:))\b", "Runs commands against a database."),
     (
-        r"(^|[;&|]\s*)("
-        r"(npm|pnpm|yarn|bun)\s+(add|install|i)\s+[^-\s]"
-        r"|(pnpm|npm)\s+.*\s(add|install)\s+[^-\s]"
-        r"|pip3?\s+install\s+(?!-r\b|-e\s+\.)[^-\s]|uv\s+(add|pip\s+install)|poetry\s+add|pipenv\s+install\s+[^-\s]"
-        r"|go\s+get\s|cargo\s+(add|install)\s|composer\s+require\s|bundle\s+add\s|gem\s+install\s"
+        r"(?:^|\s)("
+        r"(?:npm|pnpm|yarn|bun)\s+(?:add|install|i)\s+(?:-[A-Za-z]+\s+)*[^-\s]"
+        r"|(?:pnpm|npm)\s+(?:--filter\s+\S+\s+)*(?:add|install)\s+(?:-[A-Za-z]+\s+)*[^-\s]"
+        r"|pip3?\s+install\s+(?!-r\b|-e\s+\.)(?:-[A-Za-z]+\s+)*[^-\s]|uv\s+(?:add|pip\s+install\s+(?!-r\b|-e\s+\.)[^-\s])|poetry\s+add|pipenv\s+install\s+[^-\s]"
+        r"|go\s+get\s|cargo\s+(?:add|install)\s|composer\s+require\s|bundle\s+add\s|gem\s+install\s"
         r"|dotnet\s+add\s.*package|flutter\s+pub\s+add|dart\s+pub\s+add"
         r")",
         "Adds a dependency; new dependencies need the user's approval.",
     ),
 ]
 
-SEGMENT_SPLIT = re.compile(r"\n|;|&&|\|\||\||\$\(|`")
+DEVNULL_REDIRECT = re.compile(r"[0-9]*>>?\s*/dev/null(?:\s+[0-9]*>&[0-9]+)?")
+HEREDOC_BLOCK = re.compile(r"(<<-?\s*(['\"]?)([A-Za-z_]\w*)\2[^\n]*)\n.*?\n[ \t]*\3(?=\n|$)", re.DOTALL)
+READ_SEARCH_CMD = re.compile(r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:grep|rg|git\s+grep|echo|printf)\b")
+COMMIT_MSG_ARG = re.compile(r"(\s-(?:[a-zA-Z]*m|-message)(?:=|\s+))(?:'[^']*'|\"(?:\\.|[^\"])*\")")
+
+
+def extract_paren_expr(text: str, start: int) -> int:
+    depth = 1
+    j = start
+    quote: str | None = None
+    length = len(text)
+    while j < length and depth > 0:
+        c = text[j]
+        if quote:
+            if c == "\\" and quote == '"' and j + 1 < length:
+                j += 2
+                continue
+            if c == quote:
+                quote = None
+            j += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+        elif c == "\\" and j + 1 < length:
+            j += 2
+            continue
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        j += 1
+    return j
+
+
+def split_shell_segments(command: str) -> list[str]:
+    cleaned = HEREDOC_BLOCK.sub(r"\1", command)
+    segments: list[str] = []
+    extra_segments: list[str] = []
+    current: list[str] = []
+    quote: str | None = None
+    i = 0
+    length = len(cleaned)
+    while i < length:
+        ch = cleaned[i]
+        if quote:
+            if quote == '"' and cleaned.startswith("$(", i):
+                end = extract_paren_expr(cleaned, i + 2)
+                inner = cleaned[i + 2 : end - 1 if end > i + 2 and cleaned[end - 1] == ")" else end]
+                extra_segments.extend(split_shell_segments(inner))
+                current.append(cleaned[i:end])
+                i = end
+                continue
+            if quote == '"' and ch == "`":
+                j = i + 1
+                while j < length and cleaned[j] != "`":
+                    j += 2 if cleaned[j] == "\\" and j + 1 < length else 1
+                extra_segments.extend(split_shell_segments(cleaned[i + 1 : j]))
+                end = min(j + 1, length)
+                current.append(cleaned[i:end])
+                i = end
+                continue
+            current.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < length:
+                i += 1
+                current.append(cleaned[i])
+            elif ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            current.append(ch)
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < length:
+            current.append(ch)
+            i += 1
+            current.append(cleaned[i])
+            i += 1
+            continue
+        if ch in ("\n", ";"):
+            segments.append("".join(current))
+            current.clear()
+            i += 1
+            continue
+        if cleaned.startswith(("&&", "||", "$("), i):
+            segments.append("".join(current))
+            current.clear()
+            i += 2
+            continue
+        if ch in ("|", "`"):
+            segments.append("".join(current))
+            current.clear()
+            i += 1
+            continue
+        current.append(ch)
+        i += 1
+    if current:
+        segments.append("".join(current))
+    segments.extend(extra_segments)
+    return [seg for seg in segments if seg.strip()]
 
 
 def project_paths(cwd: str | None) -> list[str]:
@@ -177,42 +286,57 @@ def project_paths(cwd: str | None) -> list[str]:
         for rel in PROJECT_PROTECTED_FILES:
             listing = candidate / rel
             if listing.is_file():
-                lines = listing.read_text().splitlines()
-                patterns.extend(re.escape(line.strip()) for line in lines if line.strip() and not line.startswith("#"))
+                lines = listing.read_text(encoding="utf-8", errors="ignore").splitlines()
+                for line in lines:
+                    stripped = line.split("#", 1)[0].strip()
+                    if stripped:
+                        patterns.append(re.escape(stripped))
         if patterns or (candidate / ".git").exists():
             return patterns
     return []
 
 
-def git_verdict(command: str, rules: list[tuple[str, str]]) -> str | None:
-    for segment in SEGMENT_SPLIT.split(command):
+def git_verdict(segments: list[str], rules: list[tuple[str, str]]) -> str | None:
+    for segment in segments:
         match = GIT_COMMAND.match(segment)
         if not match:
             continue
         rest = match.group("rest")
+        stripped_rest = COMMIT_MSG_ARG.sub("", rest)
         for pattern, reason in rules:
-            if re.search(pattern, rest):
+            if re.search(pattern, stripped_rest):
                 return reason
     return None
 
 
 def decide(command: str, protected: list[str]) -> tuple[str, str] | None:
-    reason = git_verdict(command, GIT_DENY)
+    segments = split_shell_segments(command)
+    reason = git_verdict(segments, GIT_DENY)
     if reason:
         return "deny", reason
-    for pattern, reason in DENY:
-        if re.search(pattern, command):
-            return "deny", reason
-    if any(re.search(path, command) for path in protected) and any(
-        re.search(marker, command) for marker in WRITE_MARKERS
-    ):
-        return "ask", "This command may change a gate, hook, lint, CI, dependency or permission file. Only the user approves such changes."
-    reason = git_verdict(command, GIT_ASK)
+    for segment in segments:
+        if READ_SEARCH_CMD.match(segment):
+            continue
+        inspectable = COMMIT_MSG_ARG.sub("", segment)
+        for pattern, reason in DENY:
+            if re.search(pattern, inspectable):
+                return "deny", reason
+    for segment in segments:
+        no_msg = COMMIT_MSG_ARG.sub("", DEVNULL_REDIRECT.sub("", segment))
+        if any(re.search(path, no_msg) for path in protected) and any(
+            re.search(marker, no_msg) for marker in WRITE_MARKERS
+        ):
+            return "ask", "This command may change a gate, hook, lint, CI, dependency or permission file. Only the user approves such changes."
+    reason = git_verdict(segments, GIT_ASK)
     if reason:
         return "ask", reason
-    for pattern, reason in ASK:
-        if re.search(pattern, command):
-            return "ask", reason
+    for segment in segments:
+        if READ_SEARCH_CMD.match(segment):
+            continue
+        no_msg = COMMIT_MSG_ARG.sub("", segment)
+        for pattern, reason in ASK:
+            if re.search(pattern, no_msg):
+                return "ask", reason
     return None
 
 

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
+from __future__ import annotations
+
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 REQUIRED = [".skills", "TASK.md", "AGENTS.md", "docs/AUDIT_BACKLOG.md"]
+SETUP_SIGNALS = (".skills", "TASK.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "docs/AUDIT_BACKLOG.md", ".agents", ".claude", ".cursor")
 MEMORY_FILES = (
     "TASK.md",
     "SPEC.md",
@@ -15,7 +19,7 @@ MEMORY_FILES = (
     "docs/AUDIT_BACKLOG.md",
     "docs/DECISIONS.md",
 )
-SKILLS = Path.home() / "coding" / "skills"
+SKILLS = Path(os.environ["SKILLS_SOURCE"]) if os.environ.get("SKILLS_SOURCE") else Path.home() / "coding" / "skills"
 STANDARD = SKILLS / "agentic-engineering-standard"
 MANAGED = Path("/Library/Application Support/ClaudeCode") if sys.platform == "darwin" else Path("/etc/claude-code")
 HOOKS = ["guard.py", "session-check.py", "inspection-log.py"]
@@ -45,10 +49,10 @@ def extract_cwd(payload: dict[str, object]) -> Path:
 def same(source: Path, copy: Path, replace: tuple[str, str] | None = None) -> bool:
     if not source.is_file() or not copy.is_file():
         return False
-    text = source.read_text()
+    text = source.read_text(encoding="utf-8", errors="replace")
     if replace:
         text = text.replace(*replace)
-    return text == copy.read_text()
+    return text == copy.read_text(encoding="utf-8", errors="replace")
 
 
 def machine_drift(cli: str) -> list[str]:
@@ -114,10 +118,15 @@ def project_drift(root: Path) -> list[str]:
     if copy.is_file() and reference is not None and not same(reference, copy):
         notes.append("scripts/checks/check-rules.py differs from the skills copy; offer /project-setup to refresh it.")
     task = root / "TASK.md"
-    if task.is_file() and len(task.read_text().splitlines()) > TASK_LIMIT:
+    if task.is_file() and len(task.read_text(encoding="utf-8", errors="replace").splitlines()) > TASK_LIMIT:
         notes.append(f"TASK.md is over {TASK_LIMIT} lines; move finished work to docs/archive before new work.")
     if not (root / ".agents" / "skills").exists():
         notes.append(".agents/skills bridge is missing; offer /project-setup to add it.")
+    else:
+        for bridge in (".claude/skills", ".codex/skills", ".cursor/skills"):
+            target = root / bridge
+            if target.is_symlink() and not target.exists():
+                notes.append(f"{bridge} symlink is broken; rerun /project-setup to repair it.")
     notes.extend(git_tracking_drift(root))
     return notes
 
@@ -154,14 +163,14 @@ def main() -> int:
     payload = {str(k): v for k, v in raw_payload.items()} if isinstance(raw_payload, dict) else {}
     notes = machine_drift(args.cli)
     root = project_root(extract_cwd(payload))
-    if root is not None and root != SKILLS:
+    if root is not None and root != SKILLS and any((root / sig).exists() for sig in SETUP_SIGNALS):
         missing = [name for name in REQUIRED if not (root / name).exists()]
         if missing:
             notes.append(
                 f"This project ({root}) is not set up with the owner's standards: missing {', '.join(missing)}. "
                 "Before any other work, tell the owner in one line and offer to run the project-setup skill "
-                "(/project-setup). Until it is set up, still follow ~/coding/skills: read the matching standard "
-                "sections and the existing pattern before every edit."
+                "(/project-setup). Until it is set up, still follow the owner's standards: read the matching "
+                "section and the existing pattern before every edit."
             )
         else:
             notes.extend(project_drift(root))

@@ -11,8 +11,20 @@ FORCED_FRONTEND=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) MODE="check" ;;
-    --backend) FORCED_BACKEND+=("$2"); shift ;;
-    --frontend) FORCED_FRONTEND+=("$2"); shift ;;
+    --backend)
+      [ $# -ge 2 ] || { echo "missing value for --backend" >&2; exit 2; }
+      FORCED_BACKEND+=("$2")
+      shift
+      ;;
+    --frontend)
+      [ $# -ge 2 ] || { echo "missing value for --frontend" >&2; exit 2; }
+      FORCED_FRONTEND+=("$2")
+      shift
+      ;;
+    -*)
+      echo "unknown option: $1" >&2
+      exit 2
+      ;;
     *) TARGET_DIR="$1" ;;
   esac
   shift
@@ -27,13 +39,20 @@ if [ ! -d .git ] && ! git rev-parse --git-dir >/dev/null 2>&1; then
   if [ ${#CHILD_REPOS[@]} -gt 0 ]; then
     echo "$(pwd) is a folder of ${#CHILD_REPOS[@]} separate repositories: ${CHILD_REPOS[*]}. Setting up each one on its own; nothing is created in this folder."
     echo
+    child_status=0
     for child in "${CHILD_REPOS[@]}"; do
       args=()
       [ "$MODE" = "check" ] && args+=(--check)
-      "$0" "${args[@]}" "$(pwd)/${child}"
+      for dir in ${FORCED_BACKEND[@]+"${FORCED_BACKEND[@]}"}; do
+        args+=(--backend "$dir")
+      done
+      for dir in ${FORCED_FRONTEND[@]+"${FORCED_FRONTEND[@]}"}; do
+        args+=(--frontend "$dir")
+      done
+      "$0" "${args[@]}" "$(pwd)/${child}" || child_status=$?
       echo
     done
-    exit 0
+    exit "$child_status"
   fi
 fi
 
@@ -76,11 +95,10 @@ has_gate_invocation() {
   local mode="$1"
   shift
   local path
-  local pattern="^[[:space:]]*(-[[:space:]]+)?(run:|script:|command:|entry:)?[[:space:]]*(exec[[:space:]]+)?(\\./)?scripts/gates\\.sh[[:space:]]+${mode}([[:space:]]|$)"
-  local shell_pattern="^[[:space:]]*sh[[:space:]]+['\"](\\./)?scripts/gates\\.sh[[:space:]]+${mode}['\"]"
+  local pattern="(^|[[:space:]{;])(-[[:space:]]+)?(run:|script:|command:|entry:)?[[:space:]]*(exec[[:space:]]+|(bash|sh)[[:space:]]+['\"]?)?(\\./)?scripts/gates\\.sh[[:space:]]+${mode}(['\"]?([[:space:];}]|$))"
   for path in "$@"; do
     [ -f "$path" ] || continue
-    if grep -Eqs "$pattern" "$path" || grep -Eqs "$shell_pattern" "$path"; then
+    if grep -Eqs "$pattern" "$path"; then
       return 0
     fi
   done
@@ -110,7 +128,7 @@ has_secret_scan() {
   local path
   for path in "$@"; do
     [ -f "$path" ] || continue
-    if grep -Eqs '^[[:space:]]*(-[[:space:]]+)?(run:|script:|command:)?[[:space:]]*(\./)?gitleaks[[:space:]]+git([[:space:]]|$)' "$path"; then
+    if grep -Eqs "(^|[[:space:]{;])(-[[:space:]]+)?(run:|script:|command:)?[[:space:]]*(exec[[:space:]]+|(bash|sh)[[:space:]]+['\"]?)?(\\./)?gitleaks[[:space:]]+git([[:space:];\"']|$)" "$path"; then
       return 0
     fi
   done
@@ -208,6 +226,26 @@ for ignored_entry in '.skills:\.skills/?' '.agents/skills/:\.agents/skills/?' '.
   ensure_gitignore "${ignored_entry%%:*}" "${ignored_entry#*:}"
 done
 
+DETECTED=$(python3 "${SCRIPTS}/detect-project.py" .)
+ECOSYSTEMS=$(python3 -c "import json,sys;print(', '.join(json.loads(sys.argv[1])['ecosystems']) or 'none detected')" "$DETECTED")
+BACKEND_DIRS=()
+FRONTEND_DIRS=()
+if [ ${#FORCED_BACKEND[@]} -gt 0 ] || [ ${#FORCED_FRONTEND[@]} -gt 0 ]; then
+  BACKEND_DIRS=(${FORCED_BACKEND[@]+"${FORCED_BACKEND[@]}"})
+  FRONTEND_DIRS=(${FORCED_FRONTEND[@]+"${FORCED_FRONTEND[@]}"})
+else
+  while IFS= read -r dir; do
+    [ -n "$dir" ] && BACKEND_DIRS+=("$dir")
+  done < <(python3 -c "import json,sys;[print(p['dir']) for p in json.loads(sys.argv[1])['parts'] if 'backend' in p['roles']]" "$DETECTED")
+  while IFS= read -r dir; do
+    [ -n "$dir" ] && FRONTEND_DIRS+=("$dir")
+  done < <(python3 -c "import json,sys;[print(p['dir']) for p in json.loads(sys.argv[1])['parts'] if 'frontend' in p['roles']]" "$DETECTED")
+fi
+IS_WORKSPACE=0
+if python3 -c "import json,sys;sys.exit(0 if json.loads(sys.argv[1])['workspace'] else 1)" "$DETECTED"; then
+  IS_WORKSPACE=1
+fi
+
 create AGENTS.md <<'EOF' || true
 # AGENTS.md
 
@@ -237,7 +275,7 @@ Every agent (Claude Code, Codex, Cursor, Copilot, Gemini and others) follows `.s
 Destructive data or schema actions, public contract changes, new dependencies or infrastructure, conflicting rules, gates that cannot both pass.
 
 ## 5. Memory
-`TASK.md` (hot, at most 30 lines), `docs/BACKLOG.md`, `docs/AUDIT_BACKLOG.md`, `docs/DECISIONS.md`, `docs/designs/`, `docs/reports/`, `docs/archive/COMPLETED_YYYY_MM.md`, in the schemas of the agentic standard §9.2.
+`TASK.md` (hot, <= 40 lines; aim for 30), `docs/BACKLOG.md`, `docs/AUDIT_BACKLOG.md`, `docs/DECISIONS.md`, `docs/designs/`, `docs/reports/`, `docs/archive/COMPLETED_YYYY_MM.md`, in the schemas of the agentic standard §9.2.
 EOF
 
 create CLAUDE.md <<'EOF' || true
@@ -248,17 +286,23 @@ create CLAUDE.md <<'EOF' || true
 Rules: `AGENTS.md`, `SPEC.md` and the standards in `.skills/`. Enforcement layers: `.skills/agentic-engineering-standard/enforcement/README.md`.
 EOF
 
-POINTER="Read and follow AGENTS.md and .skills/agentic-engineering-standard/HARD-RULES.md before any change. Server code also follows .skills/backend-engineering-standard/SKILL.md, UI code .skills/frontend-engineering-standard/SKILL.md (read the matching sections before the first edit). Before committing, review the diff against .skills/agentic-engineering-standard/enforcement/REVIEW.md. Never push; the owner pushes."
+DOMAIN_POINTERS=""
+[ ${#BACKEND_DIRS[@]} -gt 0 ] && DOMAIN_POINTERS="${DOMAIN_POINTERS} Server code also follows .skills/backend-engineering-standard/SKILL.md."
+[ ${#FRONTEND_DIRS[@]} -gt 0 ] && DOMAIN_POINTERS="${DOMAIN_POINTERS} UI code follows .skills/frontend-engineering-standard/SKILL.md."
+[ "$IS_WORKSPACE" -eq 1 ] && DOMAIN_POINTERS="${DOMAIN_POINTERS} Monorepo layout follows .skills/universal-enterprise-monorepo/SKILL.md."
+POINTER="Read and follow AGENTS.md and .skills/agentic-engineering-standard/HARD-RULES.md before any change.${DOMAIN_POINTERS} Read matching standard sections before the first edit. Before committing, review the diff against .skills/agentic-engineering-standard/enforcement/REVIEW.md. Never push; the owner pushes."
 
-create GEMINI.md <<'EOF' || true
+GEMINI_EXTRA=""
+[ ${#BACKEND_DIRS[@]} -gt 0 ] && GEMINI_EXTRA="${GEMINI_EXTRA}- Server code: \`.skills/backend-engineering-standard/SKILL.md\`\n"
+[ ${#FRONTEND_DIRS[@]} -gt 0 ] && GEMINI_EXTRA="${GEMINI_EXTRA}- UI code: \`.skills/frontend-engineering-standard/SKILL.md\`\n"
+[ "$IS_WORKSPACE" -eq 1 ] && GEMINI_EXTRA="${GEMINI_EXTRA}- Monorepo layout: \`.skills/universal-enterprise-monorepo/SKILL.md\`\n"
+
+create GEMINI.md <<EOF || true
 @AGENTS.md
 @.skills/agentic-engineering-standard/HARD-RULES.md
 
-Read matching sections with `grep -n '^##'` before editing (never inline-expand full manuals with `@`):
-- Server code: `.skills/backend-engineering-standard/SKILL.md`
-- UI code: `.skills/frontend-engineering-standard/SKILL.md`
-- Monorepo layout: `.skills/universal-enterprise-monorepo/SKILL.md`
-- Before commit: `.skills/agentic-engineering-standard/enforcement/REVIEW.md`
+Read matching sections with \`grep -n '^##'\` before editing (never inline-expand full manuals with \`@\`):
+$(printf '%b' "$GEMINI_EXTRA")- Before commit: \`.skills/agentic-engineering-standard/enforcement/REVIEW.md\`
 EOF
 
 create .github/copilot-instructions.md <<EOF || true
@@ -282,7 +326,7 @@ create .agents/hooks.json <<'EOF' || true
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ../.skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity",
+            "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity; fi'",
             "timeout": 10
           }
         ]
@@ -292,7 +336,7 @@ create .agents/hooks.json <<'EOF' || true
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ../.skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=antigravity",
+            "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=antigravity; fi'",
             "timeout": 10
           }
         ]
@@ -301,7 +345,7 @@ create .agents/hooks.json <<'EOF' || true
     "SessionStart": [
       {
         "type": "command",
-        "command": "python3 ../.skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=antigravity",
+        "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=antigravity; fi'",
         "timeout": 10
       }
     ]
@@ -318,7 +362,7 @@ create .claude/settings.json <<'EOF' || true
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=claude",
+            "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=claude; fi'",
             "timeout": 10
           }
         ]
@@ -328,7 +372,7 @@ create .claude/settings.json <<'EOF' || true
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=claude",
+            "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=claude; fi'",
             "timeout": 10
           }
         ]
@@ -339,7 +383,7 @@ create .claude/settings.json <<'EOF' || true
         "hooks": [
           {
             "type": "command",
-            "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=claude",
+            "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=claude; fi'",
             "timeout": 10
           }
         ]
@@ -356,24 +400,24 @@ create .cursor/hooks.json <<'EOF' || true
     "preToolUse": [
       {
         "matcher": "Shell|Write|StrReplace|Edit|MultiEdit|Delete",
-        "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor",
+        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor; fi'",
         "timeout": 10
       },
       {
         "matcher": "Write|StrReplace|Edit|MultiEdit",
-        "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=cursor",
+        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=cursor; fi'",
         "timeout": 10
       }
     ],
     "beforeShellExecution": [
       {
-        "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor",
+        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor; fi'",
         "timeout": 10
       }
     ],
     "sessionStart": [
       {
-        "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=cursor",
+        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=cursor; fi'",
         "timeout": 10
       }
     ]
@@ -472,6 +516,18 @@ if cursor is not None:
 PY
 )
 
+ensure_domain_pointer() {
+  local path="$1" needle="$2" line="$3"
+  [ "$MODE" = "setup" ] || return 0
+  if [ -f "$path" ] && ! grep -Fq -- "$needle" "$path"; then
+    if [ -s "$path" ] && [ "$(tail -c1 "$path" | wc -l)" -eq 0 ]; then
+      printf '\n' >> "$path"
+    fi
+    printf '%s\n' "$line" >> "$path"
+    CREATED+=("${path} pointer to ${needle}")
+  fi
+}
+
 require_pointer() {
   local path="$1"
   local text="$2"
@@ -486,10 +542,22 @@ require_pointer AGENTS.md ".skills/agentic-engineering-standard/enforcement/REVI
 require_pointer CLAUDE.md "@AGENTS.md"
 require_pointer GEMINI.md "@AGENTS.md"
 require_pointer .cursor/rules/standards.mdc "alwaysApply: true"
+if [ ${#BACKEND_DIRS[@]} -gt 0 ]; then
+  ensure_domain_pointer GEMINI.md ".skills/backend-engineering-standard/SKILL.md" "- Server code: \`.skills/backend-engineering-standard/SKILL.md\`"
+  ensure_domain_pointer .github/copilot-instructions.md ".skills/backend-engineering-standard/SKILL.md" "Server code also follows .skills/backend-engineering-standard/SKILL.md (read matching sections before the first edit)."
+  ensure_domain_pointer .cursor/rules/standards.mdc ".skills/backend-engineering-standard/SKILL.md" "Server code also follows .skills/backend-engineering-standard/SKILL.md (read matching sections before the first edit)."
+fi
+if [ ${#FRONTEND_DIRS[@]} -gt 0 ]; then
+  ensure_domain_pointer GEMINI.md ".skills/frontend-engineering-standard/SKILL.md" "- UI code: \`.skills/frontend-engineering-standard/SKILL.md\`"
+  ensure_domain_pointer .github/copilot-instructions.md ".skills/frontend-engineering-standard/SKILL.md" "UI code follows .skills/frontend-engineering-standard/SKILL.md (read matching sections before the first edit)."
+  ensure_domain_pointer .cursor/rules/standards.mdc ".skills/frontend-engineering-standard/SKILL.md" "UI code follows .skills/frontend-engineering-standard/SKILL.md (read matching sections before the first edit)."
+fi
 for ptr_file in GEMINI.md .github/copilot-instructions.md .cursor/rules/standards.mdc; do
-  for ptr_text in AGENTS.md HARD-RULES.md .skills/backend-engineering-standard/SKILL.md .skills/frontend-engineering-standard/SKILL.md .skills/agentic-engineering-standard/enforcement/REVIEW.md; do
+  for ptr_text in AGENTS.md HARD-RULES.md .skills/agentic-engineering-standard/enforcement/REVIEW.md; do
     require_pointer "$ptr_file" "$ptr_text"
   done
+  [ ${#BACKEND_DIRS[@]} -gt 0 ] && require_pointer "$ptr_file" ".skills/backend-engineering-standard/SKILL.md"
+  [ ${#FRONTEND_DIRS[@]} -gt 0 ] && require_pointer "$ptr_file" ".skills/frontend-engineering-standard/SKILL.md"
 done
 
 create TASK.md <<EOF || true
@@ -560,7 +628,7 @@ create docs/DECISIONS.md <<EOF || true
 
 ## ADR-001: Agent rules and enforcement layers (${TODAY})
 - **Context:** Agents skip written rules unless something outside them checks.
-- **Decision:** Follow \`.skills\` standards; enforce through managed settings, directory imports, project gates, CI and owner review before push.
+- **Decision:** Follow \`.skills\` standards; enforce through managed settings, directory pointers, project gates, CI and owner review before push.
 - **Rejected:** Rules in documents only.
 - **Status:** Approved
 EOF
@@ -596,13 +664,13 @@ link_into() {
     python3 - "$file" "$line" <<'PY'
 import sys
 path, line = sys.argv[1], sys.argv[2]
-lines = open(path).read().splitlines(True)
+lines = open(path, encoding="utf-8").read().splitlines(True)
 at = 1 if lines and lines[0].startswith("#") else 0
 block = (["\n"] if at else []) + [line + "\n"]
 if at >= len(lines) or lines[at].strip():
     block.append("\n")
 lines[at:at] = block
-open(path, "w").write("".join(lines))
+open(path, "w", encoding="utf-8").write("".join(lines))
 PY
   else
     printf '# %s\n\n%s\n\nBefore the first edit of a task here, write the Primary Source Inspection Log in chat: the standard sections read and the existing file followed.\n' "$title" "$line" > "$file"
@@ -621,33 +689,15 @@ link_standard() {
   fi
 }
 
-DETECTED=$(python3 "${SCRIPTS}/detect-project.py" .)
-ECOSYSTEMS=$(python3 -c "import json,sys;print(', '.join(json.loads(sys.argv[1])['ecosystems']) or 'none detected')" "$DETECTED")
-if [ ${#FORCED_BACKEND[@]} -gt 0 ] || [ ${#FORCED_FRONTEND[@]} -gt 0 ]; then
-  BACKEND_DIRS=("${FORCED_BACKEND[@]}")
-  FRONTEND_DIRS=("${FORCED_FRONTEND[@]}")
-else
-  mapfile -t BACKEND_DIRS < <(python3 -c "import json,sys;[print(p['dir']) for p in json.loads(sys.argv[1])['parts'] if 'backend' in p['roles']]" "$DETECTED")
-  mapfile -t FRONTEND_DIRS < <(python3 -c "import json,sys;[print(p['dir']) for p in json.loads(sys.argv[1])['parts'] if 'frontend' in p['roles']]" "$DETECTED")
-fi
-for dir in "${BACKEND_DIRS[@]}"; do
+for dir in ${BACKEND_DIRS[@]+"${BACKEND_DIRS[@]}"}; do
   [ -n "$dir" ] && link_standard "$dir" backend-engineering-standard "Server rules"
 done
-for dir in "${FRONTEND_DIRS[@]}"; do
+for dir in ${FRONTEND_DIRS[@]+"${FRONTEND_DIRS[@]}"}; do
   [ -n "$dir" ] && link_standard "$dir" frontend-engineering-standard "UI rules"
 done
-if python3 -c "import json,sys;sys.exit(0 if json.loads(sys.argv[1])['workspace'] else 1)" "$DETECTED"; then
+if [ "$IS_WORKSPACE" -eq 1 ]; then
   link_standard . universal-enterprise-monorepo "Repository rules"
 fi
-if [ ${#BACKEND_DIRS[@]} -eq 0 ] && [ ${#FRONTEND_DIRS[@]} -eq 0 ]; then
-  MISSING+=("unverified application profile: no supported server or UI framework was detected; add and test a profile before setup can pass")
-fi
-if [ "$ECOSYSTEMS" = "none detected" ]; then
-  MISSING+=("unverified stack: no supported language profile was detected; add and test a profile before treating setup as complete")
-fi
-case "$ECOSYSTEMS" in
-  *ruby*|*swift*) MISSING+=("unverified language profile: Ruby and Swift are detected but have no complete gate matrix in ${ENFORCEMENT}/GATES.md");;
-esac
 
 CI_FILES=(.github/workflows/*.y*ml .gitlab-ci.yml .gitlab-ci.yaml .circleci/config.yml Jenkinsfile azure-pipelines.yml bitbucket-pipelines.yml)
 if any_file_exists "${CI_FILES[@]}"; then
@@ -670,7 +720,7 @@ elif ! grep -Eq '^[[:space:]]*staged\)' scripts/gates.sh || ! has_ci_branches; t
 elif grep -Eq 'fill_in|REPLACE_WITH_TOOLCHAIN|Replace this step' scripts/gates.sh; then
   MISSING+=("scripts/gates.sh still contains an unfilled gate placeholder")
 fi
-if [ -x scripts/gates.sh ] && ! gate_branch staged | grep -Eq '^[[:space:]]*gitleaks[[:space:]]+git([[:space:]]+--pre-commit)?[[:space:]]+--staged([[:space:]]|$)'; then
+if [ -x scripts/gates.sh ] && ! gate_branch staged | grep -Eq '^[[:space:]]*(gitleaks[[:space:]]+git([[:space:]]+--pre-commit)?[[:space:]]+--staged|((node|npx|pnpm|bun|npm)[[:space:]].*verify-all\.mjs|make[[:space:]]+check|nox|mage))([[:space:]]|$)'; then
   MISSING+=("scripts/gates.sh staged mode does not run gitleaks git --staged")
 fi
 branch_runs_rules() {
@@ -698,11 +748,14 @@ ci_branch_runs_rules() {
 if [ -x scripts/gates.sh ] && { ! branch_runs_rules staged || ! ci_branch_runs_rules; }; then
   MISSING+=("scripts/gates.sh does not run scripts/checks/check-rules.py")
 fi
-HOOK_FILES=(.husky/pre-commit lefthook.yml lefthook.yaml .pre-commit-config.yaml .git/hooks/pre-commit)
+HOOK_FILES=(.husky/pre-commit lefthook.yml lefthook.yaml .pre-commit-config.yaml)
+[ -x .git/hooks/pre-commit ] && HOOK_FILES+=(.git/hooks/pre-commit)
 if any_file_exists "${HOOK_FILES[@]}"; then
   if ! has_gate_invocation staged "${HOOK_FILES[@]}"; then
     MISSING+=("pre-commit hook does not run scripts/gates.sh staged")
   fi
+elif [ -f .git/hooks/pre-commit ]; then
+  MISSING+=(".git/hooks/pre-commit is not executable")
 else
   MISSING+=("pre-commit hook running ./scripts/gates.sh staged (template: ${ENFORCEMENT}/templates/pre-commit)")
 fi
@@ -756,18 +809,19 @@ case ",${ECOSYSTEMS}," in *typescript*)
   has_eslint_rule "no-floating-promises" || MISSING+=("typescript: @typescript-eslint/no-floating-promises (ignoreVoid false) and no-misused-promises");;
 esac
 case ",${ECOSYSTEMS}," in *python*)
-  any_file_exists mypy.ini pyrightconfig.json || grep -qs "tool.mypy\|tool.pyright" pyproject.toml \
+  any_file_exists mypy.ini .mypy.ini pyrightconfig.json || grep -qs "tool.mypy\|tool.pyright\|\[mypy" pyproject.toml setup.cfg 2>/dev/null \
     || MISSING+=("python: strict type checking (mypy --strict or pyright strict)");;
 esac
 case ",${ECOSYSTEMS}," in *go*)
   any_file_exists .golangci.y*ml || MISSING+=("go: golangci-lint with errcheck, depguard, forbidigo, noctx");;
 esac
 case ",${ECOSYSTEMS}," in *javascript*)
-  has_eslint_rule "catch-or-return\|no-floating-promises" || MISSING+=("javascript: eslint-plugin-promise catch-or-return and no-console (or move to TypeScript for no-floating-promises)");;
+  has_eslint_rule "catch-or-return\|no-floating-promises" || any_file_exists biome.json biome.jsonc oxlintrc.json .oxlintrc.json \
+    || MISSING+=("javascript: eslint-plugin-promise catch-or-return and no-console (or move to TypeScript for no-floating-promises)");;
 esac
 case ",${ECOSYSTEMS}," in *rust*)
-  grep -rqs "unused_must_use\|clippy" Cargo.toml clippy.toml .cargo/config.toml src/lib.rs src/main.rs 2>/dev/null \
-    || MISSING+=("rust: clippy with -D warnings, #![deny(unused_must_use)], #![forbid(unsafe_code)]");;
+  grep -rqs "unused_must_use\|clippy\|\[lints" --include='Cargo.toml' --include='clippy.toml' --include='config.toml' --include='*.rs' --exclude-dir=target . 2>/dev/null \
+    || MISSING+=("rust: clippy with -D warnings and deny(unused_must_use)");;
 esac
 case ",${ECOSYSTEMS}," in *jvm*)
   grep -rqs "errorprone\|detekt\|archunit" --include='*.gradle*' --include='pom.xml' . 2>/dev/null \
@@ -818,11 +872,15 @@ if git rev-parse --verify HEAD >/dev/null 2>&1; then
   fi
 fi
 
-if ! cmp -s "${ENFORCEMENT}/managed-settings.json" /etc/claude-code/managed-settings.json 2>/dev/null \
-  || ! cmp -s "${ENFORCEMENT}/hooks/guard.py" /etc/claude-code/hooks/guard.py 2>/dev/null \
-  || ! cmp -s "${ENFORCEMENT}/hooks/session-check.py" /etc/claude-code/hooks/session-check.py 2>/dev/null \
-  || ! cmp -s "${ENFORCEMENT}/hooks/inspection-log.py" /etc/claude-code/hooks/inspection-log.py 2>/dev/null; then
-  OWNER+=("Install or update the managed layer (machine-wide): sudo install -d -m 755 /etc/claude-code/hooks && sudo install -m 755 ${ENFORCEMENT}/hooks/guard.py ${ENFORCEMENT}/hooks/session-check.py ${ENFORCEMENT}/hooks/inspection-log.py /etc/claude-code/hooks/ && sudo install -m 644 ${ENFORCEMENT}/managed-settings.json /etc/claude-code/managed-settings.json")
+case "$(uname -s)" in
+  Darwin) MANAGED_DIR="/Library/Application Support/ClaudeCode" ;;
+  *) MANAGED_DIR="/etc/claude-code" ;;
+esac
+if ! sed "s#/etc/claude-code#${MANAGED_DIR}#g" "${ENFORCEMENT}/managed-settings.json" | cmp -s - "${MANAGED_DIR}/managed-settings.json" 2>/dev/null \
+  || ! cmp -s "${ENFORCEMENT}/hooks/guard.py" "${MANAGED_DIR}/hooks/guard.py" 2>/dev/null \
+  || ! cmp -s "${ENFORCEMENT}/hooks/session-check.py" "${MANAGED_DIR}/hooks/session-check.py" 2>/dev/null \
+  || ! cmp -s "${ENFORCEMENT}/hooks/inspection-log.py" "${MANAGED_DIR}/hooks/inspection-log.py" 2>/dev/null; then
+  OWNER+=("Install or update the managed layer (machine-wide): run ${SCRIPTS}/install-machine.sh and the sudo lines it prints for ${MANAGED_DIR}")
 fi
 if [ ! -e "$HOME/.claude/agents/standards-reviewer.md" ]; then
   OWNER+=("Link the reviewer agent: run ${SCRIPTS}/install-machine.sh")

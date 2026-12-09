@@ -74,11 +74,15 @@ UPDATE target_table AS t
 CTE page-with-total:
 ```sql
 WITH __page AS MATERIALIZED (
-  SELECT *, row_number() OVER () AS __position FROM target_table WHERE deleted_at IS NULL LIMIT $1 OFFSET $2
+  SELECT id, status, updated_at, row_number() OVER (ORDER BY id) AS __position
+    FROM target_table
+   WHERE deleted_at IS NULL
+   ORDER BY id
+   LIMIT $1 OFFSET $2
 ), __page_count AS (
   SELECT count(*)::int AS total FROM target_table WHERE deleted_at IS NULL
 )
-SELECT __page.*, __page_count.total
+SELECT __page.id, __page.status, __page.updated_at, __page_count.total
   FROM __page_count LEFT JOIN __page ON true
  ORDER BY __page.__position;
 ```

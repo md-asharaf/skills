@@ -51,7 +51,8 @@ catalog:
       "inputs": ["src/**", "tests/**", "tsconfig*.json"]
     },
     "lint": {
-      "inputs": ["src/**", "tests/**", ".eslintrc*", "biome.json"]
+      "dependsOn": ["^build"],
+      "inputs": ["src/**", "tests/**", "eslint.config.*", ".eslintrc*", "biome.json", "biome.jsonc"]
     },
     "test": {
       "dependsOn": ["^build"],
@@ -78,7 +79,7 @@ catalog:
 ## Docker Pruning (`turbo prune`, §6.2)
 
 ```dockerfile
-FROM node:20-alpine AS installer
+FROM node:22-alpine AS installer
 WORKDIR /app
 COPY --from=builder /app/out/json/ .
 RUN pnpm install --frozen-lockfile

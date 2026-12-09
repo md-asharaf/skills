@@ -263,10 +263,10 @@ Process rules live in `agentic-engineering-standard` §10.
 - Unmarshal sanitized raw vendor payloads (`tests/fixtures/<provider>_<event>.json`) into domain parsers in integration tests; never rely solely on hand-crafted mocks.
 
 ### 10.2 Mandatory 6-Dimension Test Matrix
-Every backend feature must cover: (1) domain logic/state transitions, (2) authorization/role boundaries, (3) cross-customer data isolation (A cannot read/mutate B), (4) dynamic SQL injection safety, (5) schema/migration integrity on real Postgres, and (6) deterministic error codes/HTTP statuses.
+Every backend feature must cover: (1) domain logic/state transitions, (2) authorization/role boundaries, (3) cross-customer data isolation (A cannot read/mutate B), (4) dynamic SQL injection safety, (5) schema/migration integrity on a real DB when using relational storage, and (6) deterministic error codes/HTTP statuses.
 
 ### 10.3 Test Isolation & Layout
-- `tests/unit/` (pure, zero DB/network), `tests/integration/` (isolated DB/schema per run, order-independent), `tests/e2e/` (HTTP black-box). Zero tests under `src/`.
+- `tests/unit/` (pure, zero DB/network), `tests/integration/` (isolated DB/schema per run, order-independent), `tests/e2e/` (HTTP black-box). Keep tests under `tests/` rather than `src/` (except Go `_test.go` / Rust inline `mod tests`).
 
 ### 10.4 Runtime Boot Smoke
 - Automated smoke check boots the service on an ephemeral port and probes `/health/live`, `/health/ready`, `X-Request-Id`, and unauthenticated denial before completion.

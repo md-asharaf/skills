@@ -14,7 +14,7 @@ Used by the reviewer agent (a project's own, which only adds project rules, or `
 - [ ] **Inspection log:** the conversation or PR shows the sections read and the pattern file followed, before the first edit.
 - [ ] **Existing pattern:** new code copies the pattern the project names; code that breaks a rule was not copied as a pattern.
 - [ ] **Scope:** only the lines the task needs; no drive-by refactors, formatting sweeps or speculative options.
-- [ ] **Tests first:** a bug fix has a regression test; new behaviour has a test of that behaviour; tests live under `tests/`.
+- [ ] **Tests first:** a bug fix has a regression test; new behaviour has a test of that behaviour; tests live under `tests/` (except Go/Rust standard adjacent tests).
 - [ ] **Docs in the same commit:** the spec section, `AGENTS.md`, README or API docs change with the behaviour they describe.
 - [ ] **Plain names:** a new teammate understands every name and text without the project's history.
 - [ ] **Honest report:** every gate claimed as passed was run in this session.
@@ -37,7 +37,7 @@ Used by the reviewer agent (a project's own, which only adds project rules, or `
 - [ ] **Five view states:** loading, empty, error, pending and success are each handled and visible (§3).
 - [ ] **Prop contracts:** shared primitives are used through their own props (icon, loading and variant props, not hand-built children), icon-only actions have labels, navigation uses the link primitive.
 - [ ] **UX golden rules:** settings live with their item, one primary action, errors say what to do next, no internal names in text people read (§5, §6).
-- [ ] **Screens checked:** screenshots at phone and desktop width, light and dark, for each changed screen (§8).
+- [ ] **Screens checked:** screenshots across supported viewports (phone and desktop when responsive) and themes (light and dark when themed), for each changed screen (§8).
 
 ## Output
 

@@ -35,9 +35,13 @@ def run(files: dict[str, str], check: bool = True) -> tuple[int, str]:
         return result.returncode, result.stdout
 
 
-def created_pointers() -> tuple[int, str, dict[str, str]]:
+def created_pointers(initial_files: dict[str, str] | None = None) -> tuple[int, str, dict[str, str]]:
     with tempfile.TemporaryDirectory() as root:
         subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
+        for name, body in (initial_files or {}).items():
+            path = Path(root, name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
         environment = CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root}
         result = subprocess.run(
             ["bash", str(SCRIPT), root],
@@ -171,7 +175,7 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
         )
         Path(root, "scripts").mkdir(exist_ok=True)
         gate = ""
-        if mode in ("valid", "staged-only-secret", "differing-rules", "split-ci-mismatch"):
+        if mode in ("valid", "staged-only-secret", "differing-rules", "split-ci-mismatch", "jenkins"):
             gate = (
                 "#!/usr/bin/env bash\n"
                 "case \"${1:-staged}\" in\n"
@@ -260,6 +264,11 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
         Path(root, ".github/workflows/verify.yml").write_text(workflow)
         if mode == "differing-rules":
             Path(root, "scripts/checks/check-rules.py").write_text("import sys\nsys.exit(0)\n")
+        if mode == "jenkins":
+            (Path(root) / ".github" / "workflows" / "verify.yml").unlink()
+            Path(root, "Jenkinsfile").write_text(
+                "pipeline { stages { stage('Scan') { steps { sh 'gitleaks git --redact --no-banner .' } } stage('Gates') { steps { sh './scripts/gates.sh ci' } } } }\n"
+            )
         Path(root, "cspell.json").write_text("{}\n" if mode == "inert" else '{"flagWords":[]}\n')
         Path(root, ".eslintrc.json").write_text('{"note":"catch-or-return"}\n')
         result = subprocess.run(
@@ -304,21 +313,21 @@ def main() -> int:
             True,
         ),
         (
-            "rejects an unknown app profile",
-            {"package.json": '{"dependencies":{"custom-server-framework":"1","typescript":"1"}}\n'},
+            "allows a non-web TS library without backend or frontend bloat",
+            {"package.json": '{"dependencies":{"zod":"1","typescript":"1"}}\n'},
             "unverified application profile",
-            True,
+            False,
         ),
         (
-            "rejects an incomplete Ruby profile",
+            "checks Ruby without rubocop",
             {"Gemfile": "source 'https://rubygems.org'\n"},
-            "unverified language profile",
+            "ruby: rubocop",
             True,
         ),
         (
-            "rejects an incomplete Swift profile",
+            "checks Swift without swiftlint",
             {"Package.swift": "let package = Package(name: \"Example\")\n"},
-            "unverified language profile",
+            "swift: SwiftLint",
             True,
         ),
         (
@@ -329,31 +338,31 @@ def main() -> int:
         ),
         (
             "detects a Go backend",
-            {"go.mod": "module example\n", ".golangci.yml": "linters:\n"},
+            {"go.mod": "module example\nrequire github.com/gin-gonic/gin v1.10.0\n", ".golangci.yml": "linters:\n"},
             "Detected: go; server parts: .",
             True,
         ),
         (
             "detects a Rust backend",
-            {"Cargo.toml": "[package]\nname = \"example\"\nclippy = true\n"},
+            {"Cargo.toml": "[package]\nname = \"example\"\n[dependencies]\naxum = \"0.7\"\n"},
             "Detected: rust; server parts: .",
             True,
         ),
         (
             "detects a JVM backend",
-            {"pom.xml": "<project><artifactId>errorprone</artifactId></project>\n"},
+            {"pom.xml": "<project><artifactId>spring-boot-starter-web</artifactId></project>\n"},
             "Detected: jvm; server parts: .",
             True,
         ),
         (
             "detects a .NET backend",
-            {"api.csproj": "<Project />\n", "Directory.Build.props": "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n"},
+            {"api.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />\n", "Directory.Build.props": "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n"},
             "Detected: dotnet; server parts: .",
             True,
         ),
         (
             "detects a PHP backend",
-            {"composer.json": "{}\n", "phpstan.neon": "parameters:\n"},
+            {"composer.json": "{\"require\":{\"laravel/framework\":\"^11.0\"}}\n", "phpstan.neon": "parameters:\n"},
             "Detected: php; server parts: .",
             True,
         ),
@@ -378,7 +387,7 @@ def main() -> int:
         check(status != 0 and (expected_text in output) == should_be_present, f"{name}: exit {status}, expected presence {should_be_present} for '{expected_text}'")
     status, output = run({})
     check(status != 0 and "setup check failed" in output.lower(), f"missing controls: expected a failing check, got exit {status}")
-    check("unverified stack" in output, "unknown stack: expected an explicit unverified result")
+    check("unverified stack" not in output and "unverified application profile" not in output, "non-web repo: must not emit unverified stack or app profile errors")
     for path in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/standards.mdc", ".agents/hooks.json", ".claude/settings.json", ".cursor/hooks.json", ".agents/skills", ".claude/skills", ".codex/skills", ".cursor/skills"):
         check(path in output, f"missing pointer: expected {path} in the setup report")
     _, output = run({".gitignore": "*.md\n", "AGENTS.md": "rules\n", "TASK.md": TASK})
@@ -388,15 +397,26 @@ def main() -> int:
     check("HARD-RULES.md" in pointers["AGENTS.md"] and "enforcement/REVIEW.md" in pointers["AGENTS.md"], "AGENTS pointer: expected standard and review links")
     check("@AGENTS.md" in pointers["CLAUDE.md"], "Claude pointer: expected the project rules import")
     check("@AGENTS.md" in pointers["GEMINI.md"] and "HARD-RULES.md" in pointers["GEMINI.md"], "Gemini pointer: expected project rules and universal standard links")
-    check("backend-engineering-standard" in pointers["GEMINI.md"] and "frontend-engineering-standard" in pointers["GEMINI.md"], "Gemini pointer: expected conditional backend and frontend standard links")
+    check("backend-engineering-standard" not in pointers["GEMINI.md"] and "frontend-engineering-standard" not in pointers["GEMINI.md"], "non-web Gemini pointer: must not inject backend or frontend links")
     check("enforcement/REVIEW.md" in pointers["GEMINI.md"], "Gemini pointer: expected the review checklist")
     check("@.skills/backend-engineering-standard/SKILL.md" not in pointers["GEMINI.md"] and "@.skills/frontend-engineering-standard/SKILL.md" not in pointers["GEMINI.md"], "Gemini pointer: must not @-expand full SKILL.md manuals inline")
-    check("backend-engineering-standard" in pointers[".github/copilot-instructions.md"] and "frontend-engineering-standard" in pointers[".github/copilot-instructions.md"], "Copilot pointer: expected conditional backend and frontend standard links")
     check("AGENTS.md" in pointers[".github/copilot-instructions.md"] and "HARD-RULES.md" in pointers[".github/copilot-instructions.md"], "Copilot pointer: expected project rules and universal hard rules")
+    check("backend-engineering-standard" not in pointers[".github/copilot-instructions.md"] and "frontend-engineering-standard" not in pointers[".github/copilot-instructions.md"], "non-web Copilot pointer: must omit unused domain links")
     check("enforcement/REVIEW.md" in pointers[".github/copilot-instructions.md"], "Copilot pointer: expected the review checklist")
     check("alwaysApply: true" in pointers[".cursor/rules/standards.mdc"], "Cursor pointer: expected always-on project rules")
-    check("backend-engineering-standard" in pointers[".cursor/rules/standards.mdc"] and "frontend-engineering-standard" in pointers[".cursor/rules/standards.mdc"], "Cursor pointer: expected conditional backend and frontend standard links")
+    check("backend-engineering-standard" not in pointers[".cursor/rules/standards.mdc"] and "frontend-engineering-standard" not in pointers[".cursor/rules/standards.mdc"], "non-web Cursor pointer: must omit unused domain links")
     check("enforcement/REVIEW.md" in pointers[".cursor/rules/standards.mdc"], "Cursor pointer: expected the review checklist")
+    fs_status, _, fs_pointers = created_pointers({
+        "apps/api/package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n',
+        "apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n',
+    })
+    check(fs_status == 0, f"fullstack pointer creation: expected setup mode to complete, got exit {fs_status}")
+    for target_file in ("GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/standards.mdc"):
+        check(
+            "backend-engineering-standard" in fs_pointers[target_file]
+            and "frontend-engineering-standard" in fs_pointers[target_file],
+            f"fullstack {target_file}: expected backend and frontend links",
+        )
     check(pointers["agents_skill_target"] == "../../.skills/agentic-engineering-standard", f"agents skills bridge: got {pointers['agents_skill_target']!r}")
     check(pointers["claude_skills_target"] == "../.agents/skills", f"claude skills bridge: got {pointers['claude_skills_target']!r}")
     check(pointers["codex_skills_target"] == "../.agents/skills", f"codex skills bridge: got {pointers['codex_skills_target']!r}")
@@ -443,12 +463,14 @@ def main() -> int:
     status, output = run({".claude/settings.json": bad_claude_hooks})
     check(status != 0 and ".claude/settings.json" in output and "inspection-log.py --cli=claude" in output, "incomplete .claude/settings.json should fail setup check")
     incomplete_pointers = [
-        ("GEMINI.md", "@AGENTS.md\n", "backend-engineering-standard"),
-        (".github/copilot-instructions.md", "AGENTS.md\n", "HARD-RULES.md"),
-        (".cursor/rules/standards.mdc", "alwaysApply: true\n", "frontend-engineering-standard"),
+        ("GEMINI.md", "@AGENTS.md\n", "HARD-RULES.md", {}),
+        (".github/copilot-instructions.md", "AGENTS.md\n", "HARD-RULES.md", {}),
+        (".cursor/rules/standards.mdc", "alwaysApply: true\n", "HARD-RULES.md", {}),
+        ("GEMINI.md", "@AGENTS.md\n", "backend-engineering-standard", {"package.json": '{"dependencies":{"express":"1"}}\n'}),
+        (".cursor/rules/standards.mdc", "alwaysApply: true\n", "frontend-engineering-standard", {"package.json": '{"dependencies":{"next":"1"}}\n'}),
     ]
-    for path, body, expected in incomplete_pointers:
-        status, output = run({path: body})
+    for path, body, expected, extra_files in incomplete_pointers:
+        status, output = run({path: body, **extra_files})
         check(status != 0 and path in output and expected in output, f"existing incomplete pointer: {path} should report missing {expected}")
     status, output = configured_setup_check("inert")
     check(status != 0 and "pre-commit hook does not run scripts/gates.sh staged" in output, "inert pre-commit hook: expected setup check failure")
@@ -471,6 +493,13 @@ def main() -> int:
     check(status != 0 and "CI does not run scripts/gates.sh ci" in output, f"split CI against ci-only gates.sh must fail: {output}")
     status, output = configured_setup_check("differing-rules")
     check(status == 0 and "Optional update: scripts/checks/check-rules.py differs from the skills copy" in output, f"differing check-rules should advise without failing check: {status} {output}")
+    status, output = configured_setup_check("jenkins")
+    check(status == 0 and "Setup check passed" in output, f"Jenkinsfile single-line sh gates invocation expected pass: {status} {output}")
+    ruby_ok_rc, ruby_ok_out = run({"Gemfile": "source 'https://rubygems.org'\n", ".rubocop.yml": "AllCops:\n"})
+    check("ruby: rubocop" not in ruby_ok_out and "unverified" not in ruby_ok_out, f"configured Ruby CLI must not fail: {ruby_ok_out}")
+    swift_ok_rc, swift_ok_out = run({"Package.swift": "let package = Package(name: \"CLI\")\n", ".swiftlint.yml": "strict: true\n"})
+    check("swift: SwiftLint" not in swift_ok_out and "unverified" not in swift_ok_out, f"configured Swift CLI must not fail: {swift_ok_out}")
+    _ = (ruby_ok_rc, swift_ok_rc)
     _, parent_ignored_out = run({
         ".gitignore": ".skills\n.agents/\n.claude/\n.codex/\n.cursor/\nCLAUDE.md\nGEMINI.md\n.github/copilot-instructions.md\n",
         "AGENTS.md": "rules\n",
@@ -487,10 +516,14 @@ def main() -> int:
     profile_cases = [
         ("Rust UI", {"Cargo.toml": "[dependencies]\nyew = \"1\"\n"}, {"frontend"}, {"rust"}),
         ("Android Gradle UI", {"build.gradle.kts": "plugins { id(\"com.android.application\") }"}, {"frontend"}, {"jvm"}),
-        ("JVM Gradle server", {"build.gradle": "plugins { id 'java' }"}, {"backend"}, {"jvm"}),
-        (".NET solution", {"Example.sln": ""}, {"backend"}, {"dotnet"}),
-        ("plain Dart server", {"pubspec.yaml": "name: example\n"}, {"backend"}, {"dart"}),
-        ("Python server", {"pyproject.toml": "[project]\nname = 'example'\n"}, {"backend"}, {"python"}),
+        ("JVM Gradle server", {"build.gradle": "dependencies { implementation 'io.ktor:ktor-server-core' }"}, {"backend"}, {"jvm"}),
+        (".NET solution", {"Example.sln": "", "Api.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />"}, {"backend"}, {"dotnet"}),
+        ("Dart server", {"pubspec.yaml": "name: example\ndependencies:\n  shelf: ^1.0.0\n"}, {"backend"}, {"dart"}),
+        ("Python server", {"pyproject.toml": "[project]\nname = 'example'\ndependencies = ['fastapi']\n"}, {"backend"}, {"python"}),
+        ("Python CLI (non-web)", {"pyproject.toml": "[project]\nname = 'example'\ndependencies = ['click']\n"}, set(), {"python"}),
+        ("Go CLI (non-web)", {"go.mod": "module example\n"}, set(), {"go"}),
+        ("Go HTTP server", {"go.mod": "module example\nrequire github.com/gin-gonic/gin v1.10.0\n"}, {"backend"}, {"go"}),
+        ("TS library (non-web)", {"package.json": '{"dependencies":{"zod":"1","typescript":"1"}}'}, set(), {"typescript"}),
         ("unknown JavaScript framework", {"package.json": '{"dependencies":{"unknown-ui":"1"}}'}, set(), {"javascript"}),
     ]
     for marker in sorted(DETECTOR["FRONTEND_JS"]):
@@ -505,7 +538,7 @@ def main() -> int:
         roles, ecosystems = detect_profile(files)
         check(roles == expected_roles and ecosystems == expected_ecosystems, f"profile detection: {name} expected {expected_roles}/{expected_ecosystems}, got {roles}/{ecosystems}")
     ignored_case = {
-        "go.mod": "module example\n",
+        "go.mod": "module example\nrequire github.com/gin-gonic/gin v1.10.0\n",
         ".gitignore": "ignored/\n",
         "ignored/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n',
     }
@@ -526,6 +559,17 @@ def main() -> int:
     hook_issues = verify_generated_hooks()
     checks += len(hook_issues) if hook_issues else 1
     failures.extend(hook_issues)
+    with tempfile.TemporaryDirectory() as no_skills_root:
+        subprocess.run(["git", "init", "-q"], cwd=no_skills_root, env=CLEAN_ENV, check=True)
+        subprocess.run(["bash", str(SCRIPT), no_skills_root], capture_output=True, text=True, env=CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": no_skills_root}, check=True)
+        Path(no_skills_root, ".skills").unlink()
+        for cfg_cmd in (
+            json.loads(Path(no_skills_root, ".claude/settings.json").read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"],
+            json.loads(Path(no_skills_root, ".agents/hooks.json").read_text())["agentic-engineering-standard"]["PreToolUse"][0]["hooks"][0]["command"],
+            json.loads(Path(no_skills_root, ".cursor/hooks.json").read_text())["hooks"]["preToolUse"][0]["command"],
+        ):
+            soft = subprocess.run(["/bin/sh", "-c", cfg_cmd], cwd=no_skills_root, input="{}", capture_output=True, text=True)
+            check(soft.returncode == 0, f"missing .skills should soft-exit 0 for {cfg_cmd!r}, got {soft.returncode}: {soft.stderr}")
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{checks - len(failures)}/{checks} passed")

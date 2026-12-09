@@ -121,6 +121,13 @@ def main() -> int:
         out = run_hook(outside, home)
         check("not set up" not in out, f"outside git repo flagged setup: got {out!r}")
 
+        plain_oss = base / "plain-oss"
+        plain_oss.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=plain_oss, env=CLEAN_ENV, check=True)
+        (plain_oss / "README.md").write_text("# Open Source\n")
+        out_oss = run_hook(plain_oss, home)
+        check("not set up" not in out_oss, f"unconfigured OSS repo must not be nagged: got {out_oss!r}")
+
         for cli_name, extra_payload in [
             ("antigravity", {"workspacePaths": [str(fresh_repo)]}),
             ("claude", None),

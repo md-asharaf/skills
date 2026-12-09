@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-lines=$(grep -v '^#' "$1" | sed '/^[[:space:]]*$/d')
-count=$(printf '%s\n' "$lines" | sed '/^$/d' | wc -l)
-pattern='^(feat|fix|refactor|perf|style|chore|test|docs|build|ci|revert)(\([a-z0-9-]+\))?!?: [^ ].{2,}$'
-if [ "$count" -ne 1 ] || ! printf '%s' "$lines" | grep -Eq "$pattern"; then
+msg_file="$1"
+clean=$(awk '/^# -{4,} >8 -{4,}/ { exit } { print }' "$msg_file" | sed '/^#/d; /^[[:space:]]*$/d')
+[ -n "$clean" ] || { echo "Commit message must not be empty." >&2; exit 1; }
+count=$(printf '%s\n' "$clean" | wc -l)
+pattern='^((feat|fix|refactor|perf|style|chore|test|docs|build|ci|revert)(\([a-zA-Z0-9._/-]+\))?!?: [^ ].{2,}|Merge .+|Revert ".+"|(fixup|squash)! .+)$'
+if [ "$count" -ne 1 ] || ! printf '%s' "$clean" | grep -Eq "$pattern"; then
   echo "Commit message must be one line: <type>: <description> (no body, no trailers)." >&2
   exit 1
 fi

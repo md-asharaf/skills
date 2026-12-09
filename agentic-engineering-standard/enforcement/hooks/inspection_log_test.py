@@ -133,7 +133,8 @@ def main() -> int:
         ("cursor without transcript reminds once", [], None, "src/a.ts", 1, "cursor", False, True, "deny"),
         ("cursor without transcript allows retry", [], None, "src/a.ts", 2, "cursor", False, True, "allow"),
         ("codex missing log exits 2", [assistant("Starting.")], None, "src/a.ts", 1, "codex", False, False, "deny"),
-        ("codex log present exits 0", [assistant(LOG)], None, "src/a.ts", 1, "codex", False, False, "allow"),
+        ("codex log present exits 0", [{"type": "item.completed", "item": {"type": "agent_message", "text": LOG}}], None, "src/a.ts", 1, "codex", False, False, "allow"),
+        ("notebook edit without log denies", [assistant("Starting.")], None, "nb/eda.ipynb", 1, None, False, False, "deny"),
         ("codex without transcript reminds once then allows", [], None, "src/a.ts", 2, "codex", False, True, "allow"),
     ]
     for name, entries, full_entries, path, attempts, cli, rel_flag, omit_flag, expected in multi_cases:

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
+from __future__ import annotations
+
 import argparse
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 CODE_SUFFIXES = {
     ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro",
-    ".py", ".go", ".rs", ".java", ".kt", ".kts", ".scala", ".php", ".cs", ".fs",
+    ".py", ".ipynb", ".go", ".rs", ".java", ".kt", ".kts", ".scala", ".php", ".cs", ".fs",
     ".dart", ".rb", ".swift", ".m", ".c", ".h", ".cc", ".cpp", ".hpp", ".ex", ".exs",
     ".sql", ".sh", ".bash", ".zsh", ".css", ".scss", ".sass", ".less", ".html",
 }
@@ -16,9 +19,12 @@ READ_TOOLS = {
     "glob", "grep", "find_by_name", "grep_search", "list_dir", "ls",
 }
 PATH_KEYS = ("file_path", "notebook_path", "Path", "TargetFile", "AbsolutePath", "path", "file", "target_file")
+PATCH_KEYS = ("patch", "input")
+PATCH_PATH = re.compile(r"^(?:\*\*\* (?:(?:Update|Add|Delete) File|Move to): |\+\+\+ (?:[ab]/)?)(.+)$", re.MULTILINE)
 LOG_HEADING = re.compile(r"inspection\s+log", re.IGNORECASE)
 FILE_REFERENCE = re.compile(r"[\w.-]+/[\w./-]*\.\w{1,6}\b|`[\w./-]+\.\w{1,6}`")
-MARKERS = Path.home() / ".cache" / "claude-inspection-log"
+MARKER_CACHE = Path.home() / ".cache" / "agentic-inspection-log"
+MARKER_TTL_SECONDS = 7 * 24 * 3600
 REASON = (
     "Inspection log first (owner rule 1, hard rule 2): before the first code edit of this session, "
     "write the Primary Source Inspection Log in chat, naming the standard or spec sections you read "
@@ -42,6 +48,11 @@ def assistant_texts(entry: dict[str, object]) -> list[str]:
     if entry.get("type") == "PLANNER_RESPONSE" and entry.get("source") == "MODEL":
         content = entry.get("content")
         return [content] if isinstance(content, str) else []
+    if entry.get("type") == "item.completed" and isinstance(entry.get("item"), dict):
+        item = entry["item"]
+        if item.get("type") == "agent_message" and isinstance(item.get("text"), str):
+            return [item["text"]]
+        return []
     if entry.get("type") != "assistant":
         return []
     message = entry.get("message")
@@ -62,7 +73,7 @@ def assistant_texts(entry: dict[str, object]) -> list[str]:
 def scan(transcript: Path) -> tuple[bool, int]:
     texts: list[str] = []
     boundaries = 0
-    for line in transcript.read_text(errors="replace").splitlines():
+    for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             raw_entry = json.loads(line)
         except json.JSONDecodeError:
@@ -89,8 +100,22 @@ def scan_transcript(transcript_path: Path) -> tuple[bool, int]:
     return False, boundaries
 
 
-def first_reminder(session: str, boundaries: int) -> bool:
-    marker = MARKERS / f"{re.sub(r'[^\w-]', '_', session)}-{boundaries}"
+def prune_old_markers(directory: Path) -> None:
+    if not directory.is_dir():
+        return
+    cutoff = time.time() - MARKER_TTL_SECONDS
+    for candidate in directory.iterdir():
+        try:
+            if candidate.is_file() and candidate.stat().st_mtime < cutoff:
+                candidate.unlink()
+        except OSError:
+            pass
+
+
+def first_reminder(cli: str, session: str, boundaries: int) -> bool:
+    cli_dir = MARKER_CACHE / cli
+    prune_old_markers(cli_dir)
+    marker = cli_dir / f"{re.sub(r'[^\w-]', '_', session)}-{boundaries}"
     if marker.exists():
         return False
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -124,7 +149,7 @@ def extract_cwd(payload: dict[str, object]) -> Path:
     return Path.cwd()
 
 
-def extract_tool_target(payload: dict[str, object]) -> tuple[str, str | None]:
+def extract_tool_targets(payload: dict[str, object]) -> tuple[str, list[str]]:
     tool_call = payload.get("toolCall") or payload.get("tool_call")
     if isinstance(tool_call, dict):
         raw_name = tool_call.get("name")
@@ -134,11 +159,20 @@ def extract_tool_target(payload: dict[str, object]) -> tuple[str, str | None]:
         raw_args = payload.get("tool_input") or payload.get("input") or payload.get("args") or payload.get("arguments")
     name = raw_name.strip().lower().removeprefix("cortex_step_type_") if isinstance(raw_name, str) else ""
     args = parse_args_dict(raw_args)
+    paths: list[str] = []
     for key in PATH_KEYS:
         value = args.get(key)
         if isinstance(value, str):
-            return name, value
-    return name, None
+            paths.append(value)
+            break
+    for key in PATCH_KEYS:
+        value = args.get(key)
+        if isinstance(value, str):
+            for match in PATCH_PATH.finditer(value):
+                candidate = match.group(1).strip()
+                if candidate and candidate != "/dev/null":
+                    paths.append(candidate)
+    return name, paths
 
 
 def emit(cli: str, deny: bool) -> int:
@@ -180,13 +214,19 @@ def main() -> int:
     except json.JSONDecodeError:
         return emit(args.cli, False)
     payload = {str(k): v for k, v in raw_payload.items()} if isinstance(raw_payload, dict) else {}
-    name, file_path = extract_tool_target(payload)
-    if name in READ_TOOLS or not isinstance(file_path, str):
+    name, raw_paths = extract_tool_targets(payload)
+    if name in READ_TOOLS or not raw_paths:
         return emit(args.cli, False)
-    target = Path(file_path)
-    if not target.is_absolute():
-        target = (extract_cwd(payload) / target).resolve()
-    if target.suffix.lower() not in CODE_SUFFIXES or not inside_repository(target.parent):
+    cwd = extract_cwd(payload)
+    has_code_target = False
+    for file_path in raw_paths:
+        target = Path(file_path)
+        if not target.is_absolute():
+            target = (cwd / target).resolve()
+        if target.suffix.lower() in CODE_SUFFIXES and inside_repository(target.parent):
+            has_code_target = True
+            break
+    if not has_code_target:
         return emit(args.cli, False)
     transcript = payload.get("transcript_path") or payload.get("transcriptPath")
     session_raw = payload.get("session_id") or payload.get("conversationId") or payload.get("conversation_id")
@@ -194,10 +234,10 @@ def main() -> int:
         transcript_path = Path(transcript)
         logged, boundaries = scan_transcript(transcript_path)
         session = str(session_raw or transcript_path.stem)
-        should_deny = not logged and first_reminder(session, boundaries)
+        should_deny = not logged and first_reminder(args.cli, session, boundaries)
         return emit(args.cli, should_deny)
     if isinstance(session_raw, str) and session_raw:
-        return emit(args.cli, first_reminder(session_raw, 0))
+        return emit(args.cli, first_reminder(args.cli, session_raw, 0))
     return emit(args.cli, False)
 
 

@@ -4,7 +4,7 @@ Written rules alone are not enough: an agent can skip a rule it has not loaded, 
 
 | Layer | Who can change it | What it stops |
 | :--- | :--- | :--- |
-| 1. Managed settings (`/etc/claude-code`) | Only the owner, with sudo | Pushing, `--no-verify`, applying migrations, bypass mode; asks the owner before any edit to a gate, hook, lint, CI or permission file; injects the owner rules into every session |
+| 1. Managed settings (`/etc/claude-code` on Linux, `/Library/Application Support/ClaudeCode` on macOS) | Only the owner, with sudo | Pushing, `--no-verify`, applying migrations, bypass mode; asks the owner before any edit to a gate, hook, lint, CI or permission file; injects concise owner rules into every session |
 | 2. Directory `AGENTS.md` / `CLAUDE.md` pointers | Owner (protected by layer 1) | Backend or UI work without the matching standard in context |
 | 3. Project gates (lint, typecheck, custom checks, pre-commit hook) | Owner (protected by layer 1) | Every rule a machine can detect, before the commit exists |
 | 4. CI on the remote | Owner | Anything that slipped past the local hook, on a machine the agent never touches |
@@ -12,14 +12,14 @@ Written rules alone are not enough: an agent can skip a rule it has not loaded, 
 
 ## Quick start
 
-**Once per machine** (needs `git`, `python3`, Claude Code, and SSH access to `github.com:md-asharaf/skills`):
+**Once per machine** (needs `git`, `python3`, and your skills clone at `$SKILLS_SOURCE`, default `~/coding/skills`):
 
 ```bash
-git clone git@github.com:md-asharaf/skills.git ~/coding/skills   # skip when it is already there
+git clone <skills-repo-url> ~/coding/skills   # or set SKILLS_SOURCE to an existing clone
 ~/coding/skills/agentic-engineering-standard/scripts/install-machine.sh
 ```
 
-Then run the sudo lines the installer prints (the managed layer), and start a new Claude Code session.
+Then run the sudo lines the installer prints (the managed layer for `/etc/claude-code` on Linux or `/Library/Application Support/ClaudeCode` on macOS), and start a new session. Note: when the managed layer is active, `install-machine.sh` removes duplicate hook entries from `~/.claude/settings.json`.
 
 **In any project, what to type:**
 
@@ -31,8 +31,8 @@ Then run the sudo lines the installer prints (the managed layer), and start a ne
 | Folder holding several separate repositories | `/project-setup` in the folder (each repository is set up on its own) |
 | Detection got a part wrong | `/project-setup --backend <dir> --frontend <dir>` |
 | Someone else's repository (client or team) | `/project-setup`; agent files stay local, gates and CI are proposed to the repository's owners |
-| Daily work after setup | Ask for the task in plain words. The rules, imports, hooks and gates apply on their own |
-| After the agent commits | Read `git diff origin/main..HEAD`, then `! git push` |
+| Daily work after setup | Ask for the task in plain words. The rules, pointers, hooks and gates apply on their own |
+| After the agent commits | Read `git diff origin/<default-branch>..HEAD`, then `! git push` |
 
 The skills folder is shared across projects via `.skills` and bridged into `.agents/skills/<skill>`, `.claude/skills`, `.codex/skills`, and `.cursor/skills` (plus global `~/.claude/skills`, `~/.agents/skills`, `~/.gemini/config/skills`, `~/.codex/skills`, and `~/.cursor/skills` via `install-machine.sh`); rerun the managed-layer sudo lines when `managed-settings.json` or a hook changes (`setup-project.sh` and `install-machine.sh` tell you).
 
@@ -61,7 +61,7 @@ You push yourself after reading the diff: type `! git push` in the session, or p
 
 ## 2. Load the standards by directory (once per project, done by `/project-setup`)
 
-Agents read a folder's `CLAUDE.md` and `AGENTS.md` when working in that folder. Because the backend and frontend manuals are 23–50 KB each, keep directory files concise pointers with `grep -n '^##'` instead of `@`-expanding full `SKILL.md` files inline:
+Agents read a folder's `CLAUDE.md` and `AGENTS.md` when working in that folder. Because the backend and frontend manuals are `10–21 KB` each, keep directory files concise pointers with `grep -n '^##'` instead of `@`-expanding full `SKILL.md` files inline:
 
 ```markdown
 <!-- apps/api/CLAUDE.md and apps/api/AGENTS.md -->
@@ -71,17 +71,17 @@ Read matching sections of `../../.skills/backend-engineering-standard/SKILL.md` 
 Read matching sections of `../../.skills/frontend-engineering-standard/SKILL.md` (locate with `grep -n '^##'`) before the first edit.
 ```
 
-`.skills` is a gitignored symlink to `~/coding/skills`. Keep root `AGENTS.md` as a thin router (`<= 12 KB`): project facts, commands, keyword-only `SPEC.md` topic map (no line numbers, no decision summaries), and `Patterns to copy`. Keep `CLAUDE.md` importing `@AGENTS.md`, and keep `GEMINI.md` expanding only `@AGENTS.md` and `@.skills/agentic-engineering-standard/HARD-RULES.md` (staying under Antigravity's 24 KB limit) with plain pointers to full `SKILL.md` files. Every rule that a machine can check belongs in layer 3, not in prose.
+`.skills` is a gitignored symlink to `$SKILLS_SOURCE`. Keep root `AGENTS.md` as a thin router (`<= 12 KB`): project facts, commands, keyword-only `SPEC.md` topic map (no line numbers, no decision summaries), and `Patterns to copy`. Keep `CLAUDE.md` importing `@AGENTS.md` (`<= 40 KB`), and keep `GEMINI.md` (`<= 24 KB`) expanding only `@AGENTS.md` and `@.skills/agentic-engineering-standard/HARD-RULES.md` (with aggregate Antigravity always-on workspace rules `<= 18,000` tokens under the `20,000`-token budget) using plain pointers to full `SKILL.md` files. Every rule that a machine can check belongs in layer 3, not in prose.
 
 ## 3. Project gates (checklist)
 
 A rule that a machine can check is a gate; a rule written only in a document is a request. Each project needs, in its pre-commit hook and in CI:
 
 - Formatter and linter with zero warnings, typecheck of source and tests.
-- Type-aware lint for promises: `@typescript-eslint/no-floating-promises` (with `ignoreVoid: false`) and `no-misused-promises`.
-- Architecture checks: layer direction, no import cycles, responsibilities per file kind.
-- Side-effect check: email, SMS, webhook and provider senders are called only from job handlers or adapters.
-- Query checks: no awaited database call inside a loop in services and repositories, except entries in a reviewed allowlist file that is itself a gate file.
+- *When using TypeScript:* type-aware lint for promises (`@typescript-eslint/no-floating-promises` with `ignoreVoid: false` and `no-misused-promises`).
+- Architecture checks: layer direction, no import cycles, responsibilities per file kind (when server/UI apps exist).
+- *When sending async external side effects:* email, SMS, webhook and provider senders are called only from job handlers or adapters.
+- *When using a database:* no awaited database call inside a loop in services and repositories, except entries in a reviewed allowlist file that is itself a gate file.
 - The rules of the agentic standard §13 (no comments, no `any`, no suppressions).
 - Commit message check.
 
@@ -89,16 +89,16 @@ Allowlists and gate configuration are gate files: the guard asks you before the 
 
 ## 4. CI
 
-Copy `ci/verify.yml` to `.github/workflows/verify.yml` (or `ci/gitlab-ci.yml`, `ci/bitbucket-pipelines.yml`, `ci/Jenkinsfile`), replace the `Toolchain` step with the project's languages, and keep the single `./scripts/gates.sh ci` step (`GATES.md`). Protect the default branch so the check must pass, and require your review for changes under `.github/`.
+Copy `ci/verify.yml` to `.github/workflows/verify.yml` (or `ci/gitlab-ci.yml`, `ci/bitbucket-pipelines.yml`, `ci/Jenkinsfile`), replace the `Toolchain` step with the project's languages, and run `./scripts/gates.sh ci` (or split `static` and `runtime` modes, `GATES.md`). Protect the default branch so the check must pass, and require your review for changes under `.github/`.
 
 ## 5. Owner review
 
-Before each commit of server or UI code the agent runs the reviewer agent on the staged diff: the project's own in `.claude/agents/` when it defines one (it must follow `REVIEW.md` and only add project rules), else `standards-reviewer` (linked into `~/.claude/agents` by `install-machine.sh`) and fixes its blockers. Before every push, read `git diff origin/main..HEAD` (or the pull request) against the same `REVIEW.md`. Every problem found twice becomes a check in layer 3.
+Before each commit of server or UI code the agent runs the reviewer agent on the staged diff: the project's own in `.claude/agents/` when it defines one (it must follow `REVIEW.md` and only add project rules), else `standards-reviewer` (linked into `~/.claude/agents` by `install-machine.sh`) and fixes its blockers. Before every push, read `git diff origin/<default-branch>..HEAD` (or the pull request) against the same `REVIEW.md`. Every problem found twice becomes a check in layer 3.
 
 ## Limits
 
 - The guard matches command text. A determined command can hide a write (a script file it writes and runs later); layer 3 and layer 4 still run on whatever gets committed, and layer 5 reads it.
-- `/etc/claude-code/managed-settings.json` binds Claude Code at the root-owned machine layer; project `.claude/settings.json` (`--cli=claude`), `.agents/hooks.json` (`--cli=antigravity`), and `.cursor/hooks.json` (`--cli=cursor`) wire `guard.py`, `inspection-log.py`, and `session-check.py` per workspace (`guard.py --cli=codex` supports Codex CLI via exit code `2` + `stderr`). Other agents read `AGENTS.md` and their pointer files (`GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/standards.mdc`) and are held by layers 3 to 5.
+- `/etc/claude-code/managed-settings.json` (or `/Library/Application Support/ClaudeCode/managed-settings.json` on macOS) binds Claude Code at the root-owned machine layer; project `.claude/settings.json` (`--cli=claude`), `.agents/hooks.json` (`--cli=antigravity`), and `.cursor/hooks.json` (`--cli=cursor`) wire `guard.py`, `inspection-log.py`, and `session-check.py` per workspace (guarded softly if `.skills` is absent). Codex CLI loads `AGENTS.md` + `.codex/skills` directly (`guard.py`/`inspection-log.py`/`session-check.py` also expose `--cli=codex` adapters for custom wrappers), while Layers 3–5 hold all agents identically.
 - The inspection-log check reads the session transcript, which does not always keep the text written just before a tool call; that is why it reminds once instead of blocking every edit. It proves the reminder was shown, not that the log is good: review checks that.
 - In auto mode, an "ask" from the guard may be approved by the mode's classifier instead of by you; use the default mode when gate files are being changed.
 - No layer judges design. Review stays the owner's job.

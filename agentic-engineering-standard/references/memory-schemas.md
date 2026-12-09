@@ -12,18 +12,18 @@ Reference templates for `TASK.md` and `docs/`. Enforced programmatically by `scr
 <High-level strategic milestone in 1 line>
 
 ## 2. Active Task
-<Single in-flight item>
-- [x] Concrete atomic step 1 (DONE <commit-hash>)
-- [ ] Concrete atomic step 2 (ACTIVE)
-- [ ] Concrete atomic step 3 (PENDING)
+- [ ] Concrete atomic step 1
+- [ ] Concrete atomic step 2
 
 ## 3. Queued Tasks
 - <Next immediate task 1 with 1-line summary>
-- Full Backlog: docs/BACKLOG.md | Tech Debt: docs/AUDIT_BACKLOG.md
+- Full Backlog: docs/BACKLOG.md | Open items (0): docs/AUDIT_BACKLOG.md
 
 ## 4. Waiting on User / Blockers
-- <External decision, credentials, or human approval>
+- _None_
 ```
+
+*(Note: remove finished items from `TASK.md` on milestone commit and move a 1-line summary + commit hash to `docs/archive/COMPLETED_YYYY_MM.md`. If you include `Open items (N)` in `TASK.md`, `N` must match `Total: N` in `docs/AUDIT_BACKLOG.md`.)*
 
 ## `docs/AUDIT_BACKLOG.md`
 
