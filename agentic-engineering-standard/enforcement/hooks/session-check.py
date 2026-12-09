@@ -1,10 +1,27 @@
 #!/usr/bin/env python3
+import argparse
 import json
 import subprocess
 import sys
 from pathlib import Path
 
 REQUIRED = [".skills", "TASK.md", "AGENTS.md", "docs/AUDIT_BACKLOG.md"]
+MEMORY_AND_AGENTIC_FILES = (
+    "TASK.md",
+    "SPEC.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    ".github/copilot-instructions.md",
+    ".cursor/rules/standards.mdc",
+    "docs/README.md",
+    "docs/BACKLOG.md",
+    "docs/AUDIT_BACKLOG.md",
+    "docs/DECISIONS.md",
+    ".agents/hooks.json",
+    ".claude/settings.json",
+    ".cursor/hooks.json",
+)
 SKILLS = Path.home() / "coding" / "skills"
 STANDARD = SKILLS / "agentic-engineering-standard"
 MANAGED = Path("/Library/Application Support/ClaudeCode") if sys.platform == "darwin" else Path("/etc/claude-code")
@@ -19,6 +36,19 @@ def project_root(start: Path) -> Path | None:
     return None
 
 
+def extract_cwd(payload: dict[str, object]) -> Path:
+    cwd = payload.get("cwd")
+    if isinstance(cwd, str) and cwd:
+        return Path(cwd)
+    for key in ("workspacePaths", "workspace_roots"):
+        workspaces = payload.get(key)
+        if isinstance(workspaces, list):
+            for item in workspaces:
+                if isinstance(item, str) and item:
+                    return Path(item)
+    return Path.cwd()
+
+
 def same(source: Path, copy: Path, replace: tuple[str, str] | None = None) -> bool:
     if not source.is_file() or not copy.is_file():
         return False
@@ -28,42 +58,109 @@ def same(source: Path, copy: Path, replace: tuple[str, str] | None = None) -> bo
     return text == copy.read_text()
 
 
-def machine_drift() -> list[str]:
+def machine_drift(cli: str) -> list[str]:
     if not STANDARD.is_dir():
         return []
     notes: list[str] = []
-    stale = [name for name in HOOKS if not same(STANDARD / "enforcement" / "hooks" / name, MANAGED / "hooks" / name)]
-    if not same(STANDARD / "enforcement" / "managed-settings.json", MANAGED / "managed-settings.json", ("/etc/claude-code", str(MANAGED))):
-        stale.append("managed-settings.json")
-    if stale:
-        notes.append(
-            f"The owner's managed layer in {MANAGED} is out of date ({', '.join(stale)}). Tell the owner to run "
-            f"{STANDARD / 'scripts' / 'install-machine.sh'} and the sudo lines it prints."
-        )
+    if cli == "claude":
+        stale = [name for name in HOOKS if not same(STANDARD / "enforcement" / "hooks" / name, MANAGED / "hooks" / name)]
+        if not same(STANDARD / "enforcement" / "managed-settings.json", MANAGED / "managed-settings.json", ("/etc/claude-code", str(MANAGED))):
+            stale.append("managed-settings.json")
+        if stale:
+            notes.append(
+                f"The owner's managed layer in {MANAGED} is out of date ({', '.join(stale)}). Tell the owner to run "
+                f"{STANDARD / 'scripts' / 'install-machine.sh'} and the sudo lines it prints."
+            )
     ahead = subprocess.run(["git", "-C", str(SKILLS), "rev-list", "--count", "@{u}..HEAD"], capture_output=True, text=True)
     if ahead.returncode == 0 and ahead.stdout.strip() not in ("", "0"):
         notes.append(f"The skills repository has {ahead.stdout.strip()} unpushed commit(s); remind the owner to push it so other machines get them.")
     return notes
 
 
+def git_tracking_drift(root: Path) -> list[str]:
+    notes: list[str] = []
+    existing = [rel for rel in MEMORY_AND_AGENTIC_FILES if (root / rel).exists()]
+    if not existing:
+        return notes
+    ignored_res = subprocess.run(
+        ["git", "-C", str(root), "check-ignore", "--stdin"],
+        input="\n".join(existing) + "\n",
+        capture_output=True,
+        text=True,
+    )
+    ignored = {line.strip() for line in ignored_res.stdout.splitlines() if line.strip()} if ignored_res.returncode in (0, 1) else set()
+    if ignored:
+        notes.append(f"Key project memory or agentic files are gitignored ({', '.join(sorted(ignored))}).")
+    has_head = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "HEAD"], capture_output=True, text=True).returncode == 0
+    if has_head:
+        candidates = [rel for rel in existing if rel not in ignored]
+        if candidates:
+            tracked_res = subprocess.run(["git", "-C", str(root), "ls-files", "--", *candidates], capture_output=True, text=True)
+            tracked = {line.strip() for line in tracked_res.stdout.splitlines() if line.strip()} if tracked_res.returncode == 0 else set()
+            untracked = [rel for rel in candidates if rel not in tracked]
+            if untracked:
+                notes.append(f"Untracked project memory/agentic files ({', '.join(untracked)}); stage and commit them.")
+    return notes
+
+
+def reference_check_rules(root: Path) -> Path | None:
+    candidates = [
+        STANDARD / "scripts" / "check-rules.py",
+        root / ".skills" / "agentic-engineering-standard" / "scripts" / "check-rules.py",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def project_drift(root: Path) -> list[str]:
     notes: list[str] = []
     copy = root / "scripts" / "checks" / "check-rules.py"
-    if copy.is_file() and not same(STANDARD / "scripts" / "check-rules.py", copy):
+    reference = reference_check_rules(root)
+    if copy.is_file() and reference is not None and not same(reference, copy):
         notes.append("scripts/checks/check-rules.py differs from the skills copy; offer /project-setup to refresh it.")
     task = root / "TASK.md"
     if task.is_file() and len(task.read_text().splitlines()) > TASK_LIMIT:
         notes.append(f"TASK.md is over {TASK_LIMIT} lines; move finished work to docs/archive before new work.")
+    if not (root / ".agents" / "skills").exists():
+        notes.append(".agents/skills bridge is missing; offer /project-setup to add it.")
+    notes.extend(git_tracking_drift(root))
     return notes
 
 
+def emit(cli: str, notes: list[str]) -> int:
+    if cli == "antigravity":
+        if notes:
+            print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": " ".join(notes)}}]}))
+        else:
+            print(json.dumps({}))
+        return 0
+    if cli == "cursor":
+        if notes:
+            print(json.dumps({"additional_context": " ".join(notes)}))
+        else:
+            print(json.dumps({}))
+        return 0
+    if cli in ("claude", "codex"):
+        if not notes:
+            return 0
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": " ".join(notes)}}))
+        return 0
+    return 0
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="SessionStart drift and memory bootstrap check.")
+    parser.add_argument("--cli", choices=("claude", "antigravity", "codex", "cursor"), default="claude")
+    args = parser.parse_args()
     try:
-        payload = json.load(sys.stdin)
+        raw_payload = json.load(sys.stdin)
     except json.JSONDecodeError:
-        payload = {}
-    notes = machine_drift()
-    root = project_root(Path(payload.get("cwd") or Path.cwd()))
+        raw_payload = {}
+    payload = {str(k): v for k, v in raw_payload.items()} if isinstance(raw_payload, dict) else {}
+    notes = machine_drift(args.cli)
+    root = project_root(extract_cwd(payload))
     if root is not None and root != SKILLS:
         missing = [name for name in REQUIRED if not (root / name).exists()]
         if missing:
@@ -75,10 +172,10 @@ def main() -> int:
             )
         else:
             notes.extend(project_drift(root))
-    if not notes:
-        return 0
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": " ".join(notes)}}))
-    return 0
+            notes.append(
+                "Session start: read TASK.md first and check docs/AUDIT_BACKLOG.md, docs/BACKLOG.md, and docs/DECISIONS.md before starting work."
+            )
+    return emit(args.cli, notes)
 
 
 if __name__ == "__main__":

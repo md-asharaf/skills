@@ -16,7 +16,7 @@ if [ ! -d "$SKILLS_SOURCE/.git" ]; then
   DONE+=("cloned the skills repository to $SKILLS_SOURCE")
 fi
 
-for target in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
+for target in "$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/config/skills" "$HOME/.codex/skills" "$HOME/.cursor/skills"; do
   mkdir -p "$target"
   for skill in "$SKILLS_SOURCE"/*/SKILL.md; do
     name=$(basename "$(dirname "$skill")")
@@ -108,4 +108,4 @@ if [ ${#TODO[@]} -gt 0 ]; then
   for item in "${TODO[@]}"; do echo "$item"; done
 fi
 echo
-echo "Then in any project, start Claude Code and type: /project-setup"
+echo "Then in any project, start Claude Code, Antigravity (agy), Codex, or Cursor and run /project-setup"

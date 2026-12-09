@@ -60,6 +60,11 @@ CASES = [
     ("sed -i s/x/y/ .golangci.yml", "ask"),
     ("cp a tsconfig.json", "ask"),
     ("echo x > .github/workflows/ci.yml", "ask"),
+    ("echo x >> AGENTS.md && true", "ask"),
+    ("echo x > .cursorrules && ls", "ask"),
+    ("echo x > pytest.ini; true", "ask"),
+    ("git --no-pager push origin main", "deny"),
+    ("env git push origin main", "deny"),
     ("redis-cli FLUSHALL", "ask"),
 ]
 
@@ -83,33 +88,171 @@ FILE_CASES = [
     ("/x/TASK.md", "allow"),
     ("/x/.gitleaksignore", "ask"),
     ("/x/scripts/checks/rules-allow.txt", "ask"),
+    ("/x/.agents/hooks.json", "ask"),
+    ("/x/.agents/rules/standards.md", "ask"),
+    ("/x/.codex/hooks.json", "ask"),
+    ("/x/.cursor/hooks.json", "ask"),
+    ("/x/.cursor/skills/agentic-engineering-standard/SKILL.md", "ask"),
     ("/x/vitest.config.ts", "ask"),
     ("/x/playwright.config.mjs", "ask"),
     ("/x/pytest.ini", "ask"),
 ]
 
 
-def verdict(payload: dict) -> str:
-    out = subprocess.run(
-        [sys.executable, str(GUARD)],
+def run_guard(payload: dict, cli: str | None = None) -> tuple[int, str, str]:
+    cmd = [sys.executable, str(GUARD)]
+    if cli is not None:
+        cmd.append(f"--cli={cli}")
+    result = subprocess.run(
+        cmd,
         input=json.dumps(payload),
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout
-    return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out else "allow"
+    )
+    return result.returncode, result.stdout, result.stderr
+
+
+def claude_verdict(payload: dict) -> str:
+    code, out, err = run_guard(payload)
+    if code != 0 or err:
+        raise AssertionError(f"claude exit={code} stderr={err!r}")
+    return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out.strip() else "allow"
+
+
+def antigravity_verdict(payload: dict) -> tuple[str, str]:
+    code, out, err = run_guard(payload, "antigravity")
+    if code != 0 or err:
+        raise AssertionError(f"antigravity exit={code} stderr={err!r}")
+    parsed = json.loads(out)
+    return parsed["decision"], parsed.get("reason", "")
+
+
+def codex_verdict(payload: dict) -> tuple[str, str]:
+    code, out, err = run_guard(payload, "codex")
+    if code == 0 and not out.strip() and not err.strip():
+        return "allow", ""
+    if code == 2 and not out.strip() and err.strip():
+        return "deny", err.strip()
+    raise AssertionError(f"codex unexpected exit={code} stdout={out!r} stderr={err!r}")
+
+
+def cursor_verdict(payload: dict) -> tuple[str, str]:
+    code, out, err = run_guard(payload, "cursor")
+    if code != 0 or err:
+        raise AssertionError(f"cursor exit={code} stderr={err!r}")
+    parsed = json.loads(out)
+    return parsed["permission"], parsed.get("agent_message", "")
 
 
 def main() -> int:
-    failures = 0
-    cases = [({"tool_name": "Bash", "tool_input": {"command": c}}, w, c) for c, w in CASES]
-    cases += [({"tool_name": "Edit", "tool_input": {"file_path": f}}, w, f) for f, w in FILE_CASES]
-    for payload, want, label in cases:
-        got = verdict(payload)
+    failures: list[str] = []
+    total = 0
+
+    for command, want in CASES:
+        total += 4
+        c_got = claude_verdict({"tool_name": "Bash", "tool_input": {"command": command}})
+        if c_got != want:
+            failures.append(f"claude Bash want={want} got={c_got}: {command!r}")
+
+        a_got, a_reason = antigravity_verdict(
+            {"toolCall": {"id": "t1", "name": "run_command", "args": {"CommandLine": command}}}
+        )
+        if a_got != want or (want != "allow" and not a_reason.startswith("Guard:")):
+            failures.append(f"antigravity run_command want={want} got={a_got} reason={a_reason!r}: {command!r}")
+
+        x_want = "allow" if want == "allow" else "deny"
+        x_got, x_reason = codex_verdict({"tool_name": "Bash", "tool_input": {"command": command}})
+        if x_got != x_want or (x_want != "allow" and "Guard" not in x_reason):
+            failures.append(f"codex Bash want={x_want} got={x_got}: {command!r}")
+
+        cu_got, cu_reason = cursor_verdict({"hook_event_name": "beforeShellExecution", "command": command, "workspace_roots": ["/x"]})
+        if cu_got != want or (want != "allow" and not cu_reason.startswith("Guard:")):
+            failures.append(f"cursor beforeShellExecution want={want} got={cu_got}: {command!r}")
+
+    for path, want in FILE_CASES:
+        total += 5
+        c_got = claude_verdict({"tool_name": "Edit", "tool_input": {"file_path": path}})
+        if c_got != want:
+            failures.append(f"claude Edit want={want} got={c_got}: {path!r}")
+
+        a_edit, _ = antigravity_verdict({"toolCall": {"name": "edit_file", "args": {"Path": path}}})
+        if a_edit != want:
+            failures.append(f"antigravity edit_file want={want} got={a_edit}: {path!r}")
+
+        a_write, _ = antigravity_verdict({"toolCall": {"name": "write_to_file", "args": {"TargetFile": path}}})
+        if a_write != want:
+            failures.append(f"antigravity write_to_file want={want} got={a_write}: {path!r}")
+
+        x_want = "allow" if want == "allow" else "deny"
+        x_got, _ = codex_verdict({"tool_name": "Write", "tool_input": {"file_path": path}})
+        if x_got != x_want:
+            failures.append(f"codex Write want={x_want} got={x_got}: {path!r}")
+
+        cu_got, _ = cursor_verdict({"hook_event_name": "preToolUse", "tool_name": "StrReplace", "tool_input": {"file_path": path}, "workspace_roots": ["/x"]})
+        if cu_got != want:
+            failures.append(f"cursor StrReplace want={want} got={cu_got}: {path!r}")
+
+    extra_cases = [
+        (
+            "claude Read protected path allowed",
+            lambda: claude_verdict({"tool_name": "Read", "tool_input": {"file_path": "/x/AGENTS.md"}}),
+            "allow",
+        ),
+        (
+            "antigravity view_file protected path allowed",
+            lambda: antigravity_verdict({"toolCall": {"name": "view_file", "args": {"AbsolutePath": "/x/AGENTS.md"}}})[0],
+            "allow",
+        ),
+        (
+            "antigravity read_file protected path allowed",
+            lambda: antigravity_verdict({"toolCall": {"name": "read_file", "args": {"Path": "/x/.agents/hooks.json"}}})[0],
+            "allow",
+        ),
+        (
+            "antigravity replace_file_content protected path asks",
+            lambda: antigravity_verdict({"toolCall": {"name": "replace_file_content", "args": {"TargetFile": "/x/.agents/hooks.json"}}})[0],
+            "ask",
+        ),
+        (
+            "codex apply_patch protected path blocked",
+            lambda: codex_verdict({"tool_name": "apply_patch", "tool_input": {"patch": "*** Begin Patch\n*** Update File: /x/AGENTS.md\n*** End Patch"}})[0],
+            "deny",
+        ),
+        (
+            "codex apply_patch Move to protected path blocked",
+            lambda: codex_verdict({"tool_name": "apply_patch", "tool_input": {"patch": "*** Begin Patch\n*** Update File: /x/src/a.ts\n*** Move to: /x/.agents/hooks.json\n*** End Patch"}})[0],
+            "deny",
+        ),
+        (
+            "antigravity write command to .agents/hooks.json asks",
+            lambda: antigravity_verdict({"toolCall": {"name": "run_command", "args": {"CommandLine": "echo {} > .agents/hooks.json"}}})[0],
+            "ask",
+        ),
+        (
+            "cursor Read protected path allowed",
+            lambda: cursor_verdict({"hook_event_name": "preToolUse", "tool_name": "Read", "tool_input": {"file_path": "/x/.cursor/hooks.json"}})[0],
+            "allow",
+        ),
+        (
+            "cursor Delete protected path asks",
+            lambda: cursor_verdict({"hook_event_name": "preToolUse", "tool_name": "Delete", "tool_input": {"file_path": "/x/.cursor/hooks.json"}})[0],
+            "ask",
+        ),
+        (
+            "cursor Shell preToolUse deny git push",
+            lambda: cursor_verdict({"hook_event_name": "preToolUse", "tool_name": "Shell", "tool_input": {"command": "git push"}})[0],
+            "deny",
+        ),
+    ]
+    for label, check, want in extra_cases:
+        total += 1
+        got = check()
         if got != want:
-            failures += 1
-            print(f"FAIL want={want} got={got}: {label!r}")
-    print(f"{len(cases) - failures}/{len(cases)} passed")
+            failures.append(f"{label}: want={want} got={got}")
+
+    for failure in failures:
+        print(f"FAIL {failure}")
+    print(f"{total - len(failures)}/{total} passed")
     return 1 if failures else 0
 
 

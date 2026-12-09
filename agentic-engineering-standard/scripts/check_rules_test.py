@@ -34,7 +34,7 @@ CASES = [
     ("division then comment", "a.ts", "const d = a / 2; // why\n", ["a.ts:1 comment"]),
     ("commented-out code", "a.cjs", "module.exports = {};\n// { name: 'web' },\n", ["a.cjs:2 comment"]),
     ("drizzle marker", "0001_x.sql", "create table a ();\n--> statement-breakpoint\ncreate table b ();\n", []),
-    ("allow list", "legacy/a.ts", "// kept\n", []),
+    ("allow list", "third-party/a.ts", "// kept\n", []),
 ]
 
 TASK_OK = "# Active Task State\n\n## 1. Goal\nx\n## 2. Active Task\nx\n## 3. Queued Tasks\nx\n## 4. Waiting on User / Blockers\nx\n"
@@ -59,7 +59,7 @@ def matches(found: list[str], expected: list[str]) -> bool:
 
 def main() -> int:
     failures: list[str] = []
-    allow = {"scripts/checks/rules-allow.txt": "legacy/* comment\n"}
+    allow = {"scripts/checks/rules-allow.txt": "third-party/* comment\n"}
     for name, path, body, expected in CASES:
         found = run({path: body, **allow})
         if not matches(found, expected):
@@ -96,6 +96,44 @@ def main() -> int:
                 "apps/api/AGENTS.md": "c" * 11500,
             },
             ["apps/api/AGENTS.md: cumulative AGENTS.md chain"],
+        ),
+        (".agents rule over byte limit", {".agents/rules/custom.md": "a" * 12500}, [".agents/rules/custom.md: 12500 bytes"]),
+        (
+            "antigravity deduplicates @AGENTS.md under 20k tokens",
+            {"AGENTS.md": "rule " * 500, "GEMINI.md": "@AGENTS.md\n" + ("note " * 200)},
+            [],
+        ),
+        (
+            "antigravity aggregate rules over 18k safe workspace budget",
+            {
+                "AGENTS.md": "x " * 4000,
+                "apps/api/AGENTS.md": "x " * 4000,
+                "apps/web/AGENTS.md": "x " * 4000,
+                ".agents/rules/r1.md": "x " * 3500,
+                ".agents/rules/r2.md": "x " * 3500,
+            },
+            ["Antigravity aggregate rules"],
+        ),
+        (
+            "antigravity camelCase token check passes at 15k",
+            {
+                "AGENTS.md": "camelCaseToken " * 750,
+                "apps/api/AGENTS.md": "camelCaseToken " * 750,
+                "apps/web/AGENTS.md": "camelCaseToken " * 750,
+                ".agents/rules/r1.md": "camelCaseToken " * 750,
+            },
+            [],
+        ),
+        (
+            "antigravity excludes glob-triggered rules from always-on budget",
+            {
+                "AGENTS.md": "x " * 4000,
+                "apps/api/AGENTS.md": "x " * 4000,
+                "apps/web/AGENTS.md": "x " * 4000,
+                ".agents/rules/r1.md": "x " * 3500,
+                ".agents/rules/ts.md": "---\ntrigger: glob\nglobs: **/*.ts\n---\n" + ("x " * 4000),
+            },
+            [],
         ),
     ]
     for name, files, expected in rule_cases:

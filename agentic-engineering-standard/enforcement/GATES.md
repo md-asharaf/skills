@@ -1,6 +1,6 @@
 # Gate catalogue: how every rule is enforced, in any language
 
-Each rule of the four standards is held by at least one layer (see `README.md`). Prefer the highest layer that can hold it: a **gate** (lint, typecheck, custom check or test, run by the pre-commit hook and CI) beats **review**. **Context** means the rule must be in the agent's context (directory `CLAUDE.md` import or `HARD-RULES.md`). Every rule in a project's `AGENTS.md` carries an `Enforced by:` line naming its gate, or `review` when none exists yet.
+Each rule of the four standards is held by at least one layer (see `README.md`). Prefer the highest layer that can hold it: a **gate** (lint, typecheck, custom check or test, run by the pre-commit hook and CI) beats **review**. **Context** means the rule must be in the agent's context (directory `AGENTS.md` / `CLAUDE.md` pointer or `HARD-RULES.md`). Every rule in a project's `AGENTS.md` carries an `Enforced by:` line naming its gate, or `review` when none exists yet.
 
 `/project-setup` picks the tools for the ecosystems it detects. `scripts/check-rules.py` (copied into each project as `scripts/checks/check-rules.py`, so CI needs no `.skills` link) already holds the language-independent custom checks: comments and suppressions in every language listed below (aware of strings, regex literals and heredocs), TypeScript type bypasses, the `TASK.md` limit and sections, and the `docs/` schemas; exceptions go in `scripts/checks/rules-allow.txt` as `<glob> [rule]` lines, a gate file. Projects with their own gate for code rules run it with `--skip-code`. When a cell says "custom check" and `check-rules.py` does not cover it, write a small script in the project's check folder (an AST or tokenizer walk, never a plain grep where code structure matters) and run it in the hook and CI.
 
@@ -81,9 +81,9 @@ The agentic standard applies to every project. Backend, frontend, and monorepo s
 | Hooks never bypassed, no push, no migrations | managed settings and the guard hook |
 | Gate files changed only with the owner | the guard asks; CI changes need owner review on the remote |
 | Single-line commit messages | `commit-msg` hook (`commitlint` or a custom check) |
-| `TASK.md` at most 40 lines, `AGENTS.md` <= 12 KB (<= 32 KiB chain, `GEMINI.md` <= 24 KB, `CLAUDE.md` <= 40 KB, no `@` inline expansion of full `SKILL.md` manuals), docs schemas §9.2 | `check-rules.py` in the hook and CI |
+| `TASK.md` at most 40 lines, `AGENTS.md` <= 12 KB (<= 32 KiB chain, `GEMINI.md` <= 24 KB, Antigravity aggregate workspace rules <= 18,000 tokens within 20,000-token budget, `CLAUDE.md` <= 40 KB, no `@` inline expansion of full `SKILL.md` manuals), docs schemas §9.2 | `check-rules.py` in the hook and CI |
 | Inspection log before the first edit | `hooks/inspection-log.py` refuses the first code edit of a session (and after each compaction) until the log is in chat; review |
 | Judgement rules (patterns, reads per table, side effects, view states) | the `standards-reviewer` agent with `REVIEW.md` before each commit; owner review before push |
-| Other agents (Codex, Cursor, Copilot, Gemini) get the rules | `AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/standards.mdc` created by `setup-project.sh`; the gates and CI hold them like any agent |
+| Other agents (Codex, Cursor, Copilot, Gemini) get the rules | `AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/standards.mdc`, `.agents/skills/`, `.claude/skills`, `.codex/skills`, `.cursor/skills`, `.agents/hooks.json`, `.claude/settings.json`, and `.cursor/hooks.json` created by `setup-project.sh`; the gates and CI hold them like any agent |
 | Machine and project drift | `hooks/session-check.py` reports a stale managed layer, unpushed skills commits, an old `check-rules.py` copy and an overlong `TASK.md` at session start |
 | Honest reporting | review; CI is the record of what passed |

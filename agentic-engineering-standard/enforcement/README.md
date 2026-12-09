@@ -5,7 +5,7 @@ Written rules alone are not enough: an agent can skip a rule it has not loaded, 
 | Layer | Who can change it | What it stops |
 | :--- | :--- | :--- |
 | 1. Managed settings (`/etc/claude-code`) | Only the owner, with sudo | Pushing, `--no-verify`, applying migrations, bypass mode; asks the owner before any edit to a gate, hook, lint, CI or permission file; injects the owner rules into every session |
-| 2. Directory `CLAUDE.md` imports | Owner (protected by layer 1) | Backend or UI work without the matching standard in context |
+| 2. Directory `AGENTS.md` / `CLAUDE.md` pointers | Owner (protected by layer 1) | Backend or UI work without the matching standard in context |
 | 3. Project gates (lint, typecheck, custom checks, pre-commit hook) | Owner (protected by layer 1) | Every rule a machine can detect, before the commit exists |
 | 4. CI on the remote | Owner | Anything that slipped past the local hook, on a machine the agent never touches |
 | 5. Review: the reviewer agent (the project's own, else `standards-reviewer`) before each commit, the owner before each push, both with `REVIEW.md` | Owner | Judgement rules no check can detect (wrong pattern, needless reads, unclear names) |
@@ -34,7 +34,7 @@ Then run the sudo lines the installer prints (the managed layer), and start a ne
 | Daily work after setup | Ask for the task in plain words. The rules, imports, hooks and gates apply on their own |
 | After the agent commits | Read `git diff origin/main..HEAD`, then `! git push` |
 
-The skills folder is shared by every project through the `.skills` link, so a change there reaches every project at once; rerun the managed-layer sudo lines when `managed-settings.json` or a hook changes (`setup-project.sh` and `install-machine.sh` tell you).
+The skills folder is shared across projects via `.skills` and bridged into `.agents/skills/<skill>`, `.claude/skills`, `.codex/skills`, and `.cursor/skills` (plus global `~/.claude/skills`, `~/.agents/skills`, `~/.gemini/config/skills`, `~/.codex/skills`, and `~/.cursor/skills` via `install-machine.sh`); rerun the managed-layer sudo lines when `managed-settings.json` or a hook changes (`setup-project.sh` and `install-machine.sh` tell you).
 
 ## 1. Install the managed layer (once per machine)
 
@@ -48,14 +48,14 @@ sudo install -m 644 ~/coding/skills/agentic-engineering-standard/enforcement/man
 
 Start a new Claude Code session and check with `/permissions` and `/hooks` that the managed rules and the three hooks are listed. When you change a file in this folder, run the same commands again: the copies in `/etc/claude-code` are what counts. `setup-project.sh` tells you when they are out of date. After any change to `guard.py`, run `hooks/guard_test.py`; every case must pass.
 
-The session-start check (`hooks/session-check.py`) runs in every repository: when `.skills`, `TASK.md`, `AGENTS.md` or `docs/AUDIT_BACKLOG.md` is missing, it tells the agent to say so and offer `/project-setup` before any other work. It also reports drift: a managed layer older than this folder, unpushed skills commits, a project copy of `check-rules.py` older than the skills copy, and a `TASK.md` over 40 lines.
+The session-start check (`hooks/session-check.py --cli=<claude|antigravity|codex|cursor>`) runs in every repository: when `.skills`, `TASK.md`, `AGENTS.md` or `docs/AUDIT_BACKLOG.md` is missing, it tells the agent to say so and offer `/project-setup` before any other work; when configured, it emits the `TASK.md` and `docs/` memory bootstrap reminder and reports drift (a managed layer older than this folder for `--cli=claude`, unpushed skills commits, missing `.agents/skills`, untracked or gitignored memory/agentic files, a stale `check-rules.py`, and `TASK.md` over 40 lines). Run `hooks/session_check_test.py` after changing it.
 
-The inspection-log check (`hooks/inspection-log.py`) runs before every file edit: the first edit of a code file in a session, and the first after each compaction, is refused once with the rule text unless the conversation already holds a Primary Source Inspection Log naming a file. The retry goes through, so it can never lock the agent out; it puts the rule in front of the agent at the moment it matters. Run `hooks/inspection_log_test.py` after changing it.
+The inspection-log check (`hooks/inspection-log.py --cli=<claude|antigravity|codex|cursor>`) runs before every code edit: the first edit of a code file in a session, and the first after each compaction, is refused once with the rule text unless the conversation already holds a Primary Source Inspection Log naming a file (reading Claude `transcript_path` and Antigravity `PLANNER_RESPONSE` / `transcript_full.jsonl` entries, or per-session markers when no transcript file is passed). The retry goes through, so it can never lock the agent out; it puts the rule in front of the agent at the moment it matters. Run `hooks/inspection_log_test.py` after changing it.
 
-What the guard does (`hooks/guard.py`, run before every shell command and file edit):
+What the guard does (`hooks/guard.py --cli=<claude|antigravity|codex|cursor>`, run before every shell command and file edit; read-only tools like `Read`, `read_file`, and `view_file` are always allowed):
 
 - **Denies:** `git push`, `--no-verify`, `git commit -n`, `HUSKY=0`, `core.hooksPath`, history rewrites (`filter-branch`, `filter-repo`), `drizzle-kit migrate` or `push`, bypass mode.
-- **Asks you:** any write to a gate, hook, lint, CI or permission file or to an agent instruction file (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/`), by file edit or by shell, `git reset --hard`, `rebase`, `clean -f`, discarding changes, deleting branches, recursive `rm`, `psql`.
+- **Asks you:** any write to a gate, hook, lint, CI or permission file or to an agent config/instruction path (`.agents/`, `.claude/`, `.codex/`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`), by file edit or by shell, `git reset --hard`, `rebase`, `clean -f`, discarding changes, deleting branches, recursive `rm`, `psql`.
 
 You push yourself after reading the diff: type `! git push` in the session, or push from your own terminal.
 
@@ -98,7 +98,7 @@ Before each commit of server or UI code the agent runs the reviewer agent on the
 ## Limits
 
 - The guard matches command text. A determined command can hide a write (a script file it writes and runs later); layer 3 and layer 4 still run on whatever gets committed, and layer 5 reads it.
-- Managed settings and the hooks bind Claude Code only. Other agents read `AGENTS.md` and their pointer files (`GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/standards.mdc`) and are held by layers 3 to 5.
+- `/etc/claude-code/managed-settings.json` binds Claude Code at the root-owned machine layer; project `.claude/settings.json` (`--cli=claude`), `.agents/hooks.json` (`--cli=antigravity`), and `.cursor/hooks.json` (`--cli=cursor`) wire `guard.py`, `inspection-log.py`, and `session-check.py` per workspace (`guard.py --cli=codex` supports Codex CLI via exit code `2` + `stderr`). Other agents read `AGENTS.md` and their pointer files (`GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/standards.mdc`) and are held by layers 3 to 5.
 - The inspection-log check reads the session transcript, which does not always keep the text written just before a tool call; that is why it reminds once instead of blocking every edit. It proves the reminder was shown, not that the log is good: review checks that.
 - In auto mode, an "ask" from the guard may be approved by the mode's classifier instead of by you; use the default mode when gate files are being changed.
 - No layer judges design. Review stays the owner's job.

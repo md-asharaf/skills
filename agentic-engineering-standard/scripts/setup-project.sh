@@ -87,6 +87,12 @@ has_gate_invocation() {
   return 1
 }
 
+gate_branch() {
+  local mode="$1"
+  [ -f scripts/gates.sh ] || return 0
+  sed -n "/^[[:space:]]*${mode})/,/^[[:space:]]*;;/p" scripts/gates.sh
+}
+
 has_secret_scan() {
   local path
   for path in "$@"; do
@@ -95,7 +101,7 @@ has_secret_scan() {
       return 0
     fi
   done
-  if has_gate_invocation ci "$@" && [ -x scripts/gates.sh ] && grep -Eq '^[[:space:]]*gitleaks[[:space:]]+git([[:space:]]|$)' scripts/gates.sh; then
+  if has_gate_invocation ci "$@" && [ -x scripts/gates.sh ] && gate_branch ci | grep -Eq '^[[:space:]]*gitleaks[[:space:]]+git([[:space:]]|$)'; then
     return 0
   fi
   return 1
@@ -105,12 +111,76 @@ if [ ! -d .git ]; then
   if [ "$MODE" = "check" ]; then MISSING+=("git repository"); else git init -q; CREATED+=("git repository"); fi
 fi
 
-if [ ! -e .skills ]; then
-  if [ "$MODE" = "check" ]; then MISSING+=(".skills link"); else ln -s "$SKILLS_SOURCE" .skills; CREATED+=(".skills -> $SKILLS_SOURCE"); fi
-fi
-if ! grep -qxE '\.skills/?' .gitignore 2>/dev/null; then
-  if [ "$MODE" = "check" ]; then MISSING+=(".skills in .gitignore"); else printf '\n.skills\n' >> .gitignore; CREATED+=(".skills in .gitignore"); fi
-fi
+ensure_gitignore() {
+  local entry="$1" pattern="$2"
+  if ! grep -qxE "$pattern" .gitignore 2>/dev/null; then
+    if [ "$MODE" = "check" ]; then
+      MISSING+=("${entry} in .gitignore")
+    else
+      if [ -s .gitignore ] && [ "$(tail -c1 .gitignore | wc -l)" -eq 0 ]; then
+        printf '\n' >> .gitignore
+      fi
+      printf '%s\n' "$entry" >> .gitignore
+      CREATED+=("${entry} in .gitignore")
+    fi
+  fi
+}
+
+sync_symlink() {
+  local link="$1" target="$2"
+  if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+    if [ "$MODE" = "check" ]; then
+      return 1
+    fi
+    mkdir -p "$(dirname "$link")"
+    ln -s "$target" "$link"
+    return 2
+  fi
+  if [ -L "$link" ] && [ "$(readlink "$link")" != "$target" ]; then
+    if [ "$MODE" = "check" ]; then
+      return 3
+    fi
+    ln -sfn "$target" "$link"
+    return 2
+  fi
+  return 0
+}
+
+ensure_symlink() {
+  local link="$1" target="$2" label="$3" rc=0
+  sync_symlink "$link" "$target" || rc=$?
+  case "$rc" in
+    1) MISSING+=("${label}") ;;
+    2) CREATED+=("${link} -> ${target}") ;;
+    3) MISSING+=("${label} target mismatch") ;;
+  esac
+}
+
+ensure_symlink .skills "$SKILLS_SOURCE" ".skills link"
+
+agents_skills_missing=0
+agents_skills_created=0
+for skill in "$SKILLS_SOURCE"/*/SKILL.md; do
+  [ -f "$skill" ] || continue
+  skill_name=$(basename "$(dirname "$skill")")
+  rc=0
+  sync_symlink ".agents/skills/${skill_name}" "../../.skills/${skill_name}" || rc=$?
+  if [ "$rc" -eq 1 ] || [ "$rc" -eq 3 ]; then
+    agents_skills_missing=1
+  elif [ "$rc" -eq 2 ]; then
+    agents_skills_created=1
+  fi
+done
+[ "$agents_skills_missing" -eq 1 ] && MISSING+=(".agents/skills symlink bridge")
+[ "$agents_skills_created" -eq 1 ] && CREATED+=(".agents/skills/* -> ../../.skills/*")
+
+for bridge in .claude/skills .codex/skills .cursor/skills; do
+  ensure_symlink "$bridge" ../.agents/skills "${bridge} symlink"
+done
+
+for ignored_entry in '.skills:\.skills/?' '.agents/skills/:\.agents/skills/?' '.claude/skills:\.claude/skills/?' '.codex/skills:\.codex/skills/?' '.cursor/skills:\.cursor/skills/?'; do
+  ensure_gitignore "${ignored_entry%%:*}" "${ignored_entry#*:}"
+done
 
 create AGENTS.md <<'EOF' || true
 # AGENTS.md
@@ -122,7 +192,7 @@ Single entry point for every agent and contributor. Read once per session, then 
 2. This file and `.skills/` (agentic, backend, frontend, monorepo standards).
 3. Existing code: a pattern source only where it follows 1 and 2; code that breaks them is a defect, never a pattern.
 
-Live state is `TASK.md`; read it first in every session.
+Live state is `TASK.md`; at session start, read `TASK.md` first and check `docs/AUDIT_BACKLOG.md`, `docs/BACKLOG.md`, and `docs/DECISIONS.md` as needed.
 
 Every agent (Claude Code, Codex, Cursor, Copilot, Gemini and others) follows `.skills/agentic-engineering-standard/HARD-RULES.md` and, before committing, reviews its diff against `.skills/agentic-engineering-standard/enforcement/REVIEW.md`.
 
@@ -177,6 +247,205 @@ alwaysApply: true
 ${POINTER}
 EOF
 
+create .agents/hooks.json <<'EOF' || true
+{
+  "agentic-engineering-standard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ../.skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ../.skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=antigravity",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ../.skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=antigravity",
+        "timeout": 10
+      }
+    ]
+  }
+}
+EOF
+
+create .claude/settings.json <<'EOF' || true
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=claude",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+EOF
+
+create .cursor/hooks.json <<'EOF' || true
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "matcher": "Shell|Write|StrReplace|Edit|MultiEdit|Delete",
+        "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor",
+        "timeout": 10
+      },
+      {
+        "matcher": "Write|StrReplace|Edit|MultiEdit",
+        "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=cursor",
+        "timeout": 10
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor",
+        "timeout": 10
+      }
+    ],
+    "sessionStart": [
+      {
+        "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=cursor",
+        "timeout": 10
+      }
+    ]
+  }
+}
+EOF
+
+while IFS= read -r hook_err; do
+  [ -n "$hook_err" ] && MISSING+=("$hook_err")
+done < <(python3 - <<'PY'
+import json
+from pathlib import Path
+
+def load_json(path_str: str):
+    path = Path(path_str)
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text())
+    except Exception as exc:
+        print(f"{path_str}: invalid JSON ({exc})")
+        return None
+
+agy = load_json(".agents/hooks.json")
+if agy is not None:
+    event_keys = {"PreToolUse", "PostToolUse", "SessionStart", "Stop", "PreInvocation", "PostInvocation"}
+    if not isinstance(agy, dict) or not agy:
+        print(".agents/hooks.json: must be a non-empty JSON object keyed by hook name")
+    elif set(agy.keys()) & event_keys:
+        print(".agents/hooks.json: events must sit under a named hook key, not at root")
+    else:
+        pre_cmds, sess_cmds, err = [], [], ""
+        for name, cfg in agy.items():
+            if not isinstance(cfg, dict):
+                err = f"hook '{name}' must be a JSON object"
+                break
+            for ev in ("PreToolUse", "PostToolUse"):
+                entries = cfg.get(ev, [])
+                if not isinstance(entries, list) or any(not isinstance(i, dict) or "matcher" not in i or not isinstance(i.get("hooks"), list) for i in entries):
+                    err = f"{name}.{ev} items require matcher and hooks array"
+                    break
+                if ev == "PreToolUse":
+                    pre_cmds.extend(h.get("command", "") for i in entries for h in i["hooks"] if isinstance(h, dict))
+            if err:
+                break
+            for ev in ("SessionStart", "Stop", "PreInvocation", "PostInvocation"):
+                entries = cfg.get(ev, [])
+                if not isinstance(entries, list) or any(not isinstance(i, dict) or "hooks" in i or not isinstance(i.get("command"), str) for i in entries):
+                    err = f"{name}.{ev} requires flat handler objects without nested hooks"
+                    break
+                if ev == "SessionStart":
+                    sess_cmds.extend(i["command"] for i in entries)
+            if err:
+                break
+        if err:
+            print(f".agents/hooks.json: {err}")
+        elif not any("guard.py" in c and "--cli=antigravity" in c for c in pre_cmds):
+            print(".agents/hooks.json: PreToolUse must invoke guard.py --cli=antigravity")
+        elif not any("inspection-log.py" in c and "--cli=antigravity" in c for c in pre_cmds):
+            print(".agents/hooks.json: PreToolUse must invoke inspection-log.py --cli=antigravity")
+        elif not any("session-check.py" in c and "--cli=antigravity" in c for c in sess_cmds):
+            print(".agents/hooks.json: SessionStart must invoke session-check.py --cli=antigravity")
+
+claude = load_json(".claude/settings.json")
+if claude is not None:
+    hooks = claude.get("hooks") if isinstance(claude, dict) else None
+    if not isinstance(hooks, dict):
+        print(".claude/settings.json: missing hooks object")
+    else:
+        pre_cmds = [h.get("command", "") for e in hooks.get("PreToolUse", []) if isinstance(e, dict) for h in e.get("hooks", []) if isinstance(h, dict)]
+        sess_cmds = [h.get("command", "") for e in hooks.get("SessionStart", []) if isinstance(e, dict) for h in e.get("hooks", []) if isinstance(h, dict)]
+        if not any("guard.py" in c and "--cli=claude" in c for c in pre_cmds):
+            print(".claude/settings.json: hooks.PreToolUse must invoke guard.py --cli=claude")
+        elif not any("inspection-log.py" in c and "--cli=claude" in c for c in pre_cmds):
+            print(".claude/settings.json: hooks.PreToolUse must invoke inspection-log.py --cli=claude")
+        elif not any("session-check.py" in c and "--cli=claude" in c for c in sess_cmds):
+            print(".claude/settings.json: hooks.SessionStart must invoke session-check.py --cli=claude")
+
+cursor = load_json(".cursor/hooks.json")
+if cursor is not None:
+    hooks = cursor.get("hooks") if isinstance(cursor, dict) and cursor.get("version") == 1 else None
+    if not isinstance(hooks, dict):
+        print(".cursor/hooks.json: requires version 1 and hooks object")
+    else:
+        pre_cmds = [h.get("command", "") for h in hooks.get("preToolUse", []) if isinstance(h, dict)]
+        shell_cmds = [h.get("command", "") for h in hooks.get("beforeShellExecution", []) if isinstance(h, dict)]
+        sess_cmds = [h.get("command", "") for h in hooks.get("sessionStart", []) if isinstance(h, dict)]
+        if not any("guard.py" in c and "--cli=cursor" in c for c in pre_cmds):
+            print(".cursor/hooks.json: hooks.preToolUse must invoke guard.py --cli=cursor")
+        elif not any("inspection-log.py" in c and "--cli=cursor" in c for c in pre_cmds):
+            print(".cursor/hooks.json: hooks.preToolUse must invoke inspection-log.py --cli=cursor")
+        elif not any("guard.py" in c and "--cli=cursor" in c for c in shell_cmds):
+            print(".cursor/hooks.json: hooks.beforeShellExecution must invoke guard.py --cli=cursor")
+        elif not any("session-check.py" in c and "--cli=cursor" in c for c in sess_cmds):
+            print(".cursor/hooks.json: hooks.sessionStart must invoke session-check.py --cli=cursor")
+PY
+)
+
 require_pointer() {
   local path="$1"
   local text="$2"
@@ -187,23 +456,15 @@ require_pointer() {
 
 require_pointer AGENTS.md "SPEC.md"
 require_pointer AGENTS.md ".skills/agentic-engineering-standard/HARD-RULES.md"
+require_pointer AGENTS.md ".skills/agentic-engineering-standard/enforcement/REVIEW.md"
 require_pointer CLAUDE.md "@AGENTS.md"
 require_pointer GEMINI.md "@AGENTS.md"
-require_pointer GEMINI.md ".skills/agentic-engineering-standard/HARD-RULES.md"
-require_pointer GEMINI.md ".skills/backend-engineering-standard/SKILL.md"
-require_pointer GEMINI.md ".skills/frontend-engineering-standard/SKILL.md"
-require_pointer GEMINI.md ".skills/agentic-engineering-standard/enforcement/REVIEW.md"
-require_pointer .github/copilot-instructions.md "AGENTS.md"
-require_pointer .github/copilot-instructions.md "HARD-RULES.md"
-require_pointer .github/copilot-instructions.md ".skills/backend-engineering-standard/SKILL.md"
-require_pointer .github/copilot-instructions.md ".skills/frontend-engineering-standard/SKILL.md"
-require_pointer .github/copilot-instructions.md ".skills/agentic-engineering-standard/enforcement/REVIEW.md"
 require_pointer .cursor/rules/standards.mdc "alwaysApply: true"
-require_pointer .cursor/rules/standards.mdc "AGENTS.md"
-require_pointer .cursor/rules/standards.mdc "HARD-RULES.md"
-require_pointer .cursor/rules/standards.mdc ".skills/backend-engineering-standard/SKILL.md"
-require_pointer .cursor/rules/standards.mdc ".skills/frontend-engineering-standard/SKILL.md"
-require_pointer .cursor/rules/standards.mdc ".skills/agentic-engineering-standard/enforcement/REVIEW.md"
+for ptr_file in GEMINI.md .github/copilot-instructions.md .cursor/rules/standards.mdc; do
+  for ptr_text in AGENTS.md HARD-RULES.md .skills/backend-engineering-standard/SKILL.md .skills/frontend-engineering-standard/SKILL.md .skills/agentic-engineering-standard/enforcement/REVIEW.md; do
+    require_pointer "$ptr_file" "$ptr_text"
+  done
+done
 
 create TASK.md <<EOF || true
 # Active Task State
@@ -293,9 +554,6 @@ if [ ! -f scripts/checks/check-rules.py ]; then
 elif ! cmp -s "${SCRIPTS}/check-rules.py" scripts/checks/check-rules.py; then
   MISSING+=("scripts/checks/check-rules.py is older than the skills copy: cp ${SCRIPTS}/check-rules.py scripts/checks/ (a gate file: the owner approves)")
 fi
-if [ -f AGENTS.md ] && ! grep -qs "HARD-RULES.md" AGENTS.md; then
-  MISSING+=("AGENTS.md does not point other agents to .skills/agentic-engineering-standard/HARD-RULES.md and enforcement/REVIEW.md")
-fi
 
 for dir in docs/designs docs/reports; do
   if [ ! -d "$dir" ]; then
@@ -366,11 +624,15 @@ case "$ECOSYSTEMS" in
 esac
 
 CI_FILES=(.github/workflows/*.y*ml .gitlab-ci.yml .gitlab-ci.yaml .circleci/config.yml Jenkinsfile azure-pipelines.yml bitbucket-pipelines.yml)
-if any_file_exists "${CI_FILES[@]}"; then :; else
+if any_file_exists "${CI_FILES[@]}"; then
+  for ci_path in "${CI_FILES[@]}"; do
+    if [ -f "$ci_path" ] && grep -qs "REPLACE_WITH_TOOLCHAIN\|Replace this step with the setup actions" "$ci_path"; then
+      MISSING+=("CI still has the template Toolchain step: replace it with the project's language setup")
+      break
+    fi
+  done
+else
   MISSING+=("CI that runs the gates (templates in ${ENFORCEMENT}/ci: verify.yml for GitHub, gitlab-ci.yml, bitbucket-pipelines.yml, Jenkinsfile)")
-fi
-if grep -rqs "REPLACE_WITH_TOOLCHAIN\|Replace this step with the setup actions" .github .gitlab-ci.yml bitbucket-pipelines.yml Jenkinsfile 2>/dev/null; then
-  MISSING+=("CI still has the template Toolchain step: replace it with the project's language setup")
 fi
 if [ ! -x scripts/gates.sh ]; then
   MISSING+=("scripts/gates.sh with 'staged' and 'ci' modes, called by both the pre-commit hook and CI (template: ${ENFORCEMENT}/templates/gates.sh)")
@@ -379,10 +641,13 @@ elif ! grep -Eq '^[[:space:]]*staged\)' scripts/gates.sh || ! grep -Eq '^[[:spac
 elif grep -Eq 'fill_in|REPLACE_WITH_TOOLCHAIN|Replace this step' scripts/gates.sh; then
   MISSING+=("scripts/gates.sh still contains an unfilled gate placeholder")
 fi
-if [ -x scripts/gates.sh ] && ! grep -Eq '^[[:space:]]*gitleaks[[:space:]]+git([[:space:]]+--pre-commit)?[[:space:]]+--staged([[:space:]]|$)' scripts/gates.sh; then
+if [ -x scripts/gates.sh ] && ! gate_branch staged | grep -Eq '^[[:space:]]*gitleaks[[:space:]]+git([[:space:]]+--pre-commit)?[[:space:]]+--staged([[:space:]]|$)'; then
   MISSING+=("scripts/gates.sh staged mode does not run gitleaks git --staged")
 fi
-if [ -x scripts/gates.sh ] && ! grep -Eq '^[[:space:]]*python3([[:space:]]+-[A-Za-z]+)*[[:space:]]+scripts/checks/check-rules\.py([[:space:]]|$)' scripts/gates.sh; then
+branch_runs_rules() {
+  gate_branch "$1" | grep -Eq '^[[:space:]]*(python3([[:space:]]+-[A-Za-z]+)*[[:space:]]+(\./)?scripts/checks/check-rules\.py|(\./)?scripts/checks/check-rules\.py|((node|npx|pnpm|bun|npm)[[:space:]].*verify-all\.mjs|make[[:space:]]+check|nox|mage))([[:space:]]|$)'
+}
+if [ -x scripts/gates.sh ] && { ! branch_runs_rules staged || ! branch_runs_rules ci; }; then
   MISSING+=("scripts/gates.sh does not run scripts/checks/check-rules.py")
 fi
 HOOK_FILES=(.husky/pre-commit lefthook.yml lefthook.yaml .pre-commit-config.yaml .git/hooks/pre-commit)
@@ -393,7 +658,27 @@ if any_file_exists "${HOOK_FILES[@]}"; then
 else
   MISSING+=("pre-commit hook running ./scripts/gates.sh staged (template: ${ENFORCEMENT}/templates/pre-commit)")
 fi
-if [ -f .husky/commit-msg ] || grep -qs "commit-msg" lefthook.y*ml .pre-commit-config.yaml 2>/dev/null || [ -x .git/hooks/commit-msg ]; then :; else
+has_commit_msg=0
+if grep -qs "commit-msg" lefthook.y*ml .pre-commit-config.yaml 2>/dev/null; then
+  has_commit_msg=1
+else
+  for hook_file in .husky/commit-msg .git/hooks/commit-msg; do
+    [ -f "$hook_file" ] || continue
+    if [ "$hook_file" = ".git/hooks/commit-msg" ] && [ ! -x "$hook_file" ]; then
+      continue
+    fi
+    if grep -Eq '^[[:space:]]*exit[[:space:]]+0([[:space:]]|$)' "$hook_file" && ! grep -Eq 'commitlint|conventional|grep|awk|sed|python3|node|exec[[:space:]]+\./' "$hook_file"; then
+      MISSING+=("commit-msg hook is inert (must enforce single-line Conventional Commits)")
+      has_commit_msg=1
+    elif grep -Eq 'commitlint|conventional|grep|awk|sed|python3|node|exec[[:space:]]+|^\./' "$hook_file"; then
+      has_commit_msg=1
+    else
+      MISSING+=("commit-msg hook does not enforce single-line Conventional Commits")
+      has_commit_msg=1
+    fi
+  done
+fi
+if [ "$has_commit_msg" -eq 0 ]; then
   MISSING+=("commit-msg hook, single-line Conventional Commit (template: ${ENFORCEMENT}/templates/commit-msg)")
 fi
 if any_file_exists "${CI_FILES[@]}" && ! has_gate_invocation ci "${CI_FILES[@]}"; then
@@ -462,13 +747,29 @@ if [ -f AGENTS.md ]; then
     MISSING+=("project rules or memory checks failed (see check-rules.py output above)")
   fi
 fi
-for path in AGENTS.md TASK.md SPEC.md docs/AUDIT_BACKLOG.md; do
+TRACKED_MEMORY_AND_AGENTIC=(
+  AGENTS.md CLAUDE.md GEMINI.md .github/copilot-instructions.md .cursor/rules/standards.mdc
+  .agents/hooks.json .claude/settings.json .cursor/hooks.json
+  TASK.md SPEC.md docs/README.md docs/BACKLOG.md docs/AUDIT_BACKLOG.md docs/DECISIONS.md
+)
+for path in "${TRACKED_MEMORY_AND_AGENTIC[@]}"; do
   if [ -e "$path" ] && git check-ignore -q "$path"; then
     LOCAL_ONLY=1
   fi
 done
 if [ "$LOCAL_ONLY" -eq 1 ]; then
   OWNER+=("Key guidance or memory files are ignored by Git; cross-device continuity is unverified until approved files are tracked")
+fi
+if git rev-parse --verify HEAD >/dev/null 2>&1; then
+  UNTRACKED_META=()
+  for path in "${TRACKED_MEMORY_AND_AGENTIC[@]}"; do
+    if [ -e "$path" ] && ! git check-ignore -q "$path" && ! git ls-files --error-unmatch "$path" >/dev/null 2>&1; then
+      UNTRACKED_META+=("$path")
+    fi
+  done
+  if [ ${#UNTRACKED_META[@]} -gt 0 ]; then
+    OWNER+=("Track project memory and agentic files in Git: git add ${UNTRACKED_META[*]}")
+  fi
 fi
 
 if ! cmp -s "${ENFORCEMENT}/managed-settings.json" /etc/claude-code/managed-settings.json 2>/dev/null \

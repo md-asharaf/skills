@@ -7,32 +7,53 @@ import tempfile
 from pathlib import Path
 
 HOOK = Path(__file__).with_name("session-check.py")
+CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
-def run_hook(cwd: Path, home: Path) -> str:
+def run_hook(cwd: Path, home: Path, cli: str | None = None, payload: dict | None = None) -> str:
+    cmd = [sys.executable, str(HOOK)]
+    if cli is not None:
+        cmd.append(f"--cli={cli}")
+    body = payload if payload is not None else {"cwd": str(cwd)}
     result = subprocess.run(
-        [sys.executable, str(HOOK)],
-        input=json.dumps({"cwd": str(cwd)}),
+        cmd,
+        input=json.dumps(body),
         capture_output=True,
         text=True,
         check=True,
-        env={**os.environ, "HOME": str(home)},
+        env=CLEAN_ENV | {"HOME": str(home)},
     )
     if not result.stdout.strip():
         return ""
-    return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+    data = json.loads(result.stdout)
+    if cli == "antigravity":
+        steps = data.get("injectSteps", [])
+        return " ".join(step.get("systemMessage", {}).get("systemMessage", "") for step in steps)
+    if cli == "cursor":
+        return data.get("additional_context", "")
+    return data.get("hookSpecificOutput", {}).get("additionalContext", "")
 
 
 def setup_repo(root: Path, include: tuple[str, ...] = (".skills", "TASK.md", "AGENTS.md", "docs/AUDIT_BACKLOG.md")) -> None:
-    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
     for rel in include:
         target = root / rel
+        if rel == ".skills" and target.exists():
+            continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("ok\n")
 
 
 def main() -> int:
     failures: list[str] = []
+    checks = 0
+
+    def check(cond: bool, msg: str) -> None:
+        nonlocal checks
+        checks += 1
+        if not cond:
+            failures.append(msg)
+
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         home = base / "home"
@@ -42,8 +63,11 @@ def main() -> int:
         missing_repo.mkdir()
         setup_repo(missing_repo, (".skills", "AGENTS.md"))
         out = run_hook(missing_repo, home)
-        if "missing TASK.md, docs/AUDIT_BACKLOG.md" not in out or "/project-setup" not in out:
-            failures.append(f"missing setup files: got {out!r}")
+        check("missing TASK.md, docs/AUDIT_BACKLOG.md" in out and "/project-setup" in out, f"missing setup files: got {out!r}")
+
+        skills_dir = home / "coding" / "skills" / "agentic-engineering-standard" / "scripts"
+        skills_dir.mkdir(parents=True)
+        (skills_dir / "check-rules.py").write_text("current\n")
 
         stale_repo = base / "stale"
         stale_repo.mkdir()
@@ -53,21 +77,59 @@ def main() -> int:
         checker.parent.mkdir(parents=True, exist_ok=True)
         checker.write_text("old\n")
         out = run_hook(stale_repo, home)
-        if "differs from the skills copy" not in out:
-            failures.append(f"stale check-rules drift: got {out!r}")
-        if "TASK.md is over 40 lines" not in out:
-            failures.append(f"overlong TASK.md: got {out!r}")
+        check("differs from the skills copy" in out, f"stale check-rules drift: got {out!r}")
+        check("TASK.md is over 40 lines" in out, f"overlong TASK.md: got {out!r}")
+        check(".agents/skills bridge is missing" in out, f"missing .agents/skills note: got {out!r}")
+
+        fresh_repo = base / "fresh"
+        fresh_repo.mkdir()
+        setup_repo(fresh_repo)
+        (fresh_repo / ".agents" / "skills").mkdir(parents=True)
+        fresh_checker = fresh_repo / "scripts" / "checks" / "check-rules.py"
+        fresh_checker.parent.mkdir(parents=True, exist_ok=True)
+        fresh_checker.write_text("current\n")
+        out_fresh = run_hook(fresh_repo, home)
+        check("differs from the skills copy" not in out_fresh, f"matching check-rules flagged drift: got {out_fresh!r}")
+        check(".agents/skills bridge is missing" not in out_fresh, f"present .agents/skills flagged: got {out_fresh!r}")
+
+        no_skills_home = base / "empty_home"
+        no_skills_home.mkdir()
+        out_no_home = run_hook(fresh_repo, no_skills_home)
+        check("differs from the skills copy" not in out_no_home, f"missing ~/coding/skills caused false check-rules drift: got {out_no_home!r}")
+
+        tracked_repo = base / "tracked"
+        tracked_repo.mkdir()
+        setup_repo(tracked_repo)
+        (tracked_repo / ".agents" / "skills").mkdir(parents=True)
+        (tracked_repo / ".gitignore").write_text("SPEC.md\n")
+        (tracked_repo / "SPEC.md").write_text("spec\n")
+        subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=tracked_repo, env=CLEAN_ENV, check=True)
+        subprocess.run(["git", "config", "user.name", "Test"], cwd=tracked_repo, env=CLEAN_ENV, check=True)
+        subprocess.run(["git", "add", "AGENTS.md"], cwd=tracked_repo, env=CLEAN_ENV, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tracked_repo, env=CLEAN_ENV, check=True)
+        out_tracked = run_hook(tracked_repo, home)
+        check("gitignored (SPEC.md)" in out_tracked, f"gitignored memory not reported: got {out_tracked!r}")
+        check("Untracked project memory/agentic files" in out_tracked and "TASK.md" in out_tracked, f"untracked memory not reported: got {out_tracked!r}")
 
         outside = base / "outside"
         outside.mkdir()
         out = run_hook(outside, home)
-        if "not set up" in out:
-            failures.append(f"outside git repo flagged setup: got {out!r}")
+        check("not set up" not in out, f"outside git repo flagged setup: got {out!r}")
 
-    total = 4
+        for cli_name, extra_payload in [
+            ("antigravity", {"workspacePaths": [str(fresh_repo)]}),
+            ("claude", None),
+            ("codex", None),
+            ("cursor", {"workspace_roots": [str(fresh_repo)]}),
+        ]:
+            cli_out = run_hook(fresh_repo, home, cli=cli_name, payload=extra_payload)
+            check("TASK.md" in cli_out and "docs/AUDIT_BACKLOG.md" in cli_out, f"{cli_name} memory bootstrap missing: got {cli_out!r}")
+            if cli_name != "claude":
+                check("/etc/claude-code" not in cli_out and "Application Support/ClaudeCode" not in cli_out, f"{cli_name} reported claude-only managed drift: got {cli_out!r}")
+
     for failure in failures:
         print(f"FAIL {failure}")
-    print(f"{total - len(failures)}/{total} passed")
+    print(f"{checks - len(failures)}/{checks} passed")
     return 1 if failures else 0
 
 

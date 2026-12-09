@@ -20,6 +20,10 @@ def thinking(text: str) -> dict:
     return {"type": "assistant", "message": {"content": [{"type": "thinking", "thinking": text}]}}
 
 
+def agy_planner(content: str, thinking_text: str = "") -> dict:
+    return {"source": "MODEL", "type": "PLANNER_RESPONSE", "content": content, "thinking": thinking_text}
+
+
 BOUNDARY = {"type": "system", "subtype": "compact_boundary"}
 
 CASES = [
@@ -37,17 +41,78 @@ CASES = [
 ]
 
 
-def run(entries: list[dict], relative: str, attempts: int = 1) -> str:
+def run(
+    entries: list[dict],
+    relative: str,
+    attempts: int = 1,
+    cli: str | None = None,
+    full_entries: list[dict] | None = None,
+    relative_target: bool = False,
+    omit_transcript: bool = False,
+) -> str:
     with tempfile.TemporaryDirectory() as repo, tempfile.TemporaryDirectory() as outside, tempfile.TemporaryDirectory() as home:
         (Path(repo) / ".git").mkdir()
         transcript = Path(repo) / "transcript.jsonl"
         transcript.write_text("\n".join(json.dumps(entry) for entry in entries) + "\n")
+        if full_entries is not None:
+            (Path(repo) / "transcript_full.jsonl").write_text("\n".join(json.dumps(entry) for entry in full_entries) + "\n")
         target = Path(outside) / "a.ts" if relative == "OUTSIDE" else Path(repo) / relative
-        payload = {"session_id": "s1", "tool_name": "Edit", "tool_input": {"file_path": str(target)}, "transcript_path": str(transcript)}
+        arg_path = relative if relative_target else str(target)
+        if cli == "antigravity":
+            payload: dict = {
+                "conversationId": "c1",
+                "cwd": repo,
+                "toolCall": {"name": "edit_file", "args": {"Path": arg_path}},
+            }
+            if not omit_transcript:
+                payload["transcriptPath"] = str(transcript)
+        elif cli == "cursor":
+            payload = {
+                "conversation_id": "c1",
+                "cwd": repo,
+                "tool_name": "StrReplace",
+                "tool_input": {"file_path": arg_path},
+            }
+            if not omit_transcript:
+                payload["transcript_path"] = str(transcript)
+        elif cli == "codex":
+            payload = {
+                "session_id": "x1",
+                "cwd": repo,
+                "tool_name": "Edit",
+                "tool_input": {"file_path": arg_path},
+            }
+            if not omit_transcript:
+                payload["transcript_path"] = str(transcript)
+        else:
+            payload = {"session_id": "s1", "cwd": repo, "tool_name": "Edit", "tool_input": {"file_path": arg_path}}
+            if not omit_transcript:
+                payload["transcript_path"] = str(transcript)
+        cmd = [sys.executable, str(HOOK)]
+        if cli is not None:
+            cmd.append(f"--cli={cli}")
         decision = ""
         for _ in range(attempts):
-            result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True, check=True, env={**os.environ, "HOME": home})
-            decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"] if result.stdout.strip() else "allow"
+            result = subprocess.run(cmd, input=json.dumps(payload), capture_output=True, text=True, env={**os.environ, "HOME": home})
+            if cli == "antigravity":
+                if result.returncode != 0:
+                    raise AssertionError(f"antigravity exit={result.returncode} stderr={result.stderr!r}")
+                decision = json.loads(result.stdout)["decision"]
+            elif cli == "cursor":
+                if result.returncode != 0:
+                    raise AssertionError(f"cursor exit={result.returncode} stderr={result.stderr!r}")
+                decision = json.loads(result.stdout)["permission"]
+            elif cli == "codex":
+                if result.returncode == 0 and not result.stdout.strip() and not result.stderr.strip():
+                    decision = "allow"
+                elif result.returncode == 2 and result.stderr.strip():
+                    decision = "deny"
+                else:
+                    raise AssertionError(f"codex exit={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+            else:
+                if result.returncode != 0:
+                    raise AssertionError(f"claude exit={result.returncode} stderr={result.stderr!r}")
+                decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"] if result.stdout.strip() else "allow"
         return decision
 
 
@@ -57,9 +122,28 @@ def main() -> int:
         actual = run(entries, path, 2) if expected == "allow-on-retry" else run(entries, path)
         if actual != expected.removesuffix("-on-retry"):
             failures.append((name, expected, actual))
+    multi_cases = [
+        ("antigravity planner missing log", [agy_planner("Starting.", LOG)], None, "src/a.ts", 1, "antigravity", False, False, "deny"),
+        ("antigravity planner retry allowed", [agy_planner("Starting.")], None, "src/a.ts", 2, "antigravity", False, False, "allow"),
+        ("antigravity planner log present", [agy_planner(LOG)], None, "src/a.ts", 1, "antigravity", False, False, "allow"),
+        ("antigravity full transcript fallback", [agy_planner("truncated...")], [agy_planner(LOG)], "src/a.ts", 1, "antigravity", False, False, "allow"),
+        ("antigravity relative path resolves against cwd", [agy_planner("Starting.")], None, "src/a.ts", 1, "antigravity", True, False, "deny"),
+        ("cursor strreplace missing log", [assistant("Starting.")], None, "src/a.ts", 1, "cursor", False, False, "deny"),
+        ("cursor strreplace log present", [assistant(LOG)], None, "src/a.ts", 1, "cursor", False, False, "allow"),
+        ("cursor without transcript reminds once", [], None, "src/a.ts", 1, "cursor", False, True, "deny"),
+        ("cursor without transcript allows retry", [], None, "src/a.ts", 2, "cursor", False, True, "allow"),
+        ("codex missing log exits 2", [assistant("Starting.")], None, "src/a.ts", 1, "codex", False, False, "deny"),
+        ("codex log present exits 0", [assistant(LOG)], None, "src/a.ts", 1, "codex", False, False, "allow"),
+        ("codex without transcript reminds once then allows", [], None, "src/a.ts", 2, "codex", False, True, "allow"),
+    ]
+    for name, entries, full_entries, path, attempts, cli, rel_flag, omit_flag, expected in multi_cases:
+        actual = run(entries, path, attempts, cli=cli, full_entries=full_entries, relative_target=rel_flag, omit_transcript=omit_flag)
+        if actual != expected:
+            failures.append((name, expected, actual))
+    total = len(CASES) + len(multi_cases)
     for name, expected, actual in failures:
         print(f"FAIL {name}: expected {expected}, got {actual}")
-    print(f"{len(CASES) - len(failures)}/{len(CASES)} passed")
+    print(f"{total - len(failures)}/{total} passed")
     return 1 if failures else 0
 
 

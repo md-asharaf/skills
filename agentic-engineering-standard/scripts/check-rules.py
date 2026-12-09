@@ -34,6 +34,8 @@ LARGE_INLINE_TARGET = re.compile(r"(?:^|/)[^/\s]+/SKILL\.md$|(?:^|/)enforcement/
 GEMINI_MAX_BYTES = 24000
 CODEX_MAX_BYTES = 32768
 CLAUDE_MAX_BYTES = 40000
+ANTIGRAVITY_MAX_TOKENS = 18000
+TOKEN_PIECES = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\b)|[0-9]+|[^\w\s]")
 
 
 def starts_regex(before: str) -> bool:
@@ -190,25 +192,34 @@ def check_agent_rules(root: Path) -> list[str]:
 def iter_agent_files(root: Path) -> list[Path]:
     found: list[Path] = []
     for current, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         current_path = Path(current)
+        dirs[:] = sorted(
+            d
+            for d in dirs
+            if d not in SKIP_DIRS and not (d == "skills" and current_path.name in {".agents", ".claude", ".codex", ".cursor"})
+        )
         for name in sorted(files):
             path = current_path / name
             relative = path.relative_to(root)
             posix = relative.as_posix()
-            if name in AGENT_FILE_NAMES or posix == ".github/copilot-instructions.md" or (relative.parts[:2] == (".cursor", "rules") and path.suffix == ".mdc"):
+            is_agents_rule = len(relative.parts) >= 3 and relative.parts[-3:-1] == (".agents", "rules") and path.suffix == ".md"
+            if (
+                name in AGENT_FILE_NAMES
+                or posix == ".github/copilot-instructions.md"
+                or (relative.parts[:2] == (".cursor", "rules") and path.suffix == ".mdc")
+                or is_agents_rule
+            ):
                 found.append(path)
     return found
 
 
-def expanded_bytes(root: Path, path: Path, seen: set[Path] | None = None) -> tuple[int, list[tuple[int, str]]]:
-    seen = seen if seen is not None else set()
+def collect_expanded(root: Path, path: Path, seen: set[Path]) -> tuple[list[str], list[tuple[int, str]]]:
     resolved = path.resolve()
     if resolved in seen or not path.is_file():
-        return 0, []
+        return [], []
     seen.add(resolved)
     raw = path.read_text(errors="replace")
-    total = len(raw.encode("utf-8"))
+    chunks = [raw]
     bad_includes: list[tuple[int, str]] = []
     in_fence = False
     for number, line in enumerate(raw.splitlines(), 1):
@@ -225,16 +236,45 @@ def expanded_bytes(root: Path, path: Path, seen: set[Path] | None = None) -> tup
             bad_includes.append((number, target_text))
         candidate = (path.parent / target_text).resolve()
         if candidate.is_file() and (candidate.is_relative_to(root) or ".skills" in target_text):
-            sub_bytes, sub_bad = expanded_bytes(root, candidate, seen)
-            total += sub_bytes
+            sub_chunks, sub_bad = collect_expanded(root, candidate, seen)
+            chunks.extend(sub_chunks)
             bad_includes.extend(sub_bad)
-    return total, bad_includes
+    return chunks, bad_includes
+
+
+def expanded_bytes(root: Path, path: Path, seen: set[Path] | None = None) -> tuple[int, list[tuple[int, str]]]:
+    chunks, bad_includes = collect_expanded(root, path, seen if seen is not None else set())
+    return sum(len(chunk.encode("utf-8")) for chunk in chunks), bad_includes
+
+
+def estimate_tokens(text: str) -> int:
+    byte_estimate = (len(text.encode("utf-8")) * 2 + 6) // 7
+    return max(byte_estimate, len(TOKEN_PIECES.findall(text)))
+
+
+def is_always_on_antigravity_rule(path: Path) -> bool:
+    if path.name in ("AGENTS.md", "GEMINI.md"):
+        return True
+    if path.parent.name != "rules" or path.parent.parent.name != ".agents":
+        return False
+    lines = path.read_text(errors="replace").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return True
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        match = re.match(r"^\s*trigger\s*:\s*(\S+)", line)
+        if match and match.group(1).strip("'\"") in ("model_decision", "manual", "glob"):
+            return False
+    return True
 
 
 def check_agent_files(root: Path, agents_max: int, allow: list[str]) -> list[str]:
     problems: list[str] = []
     files = iter_agent_files(root)
     raw_sizes: dict[Path, int] = {}
+    agy_seen: set[Path] = set()
+    agy_tokens = 0
     for path in files:
         relative = path.relative_to(root).as_posix()
         size = path.stat().st_size
@@ -249,6 +289,13 @@ def check_agent_files(root: Path, agents_max: int, allow: list[str]) -> list[str
             problems.append(f"{relative}: expanded size {expanded} bytes exceeds Antigravity limit {GEMINI_MAX_BYTES}")
         if path.name == "CLAUDE.md" and expanded > CLAUDE_MAX_BYTES and not allowed(relative, "agent-size", allow):
             problems.append(f"{relative}: expanded size {expanded} bytes exceeds Claude Code limit {CLAUDE_MAX_BYTES}")
+        if is_always_on_antigravity_rule(path) and not allowed(relative, "agent-size", allow):
+            chunks, _ = collect_expanded(root, path, agy_seen)
+            agy_tokens += sum(estimate_tokens(chunk) for chunk in chunks)
+    if agy_tokens > ANTIGRAVITY_MAX_TOKENS:
+        problems.append(
+            f"Antigravity aggregate rules total ~{agy_tokens} tokens, exceeding {ANTIGRAVITY_MAX_TOKENS}-token budget"
+        )
     for path in files:
         if path.name != "AGENTS.md":
             continue

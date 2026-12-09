@@ -184,7 +184,7 @@ Enforced by `scripts/check-rules.py`:
 6. **Session start:** Read `TASK.md` first.
 
 ### 9.4 Repository Bootstrap & Setup
-Follow [project-setup/SKILL.md](../project-setup/SKILL.md) (`/project-setup` / `setup-project.sh`) to scaffold missing memory files, `.skills` symlink, agent entrypoints (`AGENTS.md <= 12 KB`, cumulative `<= 32 KiB`; `GEMINI.md <= 24 KB` expanding only `AGENTS.md` + `HARD-RULES.md`; `CLAUDE.md <= 40 KB` without `@`-expanding full `SKILL.md` manuals), and `check-rules.py` gates. Never overwrite an existing `SPEC.md`.
+Follow [project-setup/SKILL.md](../project-setup/SKILL.md) (`/project-setup` / `setup-project.sh`) to scaffold missing memory files, `.skills` and `.agents/skills/` (`.claude/skills`, `.codex/skills`, `.cursor/skills`) symlinks, hook configs (`.agents/hooks.json`, `.claude/settings.json`, `.cursor/hooks.json`), agent entrypoints (`AGENTS.md <= 12 KB`, cumulative `<= 32 KiB`; `GEMINI.md <= 24 KB` expanding only `AGENTS.md` + `HARD-RULES.md`; aggregate Antigravity always-on workspace rules `<= 18,000` tokens within its `20,000`-token budget; `CLAUDE.md <= 40 KB` without `@`-expanding full `SKILL.md` manuals), and `check-rules.py` gates. Never overwrite an existing `SPEC.md`.
 
 ---
 
