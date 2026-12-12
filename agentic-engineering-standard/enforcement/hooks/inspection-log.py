@@ -30,11 +30,22 @@ REASON = (
 )
 
 
+def target_areas(targets: list[str]) -> list[str]:
+    areas: list[str] = []
+    normalized = [path.replace("\\", "/") for path in targets]
+    if any(BACKEND_HINT.search(path) for path in normalized):
+        areas.append("backend")
+    if any(FRONTEND_HINT.search(path) for path in normalized):
+        areas.append("frontend")
+    return areas or ["general"]
+
+
 def build_reason(targets: list[str]) -> str:
     standards: list[str] = []
-    if any(BACKEND_HINT.search(path.replace("\\", "/")) for path in targets):
+    areas = target_areas(targets)
+    if "backend" in areas:
         standards.append(".skills/backend-engineering-standard/SKILL.md")
-    if any(FRONTEND_HINT.search(path.replace("\\", "/")) for path in targets):
+    if "frontend" in areas:
         standards.append(".skills/frontend-engineering-standard/SKILL.md")
     if not standards:
         return REASON
@@ -78,7 +89,20 @@ def assistant_texts(entry: dict[str, object]) -> list[str]:
     ]
 
 
-def scan(transcript: Path) -> tuple[bool, int]:
+def has_area_log(texts: list[str], area: str) -> bool:
+    for text in texts:
+        if not (LOG_HEADING.search(text) and FILE_REFERENCE.search(text)):
+            continue
+        if area == "general":
+            return True
+        if area == "backend" and ("backend-engineering-standard" in text or BACKEND_HINT.search(text)):
+            return True
+        if area == "frontend" and ("frontend-engineering-standard" in text or FRONTEND_HINT.search(text)):
+            return True
+    return False
+
+
+def scan(transcript: Path, areas: list[str]) -> tuple[bool, int]:
     texts: list[str] = []
     boundaries = 0
     for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -94,16 +118,16 @@ def scan(transcript: Path) -> tuple[bool, int]:
             boundaries += 1
             continue
         texts.extend(assistant_texts(entry))
-    return any(LOG_HEADING.search(text) and FILE_REFERENCE.search(text) for text in texts), boundaries
+    return all(has_area_log(texts, area) for area in areas), boundaries
 
 
-def scan_transcript(transcript_path: Path) -> tuple[bool, int]:
-    logged, boundaries = scan(transcript_path)
+def scan_transcript(transcript_path: Path, areas: list[str]) -> tuple[bool, int]:
+    logged, boundaries = scan(transcript_path, areas)
     if logged:
         return True, boundaries
     full_path = transcript_path.with_name("transcript_full.jsonl")
     if full_path.is_file():
-        full_logged, full_boundaries = scan(full_path)
+        full_logged, full_boundaries = scan(full_path, areas)
         return full_logged, max(boundaries, full_boundaries)
     return False, boundaries
 
@@ -120,10 +144,10 @@ def prune_old_markers(directory: Path) -> None:
             pass
 
 
-def first_reminder(cli: str, session: str, boundaries: int) -> bool:
+def first_reminder(cli: str, session: str, boundaries: int, area_key: str) -> bool:
     cli_dir = MARKER_CACHE / cli
     prune_old_markers(cli_dir)
-    marker = cli_dir / f"{re.sub(r'[^\w-]', '_', session)}-{boundaries}"
+    marker = cli_dir / f"{re.sub(r'[^\w-]', '_', session)}-{boundaries}-{area_key}"
     if marker.exists():
         return False
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -177,17 +201,19 @@ def main() -> int:
             break
     if not has_code_target:
         return emit(cli, False)
+    areas = target_areas(raw_paths)
+    area_key = "_".join(areas)
     reason = build_reason(raw_paths)
     transcript = payload.get("transcript_path") or payload.get("transcriptPath")
     session_raw = payload.get("session_id") or payload.get("conversationId") or payload.get("conversation_id")
     if isinstance(transcript, str) and Path(transcript).is_file():
         transcript_path = Path(transcript)
-        logged, boundaries = scan_transcript(transcript_path)
+        logged, boundaries = scan_transcript(transcript_path, areas)
         session = str(session_raw or transcript_path.stem)
-        should_deny = not logged and first_reminder(cli, session, boundaries)
+        should_deny = not logged and first_reminder(cli, session, boundaries, area_key)
         return emit(cli, should_deny, reason)
     if isinstance(session_raw, str) and session_raw:
-        return emit(cli, first_reminder(cli, session_raw, 0), reason)
+        return emit(cli, first_reminder(cli, session_raw, 0, area_key), reason)
     return emit(cli, False)
 
 

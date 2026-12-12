@@ -165,7 +165,19 @@ def main() -> int:
         reason_fe = json.loads(res_fe.stdout).get("reason", "")
         if "frontend-engineering-standard" not in reason_fe:
             failures.append(("frontend target hints frontend standard", "frontend-engineering-standard", reason_fe))
-    total = len(CASES) + len(multi_cases) + 2
+        tr_be_only = Path(repo) / "tr_be.jsonl"
+        tr_be_only.write_text(json.dumps(agy_planner("### Primary Source Inspection Log\n- Read: `.skills/backend-engineering-standard/rules/db-set-based-queries.md`\n- Pattern: `apps/api/orders.repository.ts`")) + "\n")
+        res_switch = subprocess.run(
+            [sys.executable, str(HOOK), "--cli=antigravity"],
+            input=json.dumps({"conversationId": "area-switch", "cwd": repo, "transcriptPath": str(tr_be_only), "toolCall": {"name": "edit_file", "args": {"Path": f"{repo}/apps/web/NewCard.tsx"}}}),
+            capture_output=True,
+            text=True,
+            env={**os.environ, "HOME": home},
+        )
+        dec_switch = json.loads(res_switch.stdout)
+        if dec_switch.get("decision") != "deny" or "frontend-engineering-standard" not in dec_switch.get("reason", ""):
+            failures.append(("switching from backend log to frontend target must re-prompt frontend standard", "deny frontend-engineering-standard", str(dec_switch)))
+    total = len(CASES) + len(multi_cases) + 3
     for name, expected, actual in failures:
         print(f"FAIL {name}: expected {expected}, got {actual}")
     print(f"{total - len(failures)}/{total} passed")

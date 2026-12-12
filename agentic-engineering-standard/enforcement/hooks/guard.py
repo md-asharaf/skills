@@ -13,7 +13,7 @@ PROTECTED_PATHS = [
     r"/etc/claude-code",
     r"/Library/Application Support/ClaudeCode",
     r"managed-settings\.json",
-    r"agentic-engineering-standard/enforcement/",
+    r"agentic-engineering-standard/(?:enforcement|scripts|rules)/",
     r"HARD-RULES\.md",
     r"(^|/)\.agents/",
     r"(^|/)\.claude/",
@@ -197,7 +197,7 @@ DEVNULL_REDIRECT = re.compile(r"[0-9]*>>?\s*/dev/null(?:\s+[0-9]*>&[0-9]+)?")
 HEREDOC_BLOCK = re.compile(r"(<<-?\s*(['\"]?)([A-Za-z_]\w*)\2[^\n]*)\n.*?\n[ \t]*\3(?=\n|$)", re.DOTALL)
 READ_SEARCH_CMD = re.compile(r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:grep|rg|git\s+grep|echo|printf)\b")
 COMMIT_MSG_ARG = re.compile(r"(\s-(?:[a-zA-Z]*m|-message)(?:=|\s+))(?:'[^']*'|\"(?:\\.|[^\"])*\")")
-PIPE_TO_SHELL = re.compile(r"\b(?:curl|wget)\b[^;\n&|]*\|\s*(?:env\s+)?(?:/[\w./-]+/)?(?:ba|z|da)?sh\b")
+PIPE_TO_SHELL = re.compile(r"(?:\b(?:curl|wget|base64)\b[^;\n&|]*|[^;\n&|]*\|\s*base64\b[^;\n&|]*)\|\s*(?:env\s+)?(?:/[\w./-]+/)?(?:ba|z|da)?sh\b")
 PIPELINE_SPLIT = re.compile(r"(?:&&|\|\||[;\n])")
 SHELL_WRAPPER_CMD = re.compile(
     r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:(?:/[\w./-]+/)?(?:sh|bash|zsh|dash)\b(?:\s+-[a-zA-Z]+)*\s+-[a-zA-Z]*c\s+|eval\s+)(?:'([^']*)'|\"((?:\\.|[^\"])*)\")"
@@ -369,8 +369,8 @@ def decide(command: str, protected: list[str]) -> tuple[str, str] | None:
             if re.search(pattern, no_msg):
                 return "ask", reason
     for pipeline in PIPELINE_SPLIT.split(HEREDOC_BLOCK.sub(r"\1", COMMIT_MSG_ARG.sub("", command))):
-        if not READ_SEARCH_CMD.match(pipeline) and PIPE_TO_SHELL.search(pipeline):
-            return "ask", "Pipes remote output directly to a shell."
+        if not re.match(r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:grep|rg|git\s+grep)\b", pipeline) and PIPE_TO_SHELL.search(pipeline):
+            return "ask", "Pipes remote or encoded output directly to a shell."
     return None
 
 

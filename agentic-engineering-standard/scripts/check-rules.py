@@ -68,6 +68,9 @@ SKIPPED_OR_NOOP_TEST = re.compile(
     r"|@(?:unittest\.skip|pytest\.mark\.skip)\b|\bt\.Skip\s*\(|#\[ignore\]"
     r"|\bassert\s+True\b|self\.assertTrue\(\s*True\s*\)|expect\(\s*(?:true|1)\s*\)\.toBe\(\s*(?:true|1)\s*\)"
 )
+TEST_PY_ASSERT_RE = re.compile(r"assert|raises|fail|expect", re.IGNORECASE)
+HAS_TEST_DEF_RE = re.compile(r"\b(?:it|test)\s*\(|#\[test\]|\bfunc\s+Test\w*\s*\(")
+TEST_CALL_ASSERT_RE = re.compile(r"\b(?:expect|assert\w*|should|rejects|resolves|toThrow|panic)\b|\bt\.(?:Error|Fatal|Fail|Errorf|Fatalf)\b", re.IGNORECASE)
 
 
 def starts_regex(before: str) -> bool:
@@ -181,8 +184,7 @@ def split_code(text: str, suffix: str) -> list[tuple[int, str, str]]:
 def tracked_files(root: Path, staged: bool, include_untracked: bool = False) -> list[Path]:
     if staged:
         res = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"], cwd=root, capture_output=True, text=True)
-        names = res.stdout.splitlines() if res.returncode == 0 else []
-        return [root / name for name in names if name and not set(Path(name).parts) & SKIP_DIRS]
+        return [root / n for n in res.stdout.splitlines() if n and not set(Path(n).parts) & SKIP_DIRS] if res.returncode == 0 else []
     res = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True)
     if res.returncode == 0:
         names = list(res.stdout.splitlines())
@@ -190,19 +192,8 @@ def tracked_files(root: Path, staged: bool, include_untracked: bool = False) -> 
             untracked = subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], cwd=root, capture_output=True, text=True)
             if untracked.returncode == 0:
                 names.extend(untracked.stdout.splitlines())
-        seen: set[str] = set()
-        result: list[Path] = []
-        for name in names:
-            if name and name not in seen and not set(Path(name).parts) & SKIP_DIRS:
-                seen.add(name)
-                result.append(root / name)
-        return result
-    found: list[Path] = []
-    for current, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-        for fname in files:
-            found.append(Path(current) / fname)
-    return found
+        return [root / n for n in dict.fromkeys(names) if n and not set(Path(n).parts) & SKIP_DIRS]
+    return [Path(c) / f for c, dirs, files in os.walk(root) if not dirs.__setitem__(slice(None), [d for d in dirs if d not in SKIP_DIRS]) for f in files]
 
 
 def resolve_explicit_files(root: Path, raw_files: list[str]) -> list[Path]:
@@ -210,18 +201,13 @@ def resolve_explicit_files(root: Path, raw_files: list[str]) -> list[Path]:
     files: list[Path] = []
     seen: set[Path] = set()
     for raw in raw_files:
-        candidate = Path(raw)
-        target = candidate.resolve() if candidate.is_absolute() else (resolved_root / candidate).resolve()
-        if target in seen or not target.is_file():
+        p = Path(raw)
+        target = p.resolve() if p.is_absolute() else (resolved_root / raw).resolve()
+        if target in seen or not target.is_file() or not target.is_relative_to(resolved_root):
             continue
-        try:
-            rel = target.relative_to(resolved_root)
-        except ValueError:
-            continue
-        if set(rel.parts) & SKIP_DIRS:
-            continue
-        seen.add(target)
-        files.append(target)
+        if not (set(target.relative_to(resolved_root).parts) & SKIP_DIRS):
+            seen.add(target)
+            files.append(target)
     return files
 
 
@@ -344,8 +330,27 @@ def count_params(params_text: str) -> int:
     return count
 
 
+def find_body_brace(line_code: str) -> int:
+    arrow_idx = line_code.find("=>")
+    paren = 0
+    last_open = -1
+    for idx, ch in enumerate(line_code):
+        if ch == "(":
+            paren += 1
+        elif ch == ")" and paren > 0:
+            paren -= 1
+        elif paren == 0:
+            if ch == "{":
+                if arrow_idx >= 0 and idx > arrow_idx:
+                    return idx
+                last_open = idx
+            elif ch == "}" and last_open >= 0:
+                last_open = -1
+    return last_open
+
+
 def match_brace_fn(line_code: str) -> tuple[str, int] | None:
-    brace_idx = line_code.find("{")
+    brace_idx = find_body_brace(line_code)
     if brace_idx <= 0:
         return None
     header = line_code[:brace_idx].strip()
@@ -399,17 +404,26 @@ def check_brace_quality(relative: str, suffix: str, text: str, allow: list[str],
             code_by_line[line_no] = f"{code_by_line.get(line_no, '')} {piece}".strip()
     problems: list[str] = []
     state = {"fn_start": 0, "fn_brace_base": 0, "peak_control": 0, "brace_depth": 0}
-    fn_name = ""
-    control_stack: list[bool] = []
+    fn_name, control_stack = "", []
+    sig_lines: list[tuple[int, str]] = []
+    sig_paren = 0
     for line_no in sorted(code_by_line):
         code_line = code_by_line[line_no]
-        if state["fn_start"] == 0 and (sig := match_brace_fn(code_line)):
-            fn_name, pcount = sig
-            state["fn_start"] = line_no
-            state["fn_brace_base"] = state["brace_depth"]
-            state["peak_control"] = 0
-            if max_params > 0 and pcount > max_params and not allowed(relative, "params", allow):
-                problems.append(f"{relative}:{line_no} params: {fn_name} takes {pcount} params (limit {max_params})")
+        if state["fn_start"] == 0:
+            sig_lines = (sig_lines + [(line_no, code_line)])[-16:]
+            for ch in code_line:
+                if ch == "(":
+                    sig_paren += 1
+                elif ch == ")" and sig_paren > 0:
+                    sig_paren -= 1
+            if "{" in code_line and sig_paren == 0 and (sig := match_brace_fn(" ".join(s for _, s in sig_lines))):
+                fn_name, pcount = sig
+                state["fn_start"], state["fn_brace_base"], state["peak_control"] = sig_lines[0][0], state["brace_depth"], 0
+                if max_params > 0 and pcount > max_params and not allowed(relative, "params", allow):
+                    problems.append(f"{relative}:{sig_lines[0][0]} params: {fn_name} takes {pcount} params (limit {max_params})")
+                sig_lines.clear()
+            elif sig_paren == 0 and ("{" in code_line or "}" in code_line or ";" in code_line or not code_line.rstrip().endswith((",", "(", ")", "=>", "->", ":", "<", "&", "|"))):
+                sig_lines.clear()
         is_control_line = bool(CONTROL_OPEN.search(code_line))
         for ch in code_line:
             is_control_line, closed_fn = apply_brace_step(ch, state, control_stack, is_control_line)
@@ -424,12 +438,24 @@ def check_brace_quality(relative: str, suffix: str, text: str, allow: list[str],
     return problems
 
 
+def py_callee_name(node: ast.Call) -> str:
+    if isinstance(node.func, ast.Name):
+        return node.func.id
+    if isinstance(node.func, ast.Attribute):
+        return node.func.attr
+    return ""
+
+
 def check_test_quality(relative: str, suffix: str, text: str, allow: list[str]) -> list[str]:
     if allowed(relative, "test-quality", allow):
         return []
     problems: list[str] = []
+    code_pieces: list[str] = []
     for line_no, kind, piece in split_code(text, suffix):
-        if kind == "code" and (match := SKIPPED_OR_NOOP_TEST.search(piece)):
+        if kind != "code":
+            continue
+        code_pieces.append(piece)
+        if match := SKIPPED_OR_NOOP_TEST.search(piece):
             problems.append(f"{relative}:{line_no} test-quality: disallowed skipped/noop test '{match.group(0).strip()}'")
     if suffix == ".py":
         try:
@@ -438,14 +464,19 @@ def check_test_quality(relative: str, suffix: str, text: str, allow: list[str]) 
             return problems
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
-                has_check = any(isinstance(n, (ast.Assert, ast.Raise, ast.Call)) for n in ast.walk(node))
+                has_check = any(
+                    isinstance(n, (ast.Assert, ast.Raise))
+                    or (isinstance(n, ast.Call) and TEST_PY_ASSERT_RE.search(py_callee_name(n)))
+                    for n in ast.walk(node)
+                )
                 if not has_check:
                     problems.append(f"{relative}:{node.lineno} test-quality: {node.name} has no assertions or checks")
+    elif code_pieces and HAS_TEST_DEF_RE.search("\n".join(code_pieces)) and not TEST_CALL_ASSERT_RE.search("\n".join(code_pieces)):
+        problems.append(f"{relative}:1 test-quality: test block has no assertions or expectations")
     return problems
 
 
-def normalized_code_lines(path: Path, suffix: str) -> list[tuple[int, str]]:
-    text = path.read_text(encoding="utf-8", errors="replace")
+def normalized_code_lines(text: str, suffix: str) -> list[tuple[int, str]]:
     norm: list[tuple[int, str]] = []
     for line_no, kind, piece in split_code(text, suffix):
         if kind != "code":
@@ -456,39 +487,40 @@ def normalized_code_lines(path: Path, suffix: str) -> list[tuple[int, str]]:
     return norm
 
 
-def check_duplication(root: Path, files: list[Path], allow: list[str], min_lines: int = 10) -> list[str]:
+def check_duplication(root: Path, files: list[Path], allow: list[str], staged: bool = False, min_lines: int = 10) -> list[str]:
     if min_lines <= 0:
         return []
     resolved_root = root.resolve()
+    target_rels = {p.resolve().relative_to(resolved_root).as_posix() for p in files}
+    scan_files = tracked_files(root, staged=False) if staged else files
     seen: dict[str, tuple[str, int]] = {}
     problems: list[str] = []
     reported: set[tuple[str, str]] = set()
-    for path in files:
+    for path in scan_files:
         suffix = path.suffix.lower()
-        if suffix not in (SLASH | HASH) or not path.is_file():
+        if suffix not in (SLASH | HASH):
             continue
         rel = path.resolve().relative_to(resolved_root).as_posix()
         if re.search(r"(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.", rel) or allowed(rel, "duplication", allow):
             continue
-        norm = normalized_code_lines(path, suffix)
+        text = read_staged_blob(root, rel) if (staged and rel in target_rels) else (path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None)
+        if text is None:
+            continue
+        norm = normalized_code_lines(text, suffix)
         for idx in range(len(norm) - min_lines + 1):
             digest = hashlib.sha1("\n".join(line for _, line in norm[idx : idx + min_lines]).encode("utf-8")).hexdigest()
             first = seen.get(digest)
             if first is None:
                 seen[digest] = (rel, norm[idx][0])
-            elif first[0] != rel and (pair := tuple(sorted((first[0], rel)))) not in reported:
+            elif first[0] != rel and (not staged or rel in target_rels or first[0] in target_rels) and (pair := tuple(sorted((first[0], rel)))) not in reported:
                 reported.add((pair[0], pair[1]))
-                problems.append(f"{rel}:{norm[idx][0]} duplication: {min_lines}+ code lines duplicate {first[0]}:{first[1]}")
+                dup_rel, dup_line = (rel, norm[idx][0]) if (not staged or rel in target_rels) else first
+                other_rel, other_line = (first[0], first[1]) if dup_rel == rel else (rel, norm[idx][0])
+                problems.append(f"{dup_rel}:{dup_line} duplication: {min_lines}+ code lines duplicate {other_rel}:{other_line}")
     return problems
 
 
-def check_code(
-    root: Path,
-    files: list[Path],
-    allow: list[str],
-    staged: bool = False,
-    quality_limits: tuple[int, int, int, int] | None = None,
-) -> list[str]:
+def check_code(root: Path, files: list[Path], allow: list[str], staged: bool = False, quality_limits: tuple[int, int, int, int] | None = None) -> list[str]:
     problems: list[str] = []
     resolved_root = root.resolve()
     for path in files:
@@ -531,22 +563,12 @@ def iter_agent_files(root: Path) -> list[Path]:
     found: list[Path] = []
     for current, dirs, files in os.walk(root):
         current_path = Path(current)
-        dirs[:] = sorted(
-            d
-            for d in dirs
-            if d not in SKIP_DIRS and not (d == "skills" and current_path.name in {".agents", ".claude", ".codex", ".cursor"})
-        )
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (d == "skills" and current_path.name in {".agents", ".claude", ".codex", ".cursor"}))
         for name in sorted(files):
             path = current_path / name
-            relative = path.relative_to(root)
-            posix = relative.as_posix()
-            is_agents_rule = len(relative.parts) >= 3 and relative.parts[-3:-1] == (".agents", "rules") and path.suffix == ".md"
-            if (
-                name in AGENT_FILE_NAMES
-                or posix == ".github/copilot-instructions.md"
-                or (relative.parts[:2] == (".cursor", "rules") and path.suffix == ".mdc")
-                or is_agents_rule
-            ):
+            rel = path.relative_to(root)
+            is_agents_rule = len(rel.parts) >= 3 and rel.parts[-3:-1] == (".agents", "rules") and path.suffix == ".md"
+            if name in AGENT_FILE_NAMES or rel.as_posix() == ".github/copilot-instructions.md" or (rel.parts[:2] == (".cursor", "rules") and path.suffix == ".mdc") or is_agents_rule:
                 found.append(path)
     return found
 
@@ -633,21 +655,16 @@ def check_agent_files(root: Path, agents_max: int, allow: list[str]) -> list[str
 def check_agents_chain_limits(root: Path, files: list[Path], raw_sizes: dict[Path, int], allow: list[str]) -> list[str]:
     problems: list[str] = []
     for path in files:
-        if path.name != "AGENTS.md":
-            continue
-        relative = path.relative_to(root).as_posix()
-        if allowed(relative, "agent-size", allow):
+        if path.name != "AGENTS.md" or allowed(rel := path.relative_to(root).as_posix(), "agent-size", allow):
             continue
         chain_bytes, cursor = 0, path.parent
         while True:
-            candidate = cursor / "AGENTS.md"
-            if candidate in raw_sizes:
-                chain_bytes += raw_sizes[candidate]
+            chain_bytes += raw_sizes.get(cursor / "AGENTS.md", 0)
             if cursor == root:
                 break
             cursor = cursor.parent
         if chain_bytes > CODEX_MAX_BYTES:
-            problems.append(f"{relative}: cumulative AGENTS.md chain is {chain_bytes} bytes, exceeding Codex limit {CODEX_MAX_BYTES}")
+            problems.append(f"{rel}: cumulative AGENTS.md chain is {chain_bytes} bytes, exceeding Codex limit {CODEX_MAX_BYTES}")
     return problems
 
 
@@ -711,28 +728,18 @@ def load_allowlist(allow_file: Path) -> list[str]:
 
 
 def should_check_memory(root: Path, explicit_files: list[Path]) -> tuple[bool, bool, bool]:
-    resolved_root = root.resolve()
-    rels = [p.resolve().relative_to(resolved_root) for p in explicit_files]
+    rels = [p.resolve().relative_to(root.resolve()) for p in explicit_files]
     run_task = any(rel.as_posix() == "TASK.md" for rel in rels)
     run_docs = run_task or any(rel.parts[:1] == ("docs",) for rel in rels)
-    run_agents = any(
-        p.name in AGENT_FILE_NAMES or rel.as_posix() == ".github/copilot-instructions.md" or rel.parts[:2] in ((".agents", "rules"), (".cursor", "rules"))
-        for p, rel in zip(explicit_files, rels)
-    )
+    run_agents = any(p.name in AGENT_FILE_NAMES or rel.as_posix() == ".github/copilot-instructions.md" or rel.parts[:2] in ((".agents", "rules"), (".cursor", "rules")) for p, rel in zip(explicit_files, rels))
     return run_task, run_docs, run_agents
 
 
 def check_diff_tests(root: Path, files: list[Path], allow: list[str]) -> list[str]:
     rels = [p.resolve().relative_to(root.resolve()).as_posix() for p in files]
     is_test_rel = lambda r: bool(re.search(r"(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.", r))
-    app_sources = [
-        r for r in rels
-        if Path(r).suffix.lower() in (SLASH | HASH) and not is_test_rel(r)
-        and not r.startswith(("scripts/", ".github/", ".agents/", ".claude/", ".cursor/")) and not allowed(r, "diff-tests", allow)
-    ]
-    if not app_sources or any(is_test_rel(r) for r in rels):
-        return []
-    return [f"{app_sources[0]}:1 diff-tests: source file(s) changed without test changes (process-tdd-decisions.md)"]
+    app_sources = [r for r in rels if Path(r).suffix.lower() in (SLASH | HASH) and not is_test_rel(r) and not r.startswith(("scripts/", ".github/", ".agents/", ".claude/", ".cursor/")) and not allowed(r, "diff-tests", allow)]
+    return [] if not app_sources or any(is_test_rel(r) for r in rels) else [f"{app_sources[0]}:1 diff-tests: source file(s) changed without test changes (process-tdd-decisions.md)"]
 
 
 def main() -> int:
@@ -754,8 +761,8 @@ def main() -> int:
     files = resolve_explicit_files(root, args.files) if args.files is not None else tracked_files(root, args.staged, args.include_untracked)
     run_task, run_docs, run_agents = should_check_memory(root, files) if args.files is not None else (True, True, True)
     problems = [] if args.skip_code else check_code(root, files, allow, staged=args.staged, quality_limits=quality_limits)
-    if not args.skip_code and not args.skip_quality and args.files is None and not args.staged:
-        problems += check_duplication(root, files, allow)
+    if not args.skip_code and not args.skip_quality and args.files is None:
+        problems += check_duplication(root, files, allow, staged=args.staged)
     if args.require_tests:
         problems += check_diff_tests(root, files, allow)
     if run_agents:

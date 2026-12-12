@@ -57,8 +57,13 @@ CASES = [
     ("ts deep nesting rejected", "src/nest.ts", "export function deep(a: boolean): number {\n  if (a) {\n    if (a) {\n      if (a) {\n        if (a) {\n          if (a) {\n            return 1;\n          }\n        }\n      }\n    }\n  }\n  return 0;\n}\n", ["src/nest.ts:1 nesting"]),
     ("ts too many params rejected", "src/params.ts", "export function many(a: number, b: number, c: number, d: number, e: number, f: number): number {\n  return a;\n}\n", ["src/params.ts:1 params"]),
     ("ts object literal nesting allowed", "src/obj.ts", "export function build() {\n  return { a: { b: { c: { d: { e: 1 } } } } };\n}\n", []),
+    ("ts multiline signature too many params rejected", "src/ml_params.ts", "export function many(\n  a: number,\n  b: number,\n  c: number,\n  d: number,\n  e: number,\n  f: number,\n): number {\n  return a;\n}\n", ["src/ml_params.ts:1 params"]),
+    ("ts multiline deep nesting rejected", "src/ml_nest.ts", "export function deep(\n  a: boolean,\n): number {\n  if (a) {\n    if (a) {\n      if (a) {\n        if (a) {\n          if (a) {\n            return 1;\n          }\n        }\n      }\n    }\n  }\n  return 0;\n}\n", ["src/ml_nest.ts:1 nesting"]),
+    ("go allman multiline signature params rejected", "src/ml.go", "package a\nfunc many(\n  a int,\n  b int,\n  c int,\n  d int,\n  e int,\n  f int,\n)\n{\n  return\n}\n", ["src/ml.go:2 params"]),
     ("skipped ts test rejected", "tests/a.spec.ts", "it.skip('works', () => {\n  expect(run()).toBe(2);\n});\n", ["tests/a.spec.ts:1 test-quality"]),
+    ("assertionless ts test rejected", "tests/empty.spec.ts", "it('runs silently', () => {\n  const x = run();\n  console.log(x);\n});\n", ["tests/empty.spec.ts:1 test-quality"]),
     ("noop python test rejected", "tests/test_a.py", "def test_fake() -> None:\n    assert True\n", ["tests/test_a.py:2 test-quality"]),
+    ("print-only python test rejected", "tests/test_print.py", "def test_fake() -> None:\n    print('ok')\n", ["tests/test_print.py:1 test-quality"]),
     ("empty python test rejected", "tests/test_empty.py", "def test_nothing() -> None:\n    x = 1\n", ["tests/test_empty.py:1 test-quality"]),
 ]
 
@@ -186,7 +191,23 @@ def main() -> int:
     dup_found = run({"src/a.py": dup_block, "src/b.py": dup_block})
     if not any("duplication:" in item for item in dup_found):
         failures.append(f"cross-file duplication expected failure, got {dup_found!r}")
-    total = len(CASES) + len(memory_cases) + len(rule_cases) + 3
+    with tempfile.TemporaryDirectory() as dup_root:
+        subprocess.run(["git", "init", "-q"], cwd=dup_root, env=env, check=True)
+        subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=dup_root, env=env, check=True)
+        subprocess.run(["git", "config", "user.name", "Test"], cwd=dup_root, env=env, check=True)
+        (Path(dup_root) / "src").mkdir()
+        (Path(dup_root) / "src" / "a.py").write_text(dup_block)
+        subprocess.run(["git", "add", "-A"], cwd=dup_root, env=env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=dup_root, env=env, check=True)
+        (Path(dup_root) / "src" / "b.py").write_text(dup_block)
+        subprocess.run(["git", "add", "src/b.py"], cwd=dup_root, env=env, check=True)
+        staged_dup = subprocess.run([sys.executable, str(SCRIPT), "--staged", dup_root], env=env, capture_output=True, text=True)
+        if staged_dup.returncode == 0 or "src/b.py:" not in staged_dup.stdout or "duplication:" not in staged_dup.stdout:
+            failures.append(f"staged duplication expected failure on src/b.py, got rc={staged_dup.returncode} out={staged_dup.stdout!r}")
+        file_dup = subprocess.run([sys.executable, str(SCRIPT), "--file", "src/b.py", dup_root], env=env, capture_output=True, text=True)
+        if file_dup.returncode != 0:
+            failures.append(f"--file explicit path check failed on clean src/b.py: rc={file_dup.returncode} out={file_dup.stdout!r}")
+    total = len(CASES) + len(memory_cases) + len(rule_cases) + 5
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{total - len(failures)}/{total} passed")
