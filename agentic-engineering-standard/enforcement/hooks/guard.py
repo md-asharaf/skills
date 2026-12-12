@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hook_utils import PATH_KEYS, extract_cwd, extract_patch_paths, extract_tool_call, parse_cli_and_payload
 
 PROTECTED_PATHS = [
     r"/etc/claude-code",
@@ -36,6 +38,7 @@ PROTECTED_PATHS = [
     r"(^|/)\.?stylelintrc|(^|/)stylelint\.config\.",
     r"(^|/)\.?cspell\.json|(^|/)cspell\.config\.",
     r"(^|/)\.gitleaksignore|(^|/)\.?gitleaks\.toml",
+    r"(^|/)\.?semgrep\.ya?ml",
     r"(^|/)tsconfig[\w.-]*\.json",
     r"(^|/)\.dependency-cruiser",
     r"(^|/)(\.)?ruff\.toml|(^|/)mypy\.ini|(^|/)pyrightconfig\.json|(^|/)\.importlinter|(^|/)setup\.cfg",
@@ -59,13 +62,18 @@ TOOL_ACTIONS = {
     "run_command": "shell",
     "shell": "shell",
     "shell_exec": "shell",
+    "shell_command": "shell",
     "execute_command": "shell",
+    "run_shell": "shell",
+    "run_terminal_cmd": "shell",
     "terminal": "shell",
     "local_shell": "shell",
     "command": "shell",
+    "exec": "shell",
     "edit": "write",
     "write": "write",
     "multiedit": "write",
+    "multi_edit": "write",
     "notebookedit": "write",
     "edit_notebook": "write",
     "edit_file": "write",
@@ -80,7 +88,13 @@ TOOL_ACTIONS = {
     "delete_directory": "write",
     "move": "write",
     "apply_patch": "write",
+    "apply_diff": "write",
     "create_file": "write",
+    "create_or_edit": "write",
+    "update_file": "write",
+    "remove_file": "write",
+    "rm_file": "write",
+    "search_replace": "write",
     "patch": "write",
     "read": "read",
     "read_file": "read",
@@ -96,9 +110,6 @@ TOOL_ACTIONS = {
 }
 
 COMMAND_KEYS = ("command", "CommandLine", "cmd", "command_line")
-PATH_KEYS = ("file_path", "notebook_path", "Path", "TargetFile", "AbsolutePath", "path", "file", "target_file")
-PATCH_KEYS = ("patch", "input")
-PATCH_PATH = re.compile(r"^(?:\*\*\* (?:(?:Update|Add|Delete) File|Move to): |\+\+\+ (?:[ab]/)?)(.+)$", re.MULTILINE)
 
 WRITE_MARKERS = [
     r"\b(?:sed|perl|ruby|python[23]?)\b[^|;&\n]*\s-i(?:\S*)?(?:\s|$)|--in-place",
@@ -110,9 +121,13 @@ WRITE_MARKERS = [
     r"\bchmod\b",
     r"\btruncate\b",
     r"\bln\b",
-    r"\bgit\s+(checkout|restore|apply|am|stash)\b",
+    r"\bgit\s+(checkout|restore|apply|am|stash|mv)\b",
     r"open\([^)]*['\"][wa]",
     r"write_text|write_bytes|writeFile|\.write\(",
+    r"Path\([^)]*\)\.(?:write_text|write_bytes|unlink|rmdir|rename|replace)",
+    r"os\.(?:remove|unlink|rename|replace)",
+    r"shutil\.(?:copy|copy2|copyfile|move|rmtree)",
+    r"\bdd\b[^\n;|&]*\bof=",
 ]
 
 GIT_COMMAND = re.compile(
@@ -157,12 +172,14 @@ MIGRATIONS = (
 DENY = [
     (r"(?:^|\s)--no-verify(?:\s|$)", "Hooks are never bypassed."),
     (r"(^|\s)HUSKY=0\b|\bHUSKY_SKIP|\bPRE_COMMIT_ALLOW_NO_CONFIG|\bLEFTHOOK=0\b|\bSKIP=\S+.*\b(git\s+commit|pre-commit|lefthook|husky)\b", "Hooks are never bypassed."),
+    (r"\bcore\.hooksPath\b", "Hooks are never redirected."),
     (MIGRATIONS, "Migrations and schema changes against a database are applied by the user."),
     (r"(?:^|\s)--dangerously-skip-permissions(?:\s|$)", "Permission checks are never bypassed."),
 ]
 
 ASK = [
     (r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*f|\brm\s+-[a-zA-Z]*f[a-zA-Z]*r", "Deletes files recursively."),
+    (r"(?:^|\s)(?:(?:ba|z|da)?sh|python[23]?|node|ruby|perl)\s+(?:/tmp/|/var/tmp/|/dev/shm/)", "Runs an uninspected script from a temporary directory."),
     (r"(?:^|\s)(psql|pg_restore|dropdb|mysql|mongosh|mongo|redis-cli|sqlcmd|sqlite3(?!\s+:memory:))\b", "Runs commands against a database."),
     (
         r"(?:^|\s)("
@@ -180,6 +197,11 @@ DEVNULL_REDIRECT = re.compile(r"[0-9]*>>?\s*/dev/null(?:\s+[0-9]*>&[0-9]+)?")
 HEREDOC_BLOCK = re.compile(r"(<<-?\s*(['\"]?)([A-Za-z_]\w*)\2[^\n]*)\n.*?\n[ \t]*\3(?=\n|$)", re.DOTALL)
 READ_SEARCH_CMD = re.compile(r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:grep|rg|git\s+grep|echo|printf)\b")
 COMMIT_MSG_ARG = re.compile(r"(\s-(?:[a-zA-Z]*m|-message)(?:=|\s+))(?:'[^']*'|\"(?:\\.|[^\"])*\")")
+PIPE_TO_SHELL = re.compile(r"\b(?:curl|wget)\b[^;\n&|]*\|\s*(?:env\s+)?(?:/[\w./-]+/)?(?:ba|z|da)?sh\b")
+PIPELINE_SPLIT = re.compile(r"(?:&&|\|\||[;\n])")
+SHELL_WRAPPER_CMD = re.compile(
+    r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:(?:/[\w./-]+/)?(?:sh|bash|zsh|dash)\b(?:\s+-[a-zA-Z]+)*\s+-[a-zA-Z]*c\s+|eval\s+)(?:'([^']*)'|\"((?:\\.|[^\"])*)\")"
+)
 
 
 def extract_paren_expr(text: str, start: int) -> int:
@@ -276,21 +298,30 @@ def split_shell_segments(command: str) -> list[str]:
     if current:
         segments.append("".join(current))
     segments.extend(extra_segments)
-    return [seg for seg in segments if seg.strip()]
+    cleaned_segments = [seg for seg in segments if seg.strip()]
+    expanded: list[str] = []
+    for seg in cleaned_segments:
+        expanded.append(seg)
+        if not READ_SEARCH_CMD.match(seg) and (wrapper := SHELL_WRAPPER_CMD.match(seg)):
+            inner = wrapper.group(1) if wrapper.group(1) is not None else wrapper.group(2)
+            if inner:
+                expanded.extend(split_shell_segments(inner))
+    return expanded
 
 
-def project_paths(cwd: str | None) -> list[str]:
+def read_protected_patterns(listing: Path) -> list[str]:
+    if not listing.is_file():
+        return []
+    lines = listing.read_text(encoding="utf-8", errors="ignore").splitlines()
+    return [re.escape(cleaned) for line in lines if (cleaned := line.split("#", 1)[0].strip())]
+
+
+def project_paths(cwd: Path | str | None) -> list[str]:
     start = Path(cwd) if cwd else Path.cwd()
     for candidate in [start, *start.parents]:
         patterns: list[str] = []
         for rel in PROJECT_PROTECTED_FILES:
-            listing = candidate / rel
-            if listing.is_file():
-                lines = listing.read_text(encoding="utf-8", errors="ignore").splitlines()
-                for line in lines:
-                    stripped = line.split("#", 1)[0].strip()
-                    if stripped:
-                        patterns.append(re.escape(stripped))
+            patterns.extend(read_protected_patterns(candidate / rel))
         if patterns or (candidate / ".git").exists():
             return patterns
     return []
@@ -337,6 +368,9 @@ def decide(command: str, protected: list[str]) -> tuple[str, str] | None:
         for pattern, reason in ASK:
             if re.search(pattern, no_msg):
                 return "ask", reason
+    for pipeline in PIPELINE_SPLIT.split(HEREDOC_BLOCK.sub(r"\1", COMMIT_MSG_ARG.sub("", command))):
+        if not READ_SEARCH_CMD.match(pipeline) and PIPE_TO_SHELL.search(pipeline):
+            return "ask", "Pipes remote output directly to a shell."
     return None
 
 
@@ -344,48 +378,6 @@ def decide_file(file_path: str, protected: list[str]) -> tuple[str, str] | None:
     if any(re.search(path, file_path) for path in protected):
         return "ask", "This file is a gate, hook, lint, CI, dependency or permission file. Only the user approves changes to it."
     return None
-
-
-def extract_cwd(payload: dict[str, object]) -> str | None:
-    cwd = payload.get("cwd")
-    if isinstance(cwd, str) and cwd:
-        return cwd
-    for key in ("workspacePaths", "workspace_roots"):
-        workspaces = payload.get(key)
-        if isinstance(workspaces, list):
-            for item in workspaces:
-                if isinstance(item, str) and item:
-                    return item
-    return None
-
-
-def parse_args_dict(raw: object) -> dict[str, object]:
-    if isinstance(raw, dict):
-        return {str(k): v for k, v in raw.items()}
-    if isinstance(raw, str):
-        try:
-            parsed = json.loads(raw)
-        except json.JSONDecodeError:
-            return {}
-        if isinstance(parsed, dict):
-            return {str(k): v for k, v in parsed.items()}
-    return {}
-
-
-def extract_tool(payload: dict[str, object]) -> tuple[str, dict[str, object]]:
-    tool_call = payload.get("toolCall") or payload.get("tool_call")
-    if isinstance(tool_call, dict):
-        raw_name = tool_call.get("name")
-        raw_args = tool_call.get("args") or tool_call.get("arguments")
-    else:
-        raw_name = payload.get("tool_name") or payload.get("tool") or payload.get("name")
-        raw_args = payload.get("tool_input") or payload.get("input") or payload.get("args") or payload.get("arguments")
-        if raw_name is None and payload.get("hook_event_name") == "beforeShellExecution":
-            raw_name = "shell"
-        if raw_args is None and any(k in payload for k in (*COMMAND_KEYS, *PATH_KEYS)):
-            raw_args = payload
-    name = raw_name.strip().lower().removeprefix("cortex_step_type_") if isinstance(raw_name, str) else ""
-    return name, parse_args_dict(raw_args)
 
 
 def first_str(args: dict[str, object], keys: tuple[str, ...]) -> str | None:
@@ -396,27 +388,18 @@ def first_str(args: dict[str, object], keys: tuple[str, ...]) -> str | None:
     return None
 
 
-def extract_patch_paths(args: dict[str, object]) -> list[str]:
-    paths: list[str] = []
-    for key in PATCH_KEYS:
-        value = args.get(key)
-        if isinstance(value, str):
-            for match in PATCH_PATH.finditer(value):
-                candidate = match.group(1).strip()
-                if candidate and candidate != "/dev/null":
-                    paths.append(candidate)
-    return paths
-
-
 def evaluate_tool(payload: dict[str, object], protected: list[str]) -> tuple[str, str] | None:
-    name, args = extract_tool(payload)
+    name, args = extract_tool_call(payload, COMMAND_KEYS)
     action = TOOL_ACTIONS.get(name, "")
     if action == "read":
         return None
     command = first_str(args, COMMAND_KEYS)
-    if action == "shell" or (not name and command is not None):
-        return decide(command, protected) if command is not None else None
-    if action == "write" or not name:
+    if action == "shell" or (not action and command is not None):
+        if command is not None:
+            verdict = decide(command, protected)
+            if verdict is not None:
+                return verdict
+    if action == "write" or not action:
         paths: list[str] = []
         single = first_str(args, PATH_KEYS)
         if single is not None:
@@ -463,16 +446,9 @@ def emit(cli: str, verdict: tuple[str, str] | None) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Guard pre-tool hook.")
-    parser.add_argument("--cli", choices=("claude", "antigravity", "codex", "cursor"), default="claude")
-    args = parser.parse_args()
-    try:
-        raw_payload = json.load(sys.stdin)
-    except json.JSONDecodeError:
-        return emit(args.cli, None)
-    payload = {str(k): v for k, v in raw_payload.items()} if isinstance(raw_payload, dict) else {}
+    cli, payload = parse_cli_and_payload("Guard pre-tool hook.")
     protected = PROTECTED_PATHS + project_paths(extract_cwd(payload))
-    return emit(args.cli, evaluate_tool(payload, protected))
+    return emit(cli, evaluate_tool(payload, protected))
 
 
 if __name__ == "__main__":

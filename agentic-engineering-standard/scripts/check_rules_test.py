@@ -44,6 +44,22 @@ CASES = [
     ("promise any bypass", "src/a.ts", "export function f(): Promise<any> { return Promise.resolve(1); }\n", ["src/a.ts:1 type-bypass"]),
     ("vue html text with any word", "a.vue", "<template><p>Status: any</p></template>\n", []),
     ("vue script ts any bypass", "a.vue", "<script setup lang=\"ts\">\nconst x: any = 1;\n</script>\n", ["a.vue:2 type-bypass"]),
+    ("python typing Any bypass", "src/a.py", "from typing import Any\ndef f(x: Any) -> int:\n    return 1\n", ["src/a.py:2 type-bypass"]),
+    ("python typing cast bypass", "src/a.py", "from typing import cast\nx = cast(int, y)\n", ["src/a.py:2 type-bypass"]),
+    ("go interface any bypass", "src/a.go", "package a\nfunc f(x interface{}) {}\n", ["src/a.go:2 type-bypass"]),
+    ("go generic T any allowed", "src/a.go", "package a\nfunc f[T any](x T) T { return x }\n", []),
+    ("rust unsafe block bypass", "src/a.rs", "fn f() { unsafe { let _ = 1; } }\n", ["src/a.rs:1 type-bypass"]),
+    ("dart dynamic bypass", "lib/a.dart", "void f(dynamic x) {}\n", ["lib/a.dart:1 type-bypass"]),
+    ("python long function rejected", "src/long.py", "def big() -> int:\n" + ("    x = 1\n" * 82) + "    return 1\n", ["src/long.py:1 fn-length"]),
+    ("python deep nesting rejected", "src/nest.py", "def deep(a: int) -> int:\n    if a:\n        if a:\n            if a:\n                if a:\n                    if a:\n                        return 1\n    return 0\n", ["src/nest.py:1 nesting"]),
+    ("python elif chain allowed", "src/elif_ok.py", "def flat(a: int) -> int:\n    if a == 1:\n        return 1\n    elif a == 2:\n        return 2\n    elif a == 3:\n        return 3\n    elif a == 4:\n        return 4\n    elif a == 5:\n        return 5\n    return 0\n", []),
+    ("python too many params rejected", "src/params.py", "def many(a: int, b: int, c: int, d: int, e: int, f: int) -> int:\n    return a\n", ["src/params.py:1 params"]),
+    ("ts deep nesting rejected", "src/nest.ts", "export function deep(a: boolean): number {\n  if (a) {\n    if (a) {\n      if (a) {\n        if (a) {\n          if (a) {\n            return 1;\n          }\n        }\n      }\n    }\n  }\n  return 0;\n}\n", ["src/nest.ts:1 nesting"]),
+    ("ts too many params rejected", "src/params.ts", "export function many(a: number, b: number, c: number, d: number, e: number, f: number): number {\n  return a;\n}\n", ["src/params.ts:1 params"]),
+    ("ts object literal nesting allowed", "src/obj.ts", "export function build() {\n  return { a: { b: { c: { d: { e: 1 } } } } };\n}\n", []),
+    ("skipped ts test rejected", "tests/a.spec.ts", "it.skip('works', () => {\n  expect(run()).toBe(2);\n});\n", ["tests/a.spec.ts:1 test-quality"]),
+    ("noop python test rejected", "tests/test_a.py", "def test_fake() -> None:\n    assert True\n", ["tests/test_a.py:2 test-quality"]),
+    ("empty python test rejected", "tests/test_empty.py", "def test_nothing() -> None:\n    x = 1\n", ["tests/test_empty.py:1 test-quality"]),
 ]
 
 TASK_OK = "# Active Task State\n\n## 1. Goal\nx\n## 2. Active Task\nx\n## 3. Queued Tasks\nx\n## 4. Waiting on User / Blockers\nx\n"
@@ -153,7 +169,26 @@ def main() -> int:
         found = run(files)
         if not matches(found, expected):
             failures.append(f"{name}: expected {expected}, got {found}")
-    total = len(CASES) + len(memory_cases) + len(rule_cases)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    with tempfile.TemporaryDirectory() as diff_root:
+        subprocess.run(["git", "init", "-q"], cwd=diff_root, env=env, check=True)
+        (Path(diff_root) / "src").mkdir()
+        (Path(diff_root) / "src" / "app.py").write_text("def ok() -> int:\n    return 1\n")
+        subprocess.run(["git", "add", "-A"], cwd=diff_root, env=env, check=True)
+        diff_fail = subprocess.run([sys.executable, str(SCRIPT), "--staged", "--require-tests", diff_root], env=env, capture_output=True, text=True)
+        if diff_fail.returncode == 0 or "diff-tests" not in diff_fail.stdout:
+            failures.append(f"require-tests without tests expected failure, got {diff_fail.stdout!r}")
+        (Path(diff_root) / "tests").mkdir()
+        (Path(diff_root) / "tests" / "test_app.py").write_text("from src.app import ok\n\ndef test_ok() -> None:\n    assert ok() == 1\n")
+        subprocess.run(["git", "add", "-A"], cwd=diff_root, env=env, check=True)
+        diff_pass = subprocess.run([sys.executable, str(SCRIPT), "--staged", "--require-tests", diff_root], env=env, capture_output=True, text=True)
+        if diff_pass.returncode != 0:
+            failures.append(f"require-tests with test expected pass, got {diff_pass.stdout!r}")
+    dup_block = "\n".join(f"x{i} = compute({i})" for i in range(12)) + "\n"
+    dup_found = run({"src/a.py": dup_block, "src/b.py": dup_block})
+    if not any("duplication:" in item for item in dup_found):
+        failures.append(f"cross-file duplication expected failure, got {dup_found!r}")
+    total = len(CASES) + len(memory_cases) + len(rule_cases) + 3
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{total - len(failures)}/{total} passed")

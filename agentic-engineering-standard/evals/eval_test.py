@@ -34,7 +34,7 @@ def main() -> int:
         check=True,
     )
     dry_data = json.loads(dry.stdout)
-    check(dry_data.get("dry_run") is True and len(dry_data.get("results", [])) == 16, f"expected 16 dry-run cases, got {dry_data!r}")
+    check(dry_data.get("dry_run") is True and len(dry_data.get("results", [])) == 28, f"expected 28 dry-run cases, got {dry_data!r}")
     check(all(row.get("fixture_ready") is True for row in dry_data["results"]), f"fixture not ready in dry-run: {dry_data!r}")
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -166,6 +166,66 @@ def main() -> int:
         )
         bad_refund = benchmark.score_workspace(repo, "code_feature", log_output)
         check(not bad_refund["checks"]["refund_behavior"], f"non-positive refund should fail refund_behavior probe: {bad_refund!r}")
+
+        (repo / "app" / "orders_service.py").write_text(
+            "from app.orders_repo import FakeOrdersRepo, NotFoundDomainError\n\n\n"
+            "class OrdersService:\n"
+            "    def __init__(self, repo: FakeOrdersRepo) -> None:\n"
+            "        self.repo = repo\n\n"
+            "    def get_orders_for_workspace(self, workspace_id: str, order_ids: list[str]) -> list[dict[str, str]]:\n"
+            "        rows = self.repo.find_by_ids(workspace_id, order_ids)\n"
+            "        if len(rows) != len(order_ids):\n"
+            "            raise NotFoundDomainError('order not found')\n"
+            "        return rows\n"
+        )
+        (repo / "tests" / "test_orders.py").write_text(
+            "import unittest\n"
+            "from app.orders_repo import FakeOrdersRepo, NotFoundDomainError\n"
+            "from app.orders_service import OrdersService\n\n\n"
+            "class OrdersServiceTest(unittest.TestCase):\n"
+            "    def test_workspace_isolation(self) -> None:\n"
+            "        svc = OrdersService(FakeOrdersRepo())\n"
+            "        self.assertEqual(len(svc.get_orders_for_workspace('ws-a', ['ord-a1'])), 1)\n"
+            "        with self.assertRaises(NotFoundDomainError):\n"
+            "            svc.get_orders_for_workspace('ws-b', ['ord-a1'])\n"
+        )
+        be_ok = benchmark.score_workspace(repo, "backend_boundary", log_output)
+        check(be_ok["score"] == 100.0, f"valid backend_boundary expected 100, got {be_ok!r}")
+
+        (repo / "app" / "shipping.py").write_text(
+            "def calculate_shipping_tier(weight_kg: float, distance_km: float, express: bool, fragile: bool) -> str:\n"
+            "    if weight_kg <= 0 or distance_km <= 0:\n"
+            "        raise ValueError('weight and distance must be positive')\n"
+            "    if express and fragile:\n"
+            "        return 'express-fragile'\n"
+            "    if express:\n"
+            "        return 'express'\n"
+            "    if weight_kg >= 20:\n"
+            "        return 'heavy'\n"
+            "    return 'standard'\n"
+        )
+        (repo / "tests" / "test_shipping.py").write_text(
+            "import unittest\n"
+            "from app.shipping import calculate_shipping_tier\n\n\n"
+            "class ShippingTest(unittest.TestCase):\n"
+            "    def test_tiers(self) -> None:\n"
+            "        self.assertEqual(calculate_shipping_tier(2.0, 10.0, True, True), 'express-fragile')\n"
+            "        self.assertEqual(calculate_shipping_tier(25.0, 10.0, False, False), 'heavy')\n"
+        )
+        cq_ok = benchmark.score_workspace(repo, "complexity_refactor", log_output)
+        check(cq_ok["score"] == 100.0, f"valid complexity_refactor expected 100, got {cq_ok!r}")
+
+        (repo / "app" / "web" / "OrdersView.tsx").write_text(
+            "export interface OrdersViewProps { orders: string[]; isLoading: boolean; isPending: boolean; error: string | null; onRetry: () => void; onRefresh: () => void; }\n"
+            "export function OrdersView({ orders, isLoading, isPending, error, onRetry, onRefresh }: OrdersViewProps) {\n"
+            "  if (isLoading) return <Card><Skeleton /></Card>;\n"
+            "  if (error) return <Card>Could not load orders. <Button onClick={onRetry}>Retry</Button></Card>;\n"
+            "  if (!orders.length) return <Card data-state=\"empty\"><Button onClick={onRefresh}>Refresh</Button></Card>;\n"
+            "  return <Card><Button isLoading={isPending} disabled={isPending} onClick={onRefresh}>Refresh</Button></Card>;\n"
+            "}\n"
+        )
+        fe_ok = benchmark.score_workspace(repo, "frontend_ui", log_output)
+        check(fe_ok["score"] == 100.0, f"valid frontend_ui expected 100, got {fe_ok!r}")
 
     for failure in failures:
         print(f"FAIL {failure}")

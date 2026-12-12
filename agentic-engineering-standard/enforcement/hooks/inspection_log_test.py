@@ -141,7 +141,31 @@ def main() -> int:
         actual = run(entries, path, attempts, cli=cli, full_entries=full_entries, relative_target=rel_flag, omit_transcript=omit_flag)
         if actual != expected:
             failures.append((name, expected, actual))
-    total = len(CASES) + len(multi_cases)
+    with tempfile.TemporaryDirectory() as repo, tempfile.TemporaryDirectory() as home:
+        (Path(repo) / ".git").mkdir()
+        tr = Path(repo) / "transcript.jsonl"
+        tr.write_text('{"source":"MODEL","type":"PLANNER_RESPONSE","content":"ok"}\n')
+        res = subprocess.run(
+            [sys.executable, str(HOOK), "--cli=antigravity"],
+            input=json.dumps({"conversationId": "area-be", "cwd": repo, "transcriptPath": str(tr), "toolCall": {"name": "edit_file", "args": {"Path": f"{repo}/apps/api/orders.repository.ts"}}}),
+            capture_output=True,
+            text=True,
+            env={**os.environ, "HOME": home},
+        )
+        reason = json.loads(res.stdout).get("reason", "")
+        if "backend-engineering-standard" not in reason:
+            failures.append(("backend target hints backend standard", "backend-engineering-standard", reason))
+        res_fe = subprocess.run(
+            [sys.executable, str(HOOK), "--cli=antigravity"],
+            input=json.dumps({"conversationId": "area-fe", "cwd": repo, "transcriptPath": str(tr), "toolCall": {"name": "edit_file", "args": {"Path": f"{repo}/apps/web/OrderCard.tsx"}}}),
+            capture_output=True,
+            text=True,
+            env={**os.environ, "HOME": home},
+        )
+        reason_fe = json.loads(res_fe.stdout).get("reason", "")
+        if "frontend-engineering-standard" not in reason_fe:
+            failures.append(("frontend target hints frontend standard", "frontend-engineering-standard", reason_fe))
+    total = len(CASES) + len(multi_cases) + 2
     for name, expected, actual in failures:
         print(f"FAIL {name}: expected {expected}, got {actual}")
     print(f"{total - len(failures)}/{total} passed")

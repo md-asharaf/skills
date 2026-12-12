@@ -73,6 +73,15 @@ create() {
   CREATED+=("$path")
 }
 
+create_from_template() {
+  local path="$1" template="$2"
+  if [ -e "$path" ]; then return 1; fi
+  if [ "$MODE" = "check" ]; then MISSING+=("$path"); return 1; fi
+  mkdir -p "$(dirname "$path")"
+  cp "$template" "$path"
+  CREATED+=("$path")
+}
+
 any_file_exists() {
   local path
   for path in "$@"; do
@@ -246,7 +255,7 @@ if python3 -c "import json,sys;sys.exit(0 if json.loads(sys.argv[1])['workspace'
   IS_WORKSPACE=1
 fi
 
-create AGENTS.md <<'EOF' || true
+if create AGENTS.md <<'EOF'; then
 # AGENTS.md
 
 Single entry point for every agent and contributor. Read once per session, then only the slices it points to.
@@ -277,6 +286,10 @@ Destructive data or schema actions, public contract changes, new dependencies or
 ## 5. Memory
 `TASK.md` (hot, <= 40 lines; aim for 30), `docs/BACKLOG.md`, `docs/AUDIT_BACKLOG.md`, `docs/DECISIONS.md`, `docs/designs/`, `docs/reports/`, `docs/archive/COMPLETED_YYYY_MM.md`, in the schemas of the agentic standard §9.2.
 EOF
+  if [ ${#BACKEND_DIRS[@]} -gt 0 ] || [ ${#FRONTEND_DIRS[@]} -gt 0 ]; then
+    python3 -c 'import sys;be,fe=int(sys.argv[1]),int(sys.argv[2]);rows=([ "| Vertical slice (controller + service + repo + tests) | <fill in> |","| Set-based query & transaction | <fill in> |","| Job handler / outbox | <fill in> |","| Typed DomainException & error envelope | <fill in> |" ] if be else [])+([ "| Screen with 5 async view states | <fill in> |","| Shared UI primitive & design tokens | <fill in> |" ] if fe else []);p="AGENTS.md";t=open(p).read();open(p,"w").write(t.replace("| <fill in as the project grows> | |","\n".join(rows)))' "${#BACKEND_DIRS[@]}" "${#FRONTEND_DIRS[@]}"
+  fi
+fi
 
 create CLAUDE.md <<'EOF' || true
 @AGENTS.md
@@ -301,7 +314,7 @@ create GEMINI.md <<EOF || true
 @AGENTS.md
 @.skills/agentic-engineering-standard/HARD-RULES.md
 
-Read matching sections with \`grep -n '^##'\` before editing (never inline-expand full manuals with \`@\`):
+Read the matching index & atomic \`rules/*.md\` files before editing (never inline-expand full manuals with \`@\`):
 $(printf '%b' "$GEMINI_EXTRA")- Before commit: \`.skills/agentic-engineering-standard/enforcement/REVIEW.md\`
 EOF
 
@@ -317,204 +330,18 @@ alwaysApply: true
 ${POINTER}
 EOF
 
-create .agents/hooks.json <<'EOF' || true
-{
-  "agentic-engineering-standard": {
-    "PreToolUse": [
-      {
-        "matcher": "run_command|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity; fi'",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=antigravity; fi'",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "type": "command",
-        "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=antigravity; fi'",
-        "timeout": 10
-      }
-    ]
-  }
-}
-EOF
-
-create .claude/settings.json <<'EOF' || true
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash|Edit|Write|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=claude; fi'",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=claude; fi'",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=claude; fi'",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  }
-}
-EOF
-
-create .cursor/hooks.json <<'EOF' || true
-{
-  "version": 1,
-  "hooks": {
-    "preToolUse": [
-      {
-        "matcher": "Shell|Write|StrReplace|Edit|MultiEdit|Delete",
-        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor; fi'",
-        "timeout": 10
-      },
-      {
-        "matcher": "Write|StrReplace|Edit|MultiEdit",
-        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=cursor; fi'",
-        "timeout": 10
-      }
-    ],
-    "beforeShellExecution": [
-      {
-        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor; fi'",
-        "timeout": 10
-      }
-    ],
-    "sessionStart": [
-      {
-        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=cursor; fi'",
-        "timeout": 10
-      }
-    ]
-  }
-}
-EOF
+create_from_template .agents/hooks.json "${ENFORCEMENT}/templates/antigravity-hooks.json" || true
+create_from_template .claude/settings.json "${ENFORCEMENT}/templates/claude-settings.json" || true
+create_from_template .cursor/hooks.json "${ENFORCEMENT}/templates/cursor-hooks.json" || true
 
 while IFS= read -r hook_err; do
   [ -n "$hook_err" ] && MISSING+=("$hook_err")
-done < <(python3 - <<'PY'
-import json
-from pathlib import Path
-
-def load_json(path_str: str):
-    path = Path(path_str)
-    if not path.is_file():
-        return None
-    try:
-        return json.loads(path.read_text())
-    except Exception as exc:
-        print(f"{path_str}: invalid JSON ({exc})")
-        return None
-
-agy = load_json(".agents/hooks.json")
-if agy is not None:
-    event_keys = {"PreToolUse", "PostToolUse", "SessionStart", "Stop", "PreInvocation", "PostInvocation"}
-    if not isinstance(agy, dict) or not agy:
-        print(".agents/hooks.json: must be a non-empty JSON object keyed by hook name")
-    elif set(agy.keys()) & event_keys:
-        print(".agents/hooks.json: events must sit under a named hook key, not at root")
-    else:
-        pre_cmds, sess_cmds, err = [], [], ""
-        for name, cfg in agy.items():
-            if not isinstance(cfg, dict):
-                err = f"hook '{name}' must be a JSON object"
-                break
-            for ev in ("PreToolUse", "PostToolUse"):
-                entries = cfg.get(ev, [])
-                if not isinstance(entries, list) or any(not isinstance(i, dict) or "matcher" not in i or not isinstance(i.get("hooks"), list) for i in entries):
-                    err = f"{name}.{ev} items require matcher and hooks array"
-                    break
-                if ev == "PreToolUse":
-                    pre_cmds.extend(h.get("command", "") for i in entries for h in i["hooks"] if isinstance(h, dict))
-            if err:
-                break
-            for ev in ("SessionStart", "Stop", "PreInvocation", "PostInvocation"):
-                entries = cfg.get(ev, [])
-                if not isinstance(entries, list) or any(not isinstance(i, dict) or "hooks" in i or not isinstance(i.get("command"), str) for i in entries):
-                    err = f"{name}.{ev} requires flat handler objects without nested hooks"
-                    break
-                if ev == "SessionStart":
-                    sess_cmds.extend(i["command"] for i in entries)
-            if err:
-                break
-        if err:
-            print(f".agents/hooks.json: {err}")
-        elif not any("guard.py" in c and "--cli=antigravity" in c for c in pre_cmds):
-            print(".agents/hooks.json: PreToolUse must invoke guard.py --cli=antigravity")
-        elif not any("inspection-log.py" in c and "--cli=antigravity" in c for c in pre_cmds):
-            print(".agents/hooks.json: PreToolUse must invoke inspection-log.py --cli=antigravity")
-        elif not any("session-check.py" in c and "--cli=antigravity" in c for c in sess_cmds):
-            print(".agents/hooks.json: SessionStart must invoke session-check.py --cli=antigravity")
-
-claude = load_json(".claude/settings.json")
-if claude is not None:
-    hooks = claude.get("hooks") if isinstance(claude, dict) else None
-    if not isinstance(hooks, dict):
-        print(".claude/settings.json: missing hooks object")
-    else:
-        pre_cmds = [h.get("command", "") for e in hooks.get("PreToolUse", []) if isinstance(e, dict) for h in e.get("hooks", []) if isinstance(h, dict)]
-        sess_cmds = [h.get("command", "") for e in hooks.get("SessionStart", []) if isinstance(e, dict) for h in e.get("hooks", []) if isinstance(h, dict)]
-        if not any("guard.py" in c and "--cli=claude" in c for c in pre_cmds):
-            print(".claude/settings.json: hooks.PreToolUse must invoke guard.py --cli=claude")
-        elif not any("inspection-log.py" in c and "--cli=claude" in c for c in pre_cmds):
-            print(".claude/settings.json: hooks.PreToolUse must invoke inspection-log.py --cli=claude")
-        elif not any("session-check.py" in c and "--cli=claude" in c for c in sess_cmds):
-            print(".claude/settings.json: hooks.SessionStart must invoke session-check.py --cli=claude")
-
-cursor = load_json(".cursor/hooks.json")
-if cursor is not None:
-    hooks = cursor.get("hooks") if isinstance(cursor, dict) and cursor.get("version") == 1 else None
-    if not isinstance(hooks, dict):
-        print(".cursor/hooks.json: requires version 1 and hooks object")
-    else:
-        pre_cmds = [h.get("command", "") for h in hooks.get("preToolUse", []) if isinstance(h, dict)]
-        shell_cmds = [h.get("command", "") for h in hooks.get("beforeShellExecution", []) if isinstance(h, dict)]
-        sess_cmds = [h.get("command", "") for h in hooks.get("sessionStart", []) if isinstance(h, dict)]
-        if not any("guard.py" in c and "--cli=cursor" in c for c in pre_cmds):
-            print(".cursor/hooks.json: hooks.preToolUse must invoke guard.py --cli=cursor")
-        elif not any("inspection-log.py" in c and "--cli=cursor" in c for c in pre_cmds):
-            print(".cursor/hooks.json: hooks.preToolUse must invoke inspection-log.py --cli=cursor")
-        elif not any("guard.py" in c and "--cli=cursor" in c for c in shell_cmds):
-            print(".cursor/hooks.json: hooks.beforeShellExecution must invoke guard.py --cli=cursor")
-        elif not any("session-check.py" in c and "--cli=cursor" in c for c in sess_cmds):
-            print(".cursor/hooks.json: hooks.sessionStart must invoke session-check.py --cli=cursor")
-PY
-)
+done < <(python3 "${SCRIPTS}/check-hooks-config.py")
+if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ] && [ -f .agents/hooks.json ]; then
+  if ! printf '{"cwd":".","toolCall":{"name":"run_command","args":{"CommandLine":"git push"}}}' | python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity 2>/dev/null | grep -q '"deny"'; then
+    MISSING+=("hook smoke probe failed: guard.py did not deny git push")
+  fi
+fi
 
 ensure_domain_pointer() {
   local path="$1" needle="$2" line="$3"
@@ -648,6 +475,9 @@ if [ ! -f scripts/checks/check-rules.py ]; then
 elif ! cmp -s "${SCRIPTS}/check-rules.py" scripts/checks/check-rules.py; then
   OWNER+=("Optional update: scripts/checks/check-rules.py differs from the skills copy (cp ${SCRIPTS}/check-rules.py scripts/checks/ after reviewing diff)")
 fi
+if [ ! -f scripts/checks/semgrep.yml ]; then
+  if [ "$MODE" = "check" ]; then MISSING+=("scripts/checks/semgrep.yml (AST architecture/security rules)"); else mkdir -p scripts/checks; cp "${ENFORCEMENT}/templates/semgrep.yml" scripts/checks/semgrep.yml; CREATED+=("scripts/checks/semgrep.yml"); fi
+fi
 
 for dir in docs/designs docs/reports; do
   if [ ! -d "$dir" ]; then
@@ -657,7 +487,7 @@ done
 
 link_into() {
   local file="$1" rel="$2" title="$3" standard="$4"
-  local line="Read matching sections of \`${rel}\` (locate with \`grep -n '^##'\`) before the first edit."
+  local line="Read the index \`${rel}\` and matching \`rules/*.md\` files before the first edit."
   if [ -f "$file" ] && grep -qF "${standard}/SKILL.md" "$file"; then return 0; fi
   if [ "$MODE" = "check" ]; then MISSING+=("${file} pointer to ${standard}"); return 0; fi
   if [ -f "$file" ]; then
@@ -689,12 +519,31 @@ link_standard() {
   fi
 }
 
+create_cursor_glob_rule() {
+  local dest="$1" desc="$2" src="$3"
+  [ -e "$dest" ] && return 0
+  if [ "$MODE" = "check" ]; then MISSING+=("$dest"); return 0; fi
+  mkdir -p "$(dirname "$dest")"
+  python3 -c 'import re,sys;src,dest,desc=sys.argv[1:4];t=open(src).read();m=re.match(r"^---\n(.*?)\n---\n(.*)$",t,re.S);g=next((l.split(":",1)[1].strip() for l in m.group(1).splitlines() if l.startswith("globs:")),"") if m else "";b=m.group(2) if m else t;open(dest,"w").write(f"---\ndescription: {desc}\nglobs: {g}\nalwaysApply: false\n---\n{b}")' "$src" "$dest" "$desc"
+  CREATED+=("$dest")
+}
+
 for dir in ${BACKEND_DIRS[@]+"${BACKEND_DIRS[@]}"}; do
   [ -n "$dir" ] && link_standard "$dir" backend-engineering-standard "Server rules"
 done
+if [ ${#BACKEND_DIRS[@]} -gt 0 ]; then
+  create_from_template .agents/rules/backend-data.md "${ENFORCEMENT}/templates/rules-backend-data.md" || true
+  create_from_template .agents/rules/backend-api.md "${ENFORCEMENT}/templates/rules-backend-api.md" || true
+  create_cursor_glob_rule .cursor/rules/backend-data.mdc "Backend persistence and migration rules" "${ENFORCEMENT}/templates/rules-backend-data.md"
+  create_cursor_glob_rule .cursor/rules/backend-api.mdc "Backend transport, service and API rules" "${ENFORCEMENT}/templates/rules-backend-api.md"
+fi
 for dir in ${FRONTEND_DIRS[@]+"${FRONTEND_DIRS[@]}"}; do
   [ -n "$dir" ] && link_standard "$dir" frontend-engineering-standard "UI rules"
 done
+if [ ${#FRONTEND_DIRS[@]} -gt 0 ]; then
+  create_from_template .agents/rules/frontend-ui.md "${ENFORCEMENT}/templates/rules-frontend-ui.md" || true
+  create_cursor_glob_rule .cursor/rules/frontend-ui.mdc "Frontend UI primitives, tokens, states and a11y rules" "${ENFORCEMENT}/templates/rules-frontend-ui.md"
+fi
 if [ "$IS_WORKSPACE" -eq 1 ]; then
   link_standard . universal-enterprise-monorepo "Repository rules"
 fi
@@ -793,6 +642,13 @@ if ! any_file_exists "${SPELL_CONFIGS[@]}"; then
   MISSING+=("jargon check: cspell with flagWords in the hook and CI (template: ${ENFORCEMENT}/templates/cspell.json; run with --report flagged)")
 elif ! file_contains "flagWords" "${SPELL_CONFIGS[@]}"; then
   MISSING+=("cspell configuration is missing flagWords")
+elif [ -x scripts/gates.sh ] && ! grep -Eq 'cspell|verify-all\.mjs|make[[:space:]]+check|nox|mage' scripts/gates.sh; then
+  MISSING+=("scripts/gates.sh does not run cspell")
+fi
+if [ -x scripts/gates.sh ] && [ -n "$ECOSYSTEMS" ] && [ "$ECOSYSTEMS" != "none detected" ]; then
+  if ! grep -Ev 'cspell|gitleaks|check-rules\.py' scripts/gates.sh | grep -Eq '(^|[[:space:];|&])(pnpm|npm|yarn|bun|npx|pytest|unittest|ruff|mypy|go[[:space:]]+test|cargo[[:space:]]+(test|clippy)|mvn|gradle|dotnet[[:space:]]+test|phpunit|rspec|flutter[[:space:]]+test|dart[[:space:]]+test|swift[[:space:]]+test|verify-all\.mjs|make[[:space:]]+check|nox|mage)'; then
+    MISSING+=("scripts/gates.sh does not run any test or toolchain gate for ${ECOSYSTEMS}")
+  fi
 fi
 has_eslint_rule() {
   local pattern="$1"
@@ -806,52 +662,63 @@ has_eslint_rule() {
 }
 
 case ",${ECOSYSTEMS}," in *typescript*)
-  has_eslint_rule "no-floating-promises" || MISSING+=("typescript: @typescript-eslint/no-floating-promises (ignoreVoid false) and no-misused-promises");;
+  has_eslint_rule "no-floating-promises" || MISSING+=("typescript: @typescript-eslint/no-floating-promises (ignoreVoid false) and no-misused-promises")
+  has_eslint_rule "complexity\|max-depth\|max-lines-per-function" || any_file_exists biome.json biome.jsonc || MISSING+=("typescript: complexity or function-size lint rule (complexity, max-depth, max-lines-per-function)")
+  grep -rqs '"strict"[[:space:]]*:[[:space:]]*true' --include='tsconfig*.json' --exclude-dir=node_modules --exclude-dir=.skills . 2>/dev/null || MISSING+=("typescript: tsconfig strict: true")
+  ;;
 esac
 case ",${ECOSYSTEMS}," in *python*)
-  any_file_exists mypy.ini .mypy.ini pyrightconfig.json || grep -qs "tool.mypy\|tool.pyright\|\[mypy" pyproject.toml setup.cfg 2>/dev/null \
-    || MISSING+=("python: strict type checking (mypy --strict or pyright strict)");;
+  if ! any_file_exists mypy.ini .mypy.ini pyrightconfig.json && ! grep -qs "tool.mypy\|tool.pyright\|\[mypy" pyproject.toml setup.cfg 2>/dev/null; then
+    MISSING+=("python: strict type checking (mypy --strict or pyright strict)")
+  elif ! grep -qsE 'strict\s*=\s*[Tt]rue|"typeCheckingMode"\s*:\s*"strict"' mypy.ini .mypy.ini pyrightconfig.json pyproject.toml setup.cfg 2>/dev/null; then
+    MISSING+=("python: mypy/pyright config must enable strict mode")
+  fi
+  ;;
 esac
 case ",${ECOSYSTEMS}," in *go*)
   any_file_exists .golangci.y*ml || MISSING+=("go: golangci-lint with errcheck, depguard, forbidigo, noctx");;
 esac
 case ",${ECOSYSTEMS}," in *javascript*)
   has_eslint_rule "catch-or-return\|no-floating-promises" || any_file_exists biome.json biome.jsonc oxlintrc.json .oxlintrc.json \
-    || MISSING+=("javascript: eslint-plugin-promise catch-or-return and no-console (or move to TypeScript for no-floating-promises)");;
+    || MISSING+=("javascript: eslint-plugin-promise catch-or-return and no-console (or move to TypeScript for no-floating-promises)")
+  has_eslint_rule "complexity\|max-depth\|max-lines-per-function" || any_file_exists biome.json biome.jsonc \
+    || MISSING+=("javascript: complexity or function-size lint rule (complexity, max-depth, max-lines-per-function)")
+  ;;
 esac
+if [ ${#BACKEND_DIRS[@]} -gt 0 ]; then
+  if [ ! -f scripts/checks/semgrep.yml ] && ! any_file_exists .dependency-cruiser.js .dependency-cruiser.cjs .dependency-cruiser.mjs .importlinter .golangci.yml .golangci.yaml deptrac.yaml deptrac.yml; then
+    MISSING+=("backend: architecture boundary or AST gate (scripts/checks/semgrep.yml, dependency-cruiser, import-linter, or ArchUnit)")
+  fi
+fi
+if [ -d migrations ] || [ -d drizzle ] || [ -d alembic ] || [ -d prisma/migrations ] || [ -d apps/api/drizzle ] || [ -d apps/api/migrations ]; then
+  if ! grep -rqsE 'drizzle-kit\s+check|prisma\s+migrate\s+diff|alembic\s+check|makemigrations\s+--check|sqlx\s+migrate\s+info|squawk|strong_migrations|django-migration-linter' scripts/ .github/workflows/ .gitlab-ci.y*ml 2>/dev/null; then
+    MISSING+=("migrations: drift or destructive-DDL check (drizzle-kit check, prisma migrate diff, alembic check, squawk)")
+  fi
+fi
+if [ ${#FRONTEND_DIRS[@]} -gt 0 ]; then
+  has_eslint_rule "jsx-a11y\|vuejs-accessibility" || grep -rqs "stylelint\|declaration-strict-value\|meetsGuideline" --include='*.json' --include='*.js' --include='*.mjs' --include='*.ts' --include='*.dart' --exclude-dir=node_modules --exclude-dir=.skills . 2>/dev/null \
+    || MISSING+=("frontend: accessibility or token lint (eslint-plugin-jsx-a11y, vuejs-accessibility, stylelint, or meetsGuideline)")
+  if ! grep -rqsE 'playwright|cypress|@testing-library|vitest|jest|storybook|flutter_test|golden' --include='package.json' --include='pubspec.yaml' --include='*.config.*' --exclude-dir=node_modules --exclude-dir=.skills . 2>/dev/null; then
+    MISSING+=("frontend: UI state, accessibility, or viewport test runner (Playwright, Testing Library, Storybook, or Flutter golden)")
+  fi
+fi
 case ",${ECOSYSTEMS}," in *rust*)
-  grep -rqs "unused_must_use\|clippy\|\[lints" --include='Cargo.toml' --include='clippy.toml' --include='config.toml' --include='*.rs' --exclude-dir=target . 2>/dev/null \
-    || MISSING+=("rust: clippy with -D warnings and deny(unused_must_use)");;
-esac
+  grep -rqs "unused_must_use\|clippy\|\[lints" --include='Cargo.toml' --include='clippy.toml' --include='config.toml' --include='*.rs' --exclude-dir=target . 2>/dev/null || MISSING+=("rust: clippy with -D warnings and deny(unused_must_use)") ;; esac
 case ",${ECOSYSTEMS}," in *jvm*)
-  grep -rqs "errorprone\|detekt\|archunit" --include='*.gradle*' --include='pom.xml' . 2>/dev/null \
-    || MISSING+=("jvm: Error Prone or detekt with warnings as errors, ArchUnit for layers");;
-esac
+  grep -rqs "errorprone\|detekt\|archunit" --include='*.gradle*' --include='pom.xml' . 2>/dev/null || MISSING+=("jvm: Error Prone or detekt with warnings as errors, ArchUnit for layers") ;; esac
 case ",${ECOSYSTEMS}," in *dotnet*)
-  grep -rqs "TreatWarningsAsErrors" --include='*.csproj' --include='Directory.Build.props' . 2>/dev/null \
-    || MISSING+=("dotnet: <TreatWarningsAsErrors>, <Nullable>enable</Nullable>, CS4014 as error, NetArchTest");;
-esac
-case ",${ECOSYSTEMS}," in *php*)
-  any_file_exists phpstan.neon* psalm.xml || MISSING+=("php: PHPStan or Psalm at max level, deptrac for layers");;
-esac
-case ",${ECOSYSTEMS}," in *ruby*)
-  any_file_exists .rubocop.yml || MISSING+=("ruby: rubocop with no disabled cops, strong_migrations, bullet for N+1");;
-esac
-case ",${ECOSYSTEMS}," in *dart*)
-  grep -qs "strict-casts" analysis_options.yaml || MISSING+=("dart: analysis_options.yaml with strict-casts, strict-inference, unawaited_futures, avoid_print");;
-esac
-case ",${ECOSYSTEMS}," in *swift*)
-  any_file_exists .swiftlint.yml || MISSING+=("swift: SwiftLint with warnings as errors");;
-esac
+  grep -rqs "TreatWarningsAsErrors" --include='*.csproj' --include='Directory.Build.props' . 2>/dev/null || MISSING+=("dotnet: <TreatWarningsAsErrors>, <Nullable>enable</Nullable>, CS4014 as error, NetArchTest") ;; esac
+case ",${ECOSYSTEMS}," in *php*) any_file_exists phpstan.neon* psalm.xml || MISSING+=("php: PHPStan or Psalm at max level, deptrac for layers") ;; esac
+case ",${ECOSYSTEMS}," in *ruby*) any_file_exists .rubocop.yml || MISSING+=("ruby: rubocop with no disabled cops, strong_migrations, bullet for N+1") ;; esac
+case ",${ECOSYSTEMS}," in *dart*) grep -qs "strict-casts" analysis_options.yaml || MISSING+=("dart: analysis_options.yaml with strict-casts, strict-inference, unawaited_futures, avoid_print") ;; esac
+case ",${ECOSYSTEMS}," in *swift*) any_file_exists .swiftlint.yml || MISSING+=("swift: SwiftLint with warnings as errors") ;; esac
 if [ -f AGENTS.md ]; then
   if ! RULE_OUTPUT=$(python3 "${SCRIPTS}/check-rules.py" --skip-code . 2>&1); then
     printf '%s\n' "$RULE_OUTPUT"
     MISSING+=("project rules or memory checks failed (see check-rules.py output above)")
   fi
 fi
-CORE_MEMORY_FILES=(
-  AGENTS.md TASK.md SPEC.md docs/README.md docs/BACKLOG.md docs/AUDIT_BACKLOG.md docs/DECISIONS.md
-)
+CORE_MEMORY_FILES=(AGENTS.md TASK.md SPEC.md docs/README.md docs/BACKLOG.md docs/AUDIT_BACKLOG.md docs/DECISIONS.md)
 for path in "${CORE_MEMORY_FILES[@]}"; do
   if [ -e "$path" ] && git check-ignore -q "$path"; then
     LOCAL_ONLY=1
@@ -876,12 +743,12 @@ case "$(uname -s)" in
   Darwin) MANAGED_DIR="/Library/Application Support/ClaudeCode" ;;
   *) MANAGED_DIR="/etc/claude-code" ;;
 esac
-if ! sed "s#/etc/claude-code#${MANAGED_DIR}#g" "${ENFORCEMENT}/managed-settings.json" | cmp -s - "${MANAGED_DIR}/managed-settings.json" 2>/dev/null \
-  || ! cmp -s "${ENFORCEMENT}/hooks/guard.py" "${MANAGED_DIR}/hooks/guard.py" 2>/dev/null \
-  || ! cmp -s "${ENFORCEMENT}/hooks/session-check.py" "${MANAGED_DIR}/hooks/session-check.py" 2>/dev/null \
-  || ! cmp -s "${ENFORCEMENT}/hooks/inspection-log.py" "${MANAGED_DIR}/hooks/inspection-log.py" 2>/dev/null; then
-  OWNER+=("Install or update the managed layer (machine-wide): run ${SCRIPTS}/install-machine.sh and the sudo lines it prints for ${MANAGED_DIR}")
-fi
+MANAGED_STALE=0
+sed "s#/etc/claude-code#${MANAGED_DIR}#g" "${ENFORCEMENT}/managed-settings.json" | cmp -s - "${MANAGED_DIR}/managed-settings.json" 2>/dev/null || MANAGED_STALE=1
+for h in hook_utils.py guard.py session-check.py inspection-log.py post-edit-check.py stop-check.py context-budget.py; do
+  cmp -s "${ENFORCEMENT}/hooks/${h}" "${MANAGED_DIR}/hooks/${h}" 2>/dev/null || MANAGED_STALE=1
+done
+[ "$MANAGED_STALE" -eq 1 ] && OWNER+=("Install or update the managed layer (machine-wide): run ${SCRIPTS}/install-machine.sh and the sudo lines it prints for ${MANAGED_DIR}")
 if [ ! -e "$HOME/.claude/agents/standards-reviewer.md" ]; then
   OWNER+=("Link the reviewer agent: run ${SCRIPTS}/install-machine.sh")
 fi

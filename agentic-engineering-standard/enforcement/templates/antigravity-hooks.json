@@ -1,0 +1,59 @@
+{
+  "agentic-engineering-standard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity; fi'",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=antigravity; fi'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/post-edit-check.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/post-edit-check.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/post-edit-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/post-edit-check.py --cli=antigravity; fi'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/stop-check.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/stop-check.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/stop-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/stop-check.py --cli=antigravity; fi'",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/context-budget.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/context-budget.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/context-budget.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/context-budget.py --cli=antigravity; fi'",
+        "timeout": 5
+      }
+    ],
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "sh -c 'if [ -f ../.skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 ../.skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=antigravity; fi; if [ -f .skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=antigravity; fi'",
+        "timeout": 10
+      }
+    ]
+  }
+}

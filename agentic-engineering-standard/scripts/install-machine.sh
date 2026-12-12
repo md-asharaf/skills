@@ -41,14 +41,16 @@ for target in "$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/confi
   done
 done
 
-mkdir -p "$HOME/.claude/agents"
-for agent in "$SKILLS_SOURCE"/agentic-engineering-standard/agents/*.md; do
-  [ -f "$agent" ] || continue
-  link="$HOME/.claude/agents/$(basename "$agent")"
-  if [ "$(resolve_path "$link")" != "$(resolve_path "$agent")" ]; then
-    ln -sfn "$agent" "$link"
-    DONE+=("linked the $(basename "$agent" .md) agent into ~/.claude/agents")
-  fi
+for agent_dir in "$HOME/.claude/agents" "$HOME/.agents/agents"; do
+  mkdir -p "$agent_dir"
+  for agent in "$SKILLS_SOURCE"/agentic-engineering-standard/agents/*.md; do
+    [ -f "$agent" ] || continue
+    link="$agent_dir/$(basename "$agent")"
+    if [ "$(resolve_path "$link")" != "$(resolve_path "$agent")" ]; then
+      ln -sfn "$agent" "$link"
+      DONE+=("linked the $(basename "$agent" .md) agent into $agent_dir")
+    fi
+  done
 done
 
 SKILLS_HOOK="$SKILLS_SOURCE/.git/hooks/pre-commit"
@@ -72,9 +74,13 @@ case "$(uname -s)" in
 esac
 MANAGED_CURRENT=0
 if sed "s#/etc/claude-code#$MANAGED_DIR#g" "$ENFORCEMENT/managed-settings.json" | cmp -s - "$MANAGED_DIR/managed-settings.json" 2>/dev/null \
+  && cmp -s "$ENFORCEMENT/hooks/hook_utils.py" "$MANAGED_DIR/hooks/hook_utils.py" 2>/dev/null \
   && cmp -s "$ENFORCEMENT/hooks/guard.py" "$MANAGED_DIR/hooks/guard.py" 2>/dev/null \
   && cmp -s "$ENFORCEMENT/hooks/session-check.py" "$MANAGED_DIR/hooks/session-check.py" 2>/dev/null \
-  && cmp -s "$ENFORCEMENT/hooks/inspection-log.py" "$MANAGED_DIR/hooks/inspection-log.py" 2>/dev/null; then
+  && cmp -s "$ENFORCEMENT/hooks/inspection-log.py" "$MANAGED_DIR/hooks/inspection-log.py" 2>/dev/null \
+  && cmp -s "$ENFORCEMENT/hooks/post-edit-check.py" "$MANAGED_DIR/hooks/post-edit-check.py" 2>/dev/null \
+  && cmp -s "$ENFORCEMENT/hooks/stop-check.py" "$MANAGED_DIR/hooks/stop-check.py" 2>/dev/null \
+  && cmp -s "$ENFORCEMENT/hooks/context-budget.py" "$MANAGED_DIR/hooks/context-budget.py" 2>/dev/null; then
   MANAGED_CURRENT=1
 fi
 
@@ -93,9 +99,11 @@ hook_cmds = {
     str(enforcement / "hooks/guard.py"),
     str(enforcement / "hooks/inspection-log.py"),
     str(enforcement / "hooks/session-check.py"),
+    str(enforcement / "hooks/post-edit-check.py"),
+    str(enforcement / "hooks/stop-check.py"),
 }
 if managed_active:
-    for event in ("PreToolUse", "SessionStart"):
+    for event in ("PreToolUse", "PostToolUse", "Stop", "SessionStart"):
         entries = hooks.get(event, [])
         if isinstance(entries, list):
             kept = [
@@ -114,6 +122,8 @@ else:
             present.append(entry)
     ensure("PreToolUse", {"matcher": "Bash|Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": str(enforcement / "hooks/guard.py"), "timeout": 10}]})
     ensure("PreToolUse", {"matcher": "Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": str(enforcement / "hooks/inspection-log.py"), "timeout": 10}]})
+    ensure("PostToolUse", {"matcher": "Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": str(enforcement / "hooks/post-edit-check.py"), "timeout": 10}]})
+    ensure("Stop", {"hooks": [{"type": "command", "command": str(enforcement / "hooks/stop-check.py"), "timeout": 10}]})
     ensure("SessionStart", {"hooks": [{"type": "command", "command": str(enforcement / "hooks/session-check.py"), "timeout": 10}]})
 risky = re.compile(r"\bpush\b|filter-branch|filter-repo|git rebase|git reset|--no-verify|(npm|pnpm|yarn) (install|add) \*")
 flagged = [rule for rule in perms.get("allow", []) if risky.search(rule)]
@@ -130,10 +140,38 @@ while IFS= read -r line; do
   [[ "$line" == REVIEW* ]] && TODO+=("$line")
 done <<<"$SETTINGS_OUTPUT"
 
+if command -v agy >/dev/null 2>&1 || [ -d "$HOME/.gemini/antigravity-cli" ]; then
+  AGY_CHANGED=$(python3 - "$HOME/.gemini/antigravity-cli/settings.json" <<'PY'
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+before = json.dumps(data, sort_keys=True)
+perms = data.setdefault("permissions", {})
+required_deny = [
+    "command(git push*)",
+    "command(*--no-verify*)",
+    "command(*git commit -n*)",
+    "command(*HUSKY=0*)",
+    "command(*git filter-branch*)",
+    "command(*git filter-repo*)",
+    "command(*drizzle-kit migrate*)",
+    "command(*drizzle-kit push*)",
+]
+perms["deny"] = sorted(set(perms.get("deny", [])) | set(required_deny))
+if json.dumps(data, sort_keys=True) != before:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    print("CHANGED")
+PY
+)
+  if [ "$AGY_CHANGED" = "CHANGED" ]; then DONE+=("updated ~/.gemini/antigravity-cli/settings.json deny rules"); fi
+fi
+
 if [ "$MANAGED_CURRENT" -eq 0 ]; then
   TODO+=("Install the root-owned managed layer (the agent cannot change it):")
   TODO+=("  sudo install -d -m 755 \"$MANAGED_DIR/hooks\"")
-  TODO+=("  sudo install -m 755 \"$ENFORCEMENT/hooks/guard.py\" \"$ENFORCEMENT/hooks/session-check.py\" \"$ENFORCEMENT/hooks/inspection-log.py\" \"$MANAGED_DIR/hooks/\"")
+  TODO+=("  sudo install -m 755 \"$ENFORCEMENT/hooks/hook_utils.py\" \"$ENFORCEMENT/hooks/guard.py\" \"$ENFORCEMENT/hooks/session-check.py\" \"$ENFORCEMENT/hooks/inspection-log.py\" \"$ENFORCEMENT/hooks/post-edit-check.py\" \"$ENFORCEMENT/hooks/stop-check.py\" \"$ENFORCEMENT/hooks/context-budget.py\" \"$MANAGED_DIR/hooks/\"")
   TODO+=("  sed \"s#/etc/claude-code#$MANAGED_DIR#g\" \"$ENFORCEMENT/managed-settings.json\" | sudo tee \"$MANAGED_DIR/managed-settings.json\" >/dev/null")
 fi
 

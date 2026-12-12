@@ -58,6 +58,10 @@ def created_pointers(initial_files: dict[str, str] | None = None) -> tuple[int, 
             ".agents/hooks.json": Path(root, ".agents/hooks.json").read_text() if Path(root, ".agents/hooks.json").is_file() else "",
             ".claude/settings.json": Path(root, ".claude/settings.json").read_text() if Path(root, ".claude/settings.json").is_file() else "",
             ".cursor/hooks.json": Path(root, ".cursor/hooks.json").read_text() if Path(root, ".cursor/hooks.json").is_file() else "",
+            ".agents/rules/backend-data.md": Path(root, ".agents/rules/backend-data.md").read_text() if Path(root, ".agents/rules/backend-data.md").is_file() else "",
+            ".agents/rules/frontend-ui.md": Path(root, ".agents/rules/frontend-ui.md").read_text() if Path(root, ".agents/rules/frontend-ui.md").is_file() else "",
+            ".cursor/rules/backend-data.mdc": Path(root, ".cursor/rules/backend-data.mdc").read_text() if Path(root, ".cursor/rules/backend-data.mdc").is_file() else "",
+            ".cursor/rules/frontend-ui.mdc": Path(root, ".cursor/rules/frontend-ui.mdc").read_text() if Path(root, ".cursor/rules/frontend-ui.mdc").is_file() else "",
             ".gitignore": Path(root, ".gitignore").read_text() if Path(root, ".gitignore").is_file() else "",
             "claude_skills_target": os.readlink(Path(root, ".claude/skills")) if Path(root, ".claude/skills").is_symlink() else "",
             "codex_skills_target": os.readlink(Path(root, ".codex/skills")) if Path(root, ".codex/skills").is_symlink() else "",
@@ -75,6 +79,9 @@ def verify_generated_hooks() -> list[str]:
         subprocess.run(["bash", str(SCRIPT), root], capture_output=True, text=True, env=environment, check=True)
         agy_cfg = json.loads(Path(root, ".agents/hooks.json").read_text())["agentic-engineering-standard"]
         agy_pre = agy_cfg["PreToolUse"][0]["hooks"][0]["command"]
+        agy_post = agy_cfg["PostToolUse"][0]["hooks"][0]["command"]
+        agy_pre_inv = agy_cfg["PreInvocation"][0]["command"]
+        agy_stop = agy_cfg["Stop"][0]["command"]
         agy_sess = agy_cfg["SessionStart"][0]["command"]
         for payload, want in [
             ({"cwd": root, "toolCall": {"name": "run_command", "args": {"CommandLine": "git push"}}}, "deny"),
@@ -89,10 +96,14 @@ def verify_generated_hooks() -> list[str]:
         sess_text = " ".join(s["systemMessage"]["systemMessage"] for s in json.loads(sess_res.stdout)["injectSteps"])
         if "TASK.md" not in sess_text:
             issues.append(f"generated antigravity SessionStart missing TASK.md: {sess_text!r}")
+        if "post-edit-check.py --cli=antigravity" not in agy_post or "stop-check.py --cli=antigravity" not in agy_stop or "context-budget.py --cli=antigravity" not in agy_pre_inv:
+            issues.append("generated antigravity hooks missing PostToolUse, PreInvocation, or Stop")
 
         claude_cfg = json.loads(Path(root, ".claude/settings.json").read_text())["hooks"]
         claude_pre = claude_cfg["PreToolUse"][0]["hooks"][0]["command"]
         claude_inspect = claude_cfg["PreToolUse"][1]["hooks"][0]["command"] if len(claude_cfg["PreToolUse"]) > 1 else ""
+        claude_post = claude_cfg.get("PostToolUse", [{}])[0].get("hooks", [{}])[0].get("command", "")
+        claude_stop = claude_cfg.get("Stop", [{}])[0].get("hooks", [{}])[0].get("command", "")
         claude_sess = claude_cfg["SessionStart"][0]["hooks"][0]["command"]
         c_res = subprocess.run(["/bin/sh", "-c", claude_pre], cwd=root, input=json.dumps({"cwd": root, "tool_name": "Bash", "tool_input": {"command": "git push"}}), capture_output=True, text=True, env=environment, check=True)
         if json.loads(c_res.stdout)["hookSpecificOutput"]["permissionDecision"] != "deny":
@@ -116,6 +127,8 @@ def verify_generated_hooks() -> list[str]:
         cs_res = subprocess.run(["/bin/sh", "-c", claude_sess], cwd=root, input=json.dumps({"cwd": root}), capture_output=True, text=True, env=environment, check=True)
         if "TASK.md" not in json.loads(cs_res.stdout)["hookSpecificOutput"]["additionalContext"]:
             issues.append("generated claude SessionStart missing TASK.md")
+        if "post-edit-check.py --cli=claude" not in claude_post or "stop-check.py --cli=claude" not in claude_stop:
+            issues.append("generated claude hooks missing PostToolUse or Stop")
 
         agy_inspect = agy_cfg["PreToolUse"][1]["hooks"][0]["command"] if len(agy_cfg["PreToolUse"]) > 1 else ""
         if "inspection-log.py --cli=antigravity" not in agy_inspect:
@@ -175,16 +188,22 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
         )
         Path(root, "scripts").mkdir(exist_ok=True)
         gate = ""
-        if mode in ("valid", "staged-only-secret", "differing-rules", "split-ci-mismatch", "jenkins"):
+        if mode in ("valid", "staged-only-secret", "differing-rules", "split-ci-mismatch", "jenkins", "missing-cspell-gate", "empty-gates"):
+            cspell_cmd = "" if mode == "missing-cspell-gate" else "    npx cspell --no-progress .\n"
+            test_cmd = "" if mode == "empty-gates" else "    npm test\n"
             gate = (
                 "#!/usr/bin/env bash\n"
                 "case \"${1:-staged}\" in\n"
                 "  staged)\n"
                 "    gitleaks git --staged\n"
                 "    python3 scripts/checks/check-rules.py --staged\n"
+                f"{cspell_cmd}"
+                f"{test_cmd}"
                 "    ;;\n"
                 "  ci)\n"
                 "    python3 scripts/checks/check-rules.py\n"
+                f"{cspell_cmd}"
+                f"{test_cmd}"
                 "    ;;\n"
                 "  *) exit 2 ;;\n"
                 "esac\n"
@@ -196,13 +215,15 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
                 "  staged)\n"
                 "    gitleaks git --staged\n"
                 "    python3 scripts/checks/check-rules.py --staged\n"
+                "    npx cspell --no-progress .\n"
                 "    ;;\n"
                 "  static)\n"
                 "    gitleaks git --redact --no-banner .\n"
                 "    python3 scripts/checks/check-rules.py\n"
+                "    npx cspell --no-progress .\n"
                 "    ;;\n"
                 "  runtime)\n"
-                "    echo ok\n"
+                "    npm test\n"
                 "    ;;\n"
                 "  *) exit 2 ;;\n"
                 "esac\n"
@@ -270,7 +291,7 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
                 "pipeline { stages { stage('Scan') { steps { sh 'gitleaks git --redact --no-banner .' } } stage('Gates') { steps { sh './scripts/gates.sh ci' } } } }\n"
             )
         Path(root, "cspell.json").write_text("{}\n" if mode == "inert" else '{"flagWords":[]}\n')
-        Path(root, ".eslintrc.json").write_text('{"note":"catch-or-return"}\n')
+        Path(root, ".eslintrc.json").write_text('{"note":"catch-or-return complexity"}\n')
         result = subprocess.run(
             ["bash", str(SCRIPT), "--check", root],
             capture_output=True,
@@ -395,6 +416,7 @@ def main() -> int:
     status, _, pointers = created_pointers()
     check(status == 0, f"pointer creation: expected setup mode to complete, got exit {status}")
     check("HARD-RULES.md" in pointers["AGENTS.md"] and "enforcement/REVIEW.md" in pointers["AGENTS.md"], "AGENTS pointer: expected standard and review links")
+    check("<fill in as the project grows>" in pointers["AGENTS.md"], "non-web AGENTS.md should keep generic pattern placeholder")
     check("@AGENTS.md" in pointers["CLAUDE.md"], "Claude pointer: expected the project rules import")
     check("@AGENTS.md" in pointers["GEMINI.md"] and "HARD-RULES.md" in pointers["GEMINI.md"], "Gemini pointer: expected project rules and universal standard links")
     check("backend-engineering-standard" not in pointers["GEMINI.md"] and "frontend-engineering-standard" not in pointers["GEMINI.md"], "non-web Gemini pointer: must not inject backend or frontend links")
@@ -406,11 +428,15 @@ def main() -> int:
     check("alwaysApply: true" in pointers[".cursor/rules/standards.mdc"], "Cursor pointer: expected always-on project rules")
     check("backend-engineering-standard" not in pointers[".cursor/rules/standards.mdc"] and "frontend-engineering-standard" not in pointers[".cursor/rules/standards.mdc"], "non-web Cursor pointer: must omit unused domain links")
     check("enforcement/REVIEW.md" in pointers[".cursor/rules/standards.mdc"], "Cursor pointer: expected the review checklist")
+    check(not pointers[".agents/rules/backend-data.md"] and not pointers[".agents/rules/frontend-ui.md"], "non-web repo must not create backend/frontend glob rules")
     fs_status, _, fs_pointers = created_pointers({
         "apps/api/package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n',
         "apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n',
     })
     check(fs_status == 0, f"fullstack pointer creation: expected setup mode to complete, got exit {fs_status}")
+    check("trigger: glob" in fs_pointers[".agents/rules/backend-data.md"] and "trigger: glob" in fs_pointers[".agents/rules/frontend-ui.md"], "fullstack setup must create glob-triggered .agents/rules")
+    check("alwaysApply: false" in fs_pointers[".cursor/rules/backend-data.mdc"] and "alwaysApply: false" in fs_pointers[".cursor/rules/frontend-ui.mdc"], "fullstack setup must create glob-triggered .cursor/rules")
+    check("Vertical slice" in fs_pointers["AGENTS.md"] and "Screen with 5 async view states" in fs_pointers["AGENTS.md"], "fullstack AGENTS.md must pre-populate vertical-slice pattern slots")
     for target_file in ("GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/standards.mdc"):
         check(
             "backend-engineering-standard" in fs_pointers[target_file]
@@ -428,20 +454,28 @@ def main() -> int:
         agy_hooks = json.loads(pointers[".agents/hooks.json"])
         group = next(iter(agy_hooks.values()), {})
         pre = group.get("PreToolUse", [])
+        post = group.get("PostToolUse", [])
+        stop = group.get("Stop", [])
         sess = group.get("SessionStart", [])
         check(bool(pre) and "matcher" in pre[0] and "hooks" in pre[0] and "--cli=antigravity" in pre[0]["hooks"][0]["command"], f"antigravity hooks: invalid PreToolUse schema {agy_hooks!r}")
+        check(bool(post) and "post-edit-check.py --cli=antigravity" in post[0]["hooks"][0]["command"], f"antigravity hooks: missing PostToolUse {agy_hooks!r}")
+        check(bool(stop) and "hooks" not in stop[0] and "stop-check.py --cli=antigravity" in stop[0].get("command", ""), f"antigravity hooks: invalid Stop schema {agy_hooks!r}")
         check(bool(sess) and "hooks" not in sess[0] and "--cli=antigravity" in sess[0].get("command", ""), f"antigravity hooks: SessionStart must be flat handler array {agy_hooks!r}")
     check(bool(pointers[".claude/settings.json"]), "claude hooks: .claude/settings.json was not created")
     if pointers[".claude/settings.json"]:
         claude_cfg = json.loads(pointers[".claude/settings.json"])
         hooks_cfg = claude_cfg.get("hooks", {})
         pre_cmds = [h.get("command", "") for entry in hooks_cfg.get("PreToolUse", []) for h in entry.get("hooks", [])]
+        post_cmds = [h.get("command", "") for entry in hooks_cfg.get("PostToolUse", []) for h in entry.get("hooks", [])]
+        stop_cmds = [h.get("command", "") for entry in hooks_cfg.get("Stop", []) for h in entry.get("hooks", [])]
         sess_cmds = [h.get("command", "") for entry in hooks_cfg.get("SessionStart", []) for h in entry.get("hooks", [])]
         check(
             any("guard.py --cli=claude" in c for c in pre_cmds)
             and any("inspection-log.py --cli=claude" in c for c in pre_cmds)
+            and any("post-edit-check.py --cli=claude" in c for c in post_cmds)
+            and any("stop-check.py --cli=claude" in c for c in stop_cmds)
             and any("session-check.py --cli=claude" in c for c in sess_cmds),
-            f"claude hooks: missing guard, inspection-log, or session-check commands {claude_cfg!r}",
+            f"claude hooks: missing guard, inspection-log, post-edit-check, stop-check, or session-check commands {claude_cfg!r}",
         )
     check(bool(pointers[".cursor/hooks.json"]), "cursor hooks: .cursor/hooks.json was not created")
     if pointers[".cursor/hooks.json"]:
@@ -449,12 +483,14 @@ def main() -> int:
         check(cursor_cfg.get("version") == 1, f"cursor hooks: expected version 1, got {cursor_cfg!r}")
         chooks = cursor_cfg.get("hooks", {})
         cpre = [h.get("command", "") for h in chooks.get("preToolUse", [])]
+        cpost = [h.get("command", "") for h in chooks.get("postToolUse", [])]
         csess = [h.get("command", "") for h in chooks.get("sessionStart", [])]
         check(
             any("guard.py --cli=cursor" in c for c in cpre)
             and any("inspection-log.py --cli=cursor" in c for c in cpre)
+            and any("post-edit-check.py --cli=cursor" in c for c in cpost)
             and any("session-check.py --cli=cursor" in c for c in csess),
-            f"cursor hooks: missing guard, inspection-log, or session-check commands {cursor_cfg!r}",
+            f"cursor hooks: missing guard, inspection-log, post-edit-check, or session-check commands {cursor_cfg!r}",
         )
     bad_agy_hooks = json.dumps({"agentic-engineering-standard": {"SessionStart": [{"hooks": [{"type": "command", "command": "x"}]}]}})
     status, output = run({".agents/hooks.json": bad_agy_hooks})
@@ -483,6 +519,18 @@ def main() -> int:
     check(status != 0 and "scripts/gates.sh staged mode does not run gitleaks git --staged" in output, "decoy gate commands: expected setup check failure")
     check("pre-commit hook does not run scripts/gates.sh staged" in output, "decoy hook command: expected setup check failure")
     check("CI does not run scripts/gates.sh ci" in output and "CI does not run gitleaks git" in output, "decoy CI commands: expected setup check failure")
+    status, output = configured_setup_check("missing-cspell-gate")
+    check(status != 0 and "scripts/gates.sh does not run cspell" in output, f"missing cspell in gates.sh must fail: {output}")
+    status, output = configured_setup_check("empty-gates")
+    check(status != 0 and "scripts/gates.sh does not run any test or toolchain gate" in output, f"empty gates.sh without tests/lint must fail: {output}")
+    status, output = run({"requirements.txt": "fastapi\n", "mypy.ini": "[mypy]\n"})
+    check(status != 0 and "python: mypy/pyright config must enable strict mode" in output, f"non-strict mypy.ini must fail: {output}")
+    status, output = run({"package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n'})
+    check(status != 0 and "typescript: tsconfig strict: true" in output and "complexity or function-size lint rule" in output, f"missing TS strict/complexity must fail: {output}")
+    status, output = run({"apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n'})
+    check(status != 0 and "frontend: accessibility or token lint" in output and "frontend: UI state, accessibility, or viewport test runner" in output, f"frontend without a11y/token/UI tests must fail: {output}")
+    status, output = run({"apps/api/drizzle/0001.sql": "CREATE TABLE x (id INT);\n", "scripts/gates.sh": "#!/bin/sh\necho ok\n"})
+    check(status != 0 and "migrations: drift or destructive-DDL check" in output, f"migrations without drift check must fail: {output}")
     status, output = configured_setup_check("valid")
     check(status == 0 and "Setup check passed" in output, f"configured gates: expected setup check success, got exit {status}")
     status, output = configured_setup_check("split-ci")
@@ -570,6 +618,11 @@ def main() -> int:
         ):
             soft = subprocess.run(["/bin/sh", "-c", cfg_cmd], cwd=no_skills_root, input="{}", capture_output=True, text=True)
             check(soft.returncode == 0, f"missing .skills should soft-exit 0 for {cfg_cmd!r}, got {soft.returncode}: {soft.stderr}")
+        broken_guard_dir = Path(no_skills_root, ".skills/agentic-engineering-standard/enforcement/hooks")
+        broken_guard_dir.mkdir(parents=True)
+        (broken_guard_dir / "guard.py").write_text("print('{\"decision\":\"allow\"}')\n")
+        probe_res = subprocess.run(["bash", str(SCRIPT), "--check", no_skills_root], capture_output=True, text=True, env=CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": no_skills_root})
+        check(probe_res.returncode != 0 and "hook smoke probe failed" in probe_res.stdout, f"broken guard.py must fail setup smoke probe: {probe_res.stdout!r}")
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{checks - len(failures)}/{checks} passed")

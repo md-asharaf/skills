@@ -1,0 +1,36 @@
+---
+title: Short Transactions, Unit of Work, and Transactional Outbox
+impact: CRITICAL
+sections: "§6.3, §6.4, §6.5"
+enforced_by: semgrep (ts-no-network-in-transaction) + forbidden-import architecture check + review
+---
+
+## Transactions, Append-Only Logs & Outbox
+
+### Short Transactions & Unit of Work (§6.3)
+- Multi-table mutations run via the repository's `transaction(tx => ...)` runner and stay `<100ms`.
+- **Zero network I/O inside transactions** (no HTTP, email, SMS, storage, or webhook calls).
+
+### Append-Only Logs (§6.4)
+- Audit trails, outbox events, and ledgers are append-only, written inside the mutating transaction, and never updated/deleted in place (retention policies aside).
+
+### Jobs & Transactional Outbox (§6.5)
+- Trigger external side effects (email, SMS, chat, webhooks, provider calls, cache/search sync) **only** by inserting a job or outbox record inside the same DB transaction as the state change; asynchronous workers dispatch with backoff.
+- Never fire-and-forget and never call providers directly from controllers/services.
+
+**Incorrect:**
+```typescript
+await repository.transaction(async (tx) => {
+  await orderRepo.markPaid(tx, orderId);
+  await fetch('https://mailer.internal/send', { method: 'POST', body: '...' });
+});
+```
+
+**Correct:**
+```typescript
+await repository.transaction(async (tx) => {
+  await orderRepo.markPaid(tx, orderId);
+  await auditRepo.record(tx, auditEvent);
+  await outboxRepo.insert(tx, outboxEvent);
+});
+```

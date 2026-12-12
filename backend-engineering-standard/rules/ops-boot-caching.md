@@ -1,0 +1,25 @@
+---
+title: Boot Reconciliation, Health Probes, Graceful Shutdown, and Caching
+impact: MEDIUM-HIGH
+sections: "§7.1, §7.2, §7.3, §7.4, §8.1, §8.2, §8.3, §8.4"
+enforced_by: runtime boot smoke test + integration tests + review
+---
+
+## Boot Health, Graceful Shutdown & Caching
+
+### Startup Reconciliation & Drift Detection (§7.1, §7.2)
+- Before serving traffic, verify DB/cache connectivity, pending migrations, catalog-vs-metadata schema drift, stuck `RUNNING` jobs from crashed workers, and stale local caches.
+- Drift checks compare expected metadata/migrations against live DB catalogs and emit actionable `MATCHED` / `DRIFT_DETECTED` diffs.
+
+### Canonical Health Probes (§7.3)
+- `GET /health/live`: `200` when process/event loop is responsive.
+- `GET /health/ready`: `200` only when pools, caches, and reconciliation are healthy; `503` otherwise.
+
+### Graceful Shutdown (§7.4)
+- On `SIGTERM`/`SIGINT`: flip readiness to `503`, stop new connections, drain in-flight requests (`15–30s` bounded window), pause job pickup until active steps finish, close pools (`pool.end()`), and exit `0` (or `1` on drain timeout).
+
+### Caching & HTTP `Cache-Control` (§8)
+- **Versioned keys (§8.1):** Deterministic `cache:v1:<boundaryId>:<dataVersion>:<querySha256>` with explicit TTLs (e.g. `600s`) and max object size caps (e.g. `512 KB`).
+- **Event-driven invalidation (§8.2):** Increment a monotonic boundary/entity version counter on mutation (via outbox/transaction) instead of `KEYS *` or `FLUSHDB`.
+- **Short in-process caches (§8.3):** Keep ultra-short (`<= 5s` TTL) and purge immediately on `LISTEN/NOTIFY` or Redis pub/sub invalidation.
+- **HTTP headers (§8.4):** Authenticated/visitor routes: `Cache-Control: private, no-store`. Public signed/cacheable routes: explicit `public, max-age=...` per spec.

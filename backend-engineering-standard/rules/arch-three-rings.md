@@ -1,0 +1,33 @@
+---
+title: Hexagonal Three Rings and Layer DAG
+impact: CRITICAL
+sections: "§2.1, §2.2"
+enforced_by: dependency-cruiser / eslint-plugin-boundaries / import-linter / ArchUnit / deptrac / NetArchTest
+---
+
+## Hexagonal Three Rings & Layer DAG
+
+### Three Architectural Rings (§2.1)
+- **Transport (Inbound):** Controllers, route handlers, middlewares, event subscribers, DTO validation. Imports downward into domain services only; never imports repositories, DB clients, or external SDKs.
+- **Domain (Core):** Services, entities, use cases, state machines, ports. Pure business logic; decoupled from HTTP frameworks, DBs, filesystems, and external SDKs; reaches the outside world strictly via Ports.
+- **Infrastructure (Outbound Adapters):** Repositories, DB pools, storage, email/SMS/payment/HTTP adapters. Implements domain ports via DI.
+
+### Infrastructure vs. Domain DAG (§2.2)
+- **Layer DAG:** `common` <- `infrastructure` (`@infra`) <- `core-domain` <- `feature-modules` (`@modules`).
+- Zero import cycles (`cycles = 0`). Technical adapters in `@infra` must never import business modules.
+
+**Incorrect:**
+```typescript
+import { OrdersRepository } from './orders.repository';
+export class OrdersController {
+  constructor(private readonly repo: OrdersRepository) {}
+}
+```
+
+**Correct:**
+```typescript
+import { OrdersService } from './orders.service';
+export class OrdersController {
+  constructor(private readonly service: OrdersService) {}
+}
+```

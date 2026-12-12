@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hook_utils import READ_TOOLS, extract_cwd, extract_tool_targets, parse_cli_and_payload
 
 CODE_SUFFIXES = {
     ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro",
@@ -14,23 +16,29 @@ CODE_SUFFIXES = {
     ".dart", ".rb", ".swift", ".m", ".c", ".h", ".cc", ".cpp", ".hpp", ".ex", ".exs",
     ".sql", ".sh", ".bash", ".zsh", ".css", ".scss", ".sass", ".less", ".html",
 }
-READ_TOOLS = {
-    "read", "read_file", "view_file", "view_file_outline", "view_code_item",
-    "glob", "grep", "find_by_name", "grep_search", "list_dir", "ls",
-}
-PATH_KEYS = ("file_path", "notebook_path", "Path", "TargetFile", "AbsolutePath", "path", "file", "target_file")
-PATCH_KEYS = ("patch", "input")
-PATCH_PATH = re.compile(r"^(?:\*\*\* (?:(?:Update|Add|Delete) File|Move to): |\+\+\+ (?:[ab]/)?)(.+)$", re.MULTILINE)
 LOG_HEADING = re.compile(r"inspection\s+log", re.IGNORECASE)
 FILE_REFERENCE = re.compile(r"[\w.-]+/[\w./-]*\.\w{1,6}\b|`[\w./-]+\.\w{1,6}`")
 MARKER_CACHE = Path.home() / ".cache" / "agentic-inspection-log"
 MARKER_TTL_SECONDS = 7 * 24 * 3600
+BACKEND_HINT = re.compile(r"(^|/)(api|backend|server|controllers?|services?|repositor(y|ies)|migrations?|jobs?|adapters?|ports?|models?|schemas?)(/|$)|\.sql$", re.IGNORECASE)
+FRONTEND_HINT = re.compile(r"(^|/)(web|frontend|ui|components?|pages?|app|screens?|widgets?|styles?)(/|$)|\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less)$", re.IGNORECASE)
 REASON = (
     "Inspection log first (owner rule 1, hard rule 2): before the first code edit of this session, "
     "write the Primary Source Inspection Log in chat, naming the standard or spec sections you read "
     "and the existing pattern file you follow (with its path). Then retry this edit. "
     "This reminder is shown once per session and after each compaction."
 )
+
+
+def build_reason(targets: list[str]) -> str:
+    standards: list[str] = []
+    if any(BACKEND_HINT.search(path.replace("\\", "/")) for path in targets):
+        standards.append(".skills/backend-engineering-standard/SKILL.md")
+    if any(FRONTEND_HINT.search(path.replace("\\", "/")) for path in targets):
+        standards.append(".skills/frontend-engineering-standard/SKILL.md")
+    if not standards:
+        return REASON
+    return f"{REASON} Area standard(s) to check for this target: {', '.join(standards)}."
 
 
 def inside_repository(path: Path) -> bool:
@@ -123,59 +131,7 @@ def first_reminder(cli: str, session: str, boundaries: int) -> bool:
     return True
 
 
-def parse_args_dict(raw: object) -> dict[str, object]:
-    if isinstance(raw, dict):
-        return {str(k): v for k, v in raw.items()}
-    if isinstance(raw, str):
-        try:
-            parsed = json.loads(raw)
-        except json.JSONDecodeError:
-            return {}
-        if isinstance(parsed, dict):
-            return {str(k): v for k, v in parsed.items()}
-    return {}
-
-
-def extract_cwd(payload: dict[str, object]) -> Path:
-    cwd = payload.get("cwd")
-    if isinstance(cwd, str) and cwd:
-        return Path(cwd)
-    for key in ("workspacePaths", "workspace_roots"):
-        workspaces = payload.get(key)
-        if isinstance(workspaces, list):
-            for item in workspaces:
-                if isinstance(item, str) and item:
-                    return Path(item)
-    return Path.cwd()
-
-
-def extract_tool_targets(payload: dict[str, object]) -> tuple[str, list[str]]:
-    tool_call = payload.get("toolCall") or payload.get("tool_call")
-    if isinstance(tool_call, dict):
-        raw_name = tool_call.get("name")
-        raw_args = tool_call.get("args") or tool_call.get("arguments")
-    else:
-        raw_name = payload.get("tool_name") or payload.get("tool") or payload.get("name")
-        raw_args = payload.get("tool_input") or payload.get("input") or payload.get("args") or payload.get("arguments")
-    name = raw_name.strip().lower().removeprefix("cortex_step_type_") if isinstance(raw_name, str) else ""
-    args = parse_args_dict(raw_args)
-    paths: list[str] = []
-    for key in PATH_KEYS:
-        value = args.get(key)
-        if isinstance(value, str):
-            paths.append(value)
-            break
-    for key in PATCH_KEYS:
-        value = args.get(key)
-        if isinstance(value, str):
-            for match in PATCH_PATH.finditer(value):
-                candidate = match.group(1).strip()
-                if candidate and candidate != "/dev/null":
-                    paths.append(candidate)
-    return name, paths
-
-
-def emit(cli: str, deny: bool) -> int:
+def emit(cli: str, deny: bool, reason: str = REASON) -> int:
     if not deny:
         if cli == "antigravity":
             print(json.dumps({"decision": "allow"}))
@@ -189,34 +145,27 @@ def emit(cli: str, deny: bool) -> int:
                     "hookSpecificOutput": {
                         "hookEventName": "PreToolUse",
                         "permissionDecision": "deny",
-                        "permissionDecisionReason": REASON,
+                        "permissionDecisionReason": reason,
                     }
                 }
             )
         )
         return 0
     if cli == "antigravity":
-        print(json.dumps({"decision": "deny", "reason": REASON}))
+        print(json.dumps({"decision": "deny", "reason": reason}))
         return 0
     if cli == "cursor":
-        print(json.dumps({"permission": "deny", "user_message": REASON, "agent_message": REASON}))
+        print(json.dumps({"permission": "deny", "user_message": reason, "agent_message": reason}))
         return 0
-    print(REASON, file=sys.stderr)
+    print(reason, file=sys.stderr)
     return 2
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Pre-edit inspection log reminder hook.")
-    parser.add_argument("--cli", choices=("claude", "antigravity", "codex", "cursor"), default="claude")
-    args = parser.parse_args()
-    try:
-        raw_payload = json.load(sys.stdin)
-    except json.JSONDecodeError:
-        return emit(args.cli, False)
-    payload = {str(k): v for k, v in raw_payload.items()} if isinstance(raw_payload, dict) else {}
+    cli, payload = parse_cli_and_payload("Pre-edit inspection log reminder hook.")
     name, raw_paths = extract_tool_targets(payload)
     if name in READ_TOOLS or not raw_paths:
-        return emit(args.cli, False)
+        return emit(cli, False)
     cwd = extract_cwd(payload)
     has_code_target = False
     for file_path in raw_paths:
@@ -227,18 +176,19 @@ def main() -> int:
             has_code_target = True
             break
     if not has_code_target:
-        return emit(args.cli, False)
+        return emit(cli, False)
+    reason = build_reason(raw_paths)
     transcript = payload.get("transcript_path") or payload.get("transcriptPath")
     session_raw = payload.get("session_id") or payload.get("conversationId") or payload.get("conversation_id")
     if isinstance(transcript, str) and Path(transcript).is_file():
         transcript_path = Path(transcript)
         logged, boundaries = scan_transcript(transcript_path)
         session = str(session_raw or transcript_path.stem)
-        should_deny = not logged and first_reminder(args.cli, session, boundaries)
-        return emit(args.cli, should_deny)
+        should_deny = not logged and first_reminder(cli, session, boundaries)
+        return emit(cli, should_deny, reason)
     if isinstance(session_raw, str) and session_raw:
-        return emit(args.cli, first_reminder(args.cli, session_raw, 0))
-    return emit(args.cli, False)
+        return emit(cli, first_reminder(cli, session_raw, 0), reason)
+    return emit(cli, False)
 
 
 if __name__ == "__main__":

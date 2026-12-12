@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "matcher": "Shell|Write|StrReplace|Edit|MultiEdit|Delete",
+        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor; fi'",
+        "timeout": 10
+      },
+      {
+        "matcher": "Write|StrReplace|Edit|MultiEdit",
+        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=cursor; fi'",
+        "timeout": 10
+      }
+    ],
+    "postToolUse": [
+      {
+        "matcher": "Write|StrReplace|Edit|MultiEdit",
+        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/post-edit-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/post-edit-check.py --cli=cursor; fi'",
+        "timeout": 10
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor; fi'",
+        "timeout": 10
+      }
+    ],
+    "sessionStart": [
+      {
+        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/session-check.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/session-check.py --cli=cursor; fi'",
+        "timeout": 10
+      }
+    ]
+  }
+}

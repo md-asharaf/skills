@@ -49,6 +49,9 @@
       "Edit(**/.golangci.yml)",
       "Edit(**/cspell.json)",
       "Edit(**/.cspell.json)",
+      "Edit(**/semgrep.yml)",
+      "Edit(**/semgrep.yaml)",
+      "Edit(**/.semgrep.yml)",
       "Edit(**/package.json)",
       "Edit(**/pyproject.toml)",
       "Edit(**/go.mod)",
@@ -74,6 +77,29 @@
           {
             "type": "command",
             "command": "/etc/claude-code/hooks/inspection-log.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/etc/claude-code/hooks/post-edit-check.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/etc/claude-code/hooks/stop-check.py",
             "timeout": 10
           }
         ]

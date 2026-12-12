@@ -1,0 +1,9 @@
+---
+trigger: glob
+globs: "**/*controller*,**/*route*,**/*handler*,**/*service*,**/*job*,**/*adapter*"
+---
+Backend transport, service & resiliency rules (see `.skills/backend-engineering-standard/rules/arch-*.md` and `api-*.md`):
+- Controllers handle protocol/DTO validation, make at most 1 domain service call, and never touch repositories/DB. DTOs stop at controllers.
+- Services declare pure domain logic via constructor DI and ports; delete pass-through methods (except module Facades/Adapters); external I/O runs only in job handlers/adapters.
+- Throw `DomainException` subclasses mapped 1:1 to `ERROR_CODES`; return `{ data }` / `{ statusCode, code, message, requestId, timestamp, path }`.
+- Enforce `Idempotency-Key` on non-idempotent `POST` mutations, explicit `2-3s` connect / `5-10s` read timeouts on outbound clients, and SSRF IP filtering on external URLs.

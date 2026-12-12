@@ -1,0 +1,31 @@
+---
+title: Backend 6-Dimension Testing Matrix and Runtime Boot Smoke
+impact: HIGH
+sections: "§10.1, §10.2, §10.3, §10.4, §10.5"
+enforced_by: check-rules.py (--require-tests) + CI integration/boot suite + GATES.md
+---
+
+## Backend Testing & Verification Gates (§10)
+
+Process rules live in `agentic-engineering-standard`.
+
+### Raw Third-Party Fixtures (`tests/fixtures/`, §10.1)
+- Unmarshal sanitized raw vendor payloads (`tests/fixtures/<provider>_<event>.json`) into domain parsers in integration tests; never rely solely on hand-crafted mocks.
+
+### Mandatory 6-Dimension Test Matrix (§10.2)
+Every backend feature must cover:
+1. Domain logic and state transitions
+2. Authorization and role boundaries
+3. Cross-customer data isolation (A cannot read/mutate B)
+4. Dynamic SQL injection safety
+5. Schema/migration integrity on a real DB when using relational storage
+6. Deterministic error codes and HTTP statuses
+
+### Test Isolation & Layout (§10.3)
+- `tests/unit/` (pure, zero DB/network), `tests/integration/` (isolated DB/schema per run, order-independent), `tests/e2e/` (HTTP black-box). Keep tests under `tests/` rather than `src/` (except Go `_test.go` / Rust inline `mod tests`).
+
+### Runtime Boot Smoke (§10.4)
+- Automated smoke check boots the service on an ephemeral port and probes `/health/live`, `/health/ready`, `X-Request-Id`, and unauthenticated denial before completion.
+
+### Pre-Commit Gate Audit (§10.5)
+- Follow `agentic-engineering-standard`, `universal-enterprise-monorepo` §7, and `enforcement/GATES.md`. Server gates enforce: layer DAG & zero cycles, no single-file layer folders, DB/SQL only in repositories & external I/O only in job/adapter boundaries, no awaited DB queries in loops, typed exceptions with catalogued codes, and boot smoke.

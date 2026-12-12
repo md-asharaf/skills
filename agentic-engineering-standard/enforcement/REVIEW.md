@@ -19,25 +19,25 @@ Used by the reviewer agent (a project's own, which only adds project rules, or `
 - [ ] **Plain names:** a new teammate understands every name and text without the project's history.
 - [ ] **Honest report:** every gate claimed as passed was run in this session.
 
-## Server code (backend standard)
+## Server code (backend standard `rules/`)
 
-- [ ] **Side effects only in jobs:** email, SMS, chat, webhooks, payment and provider calls run inside a job handler, enqueued in the same transaction as the change; never fire-and-forget, never inside a transaction, never from a controller or plain service (§6.5).
-- [ ] **Each table read once per request:** no second read of a row already loaded; no query inside a loop; batch work in a constant number of statements (§6.12).
-- [ ] **One statement under a lock:** checks under a lock are one statement; rows locked in id order; constraints reject conflicts instead of read-then-write (§6.6).
-- [ ] **Transactions:** opened through the repository unit of work; no network call inside (§6.3).
-- [ ] **Outbound calls:** timeouts, retries only when idempotent, errors mapped to typed errors (§5.8).
-- [ ] **Error contract:** typed errors with catalogue codes; one code, one status; no internal message reaches the client (§4).
-- [ ] **Customer data isolation:** every new query path over customer-owned data has a test proving another customer (project, workspace, organisation) can neither read nor change it (§9.1).
-- [ ] **Migrations:** journaled, forward-only, no silent data loss, destructive steps approved and planned (§6.1, §6.10).
-- [ ] **Logs:** no tokens, passwords, session ids or personal data (§1.1).
+- [ ] **Side effects only in jobs (`db-transactions-outbox`):** email, SMS, chat, webhooks, payment and provider calls run inside a job handler, enqueued in the same transaction as the change; never fire-and-forget, never inside a transaction, never from a controller or plain service.
+- [ ] **Each table read once per request (`db-set-based-queries`):** no second read of a row already loaded; no query inside a loop; batch work in a constant number of statements.
+- [ ] **One statement under a lock (`db-concurrency-locks`):** checks under a lock are one statement; rows locked in id order; constraints reject conflicts instead of read-then-write.
+- [ ] **Transactions (`db-transactions-outbox`):** opened through the repository unit of work; no network call inside.
+- [ ] **Outbound calls (`api-outbound-resilience`):** timeouts, retries only when idempotent, errors mapped to typed errors.
+- [ ] **Error contract (`api-domain-exceptions`):** typed errors with catalogue codes; one code, one status; no internal message reaches the client.
+- [ ] **Customer data isolation (`sec-boundary-isolation`):** every new query path over customer-owned data has a test proving another customer (project, workspace, organisation) can neither read nor change it.
+- [ ] **Migrations (`db-migrations-lifecycle`):** journaled, forward-only, no silent data loss, destructive steps approved and planned.
+- [ ] **Logs (`sec-ssrf-egress`):** no tokens, passwords, session ids or personal data.
 
-## UI code (frontend standard)
+## UI code (frontend standard `rules/`)
 
-- [ ] **Shared components and tokens:** no hand-rolled table, alert, dialog, button or card that the project already has; no literal colours or sizes (§1–2, §4).
-- [ ] **Five view states:** loading, empty, error, pending and success are each handled and visible (§3).
-- [ ] **Prop contracts:** shared primitives are used through their own props (icon, loading and variant props, not hand-built children), icon-only actions have labels, navigation uses the link primitive.
-- [ ] **UX golden rules:** settings live with their item, one primary action, errors say what to do next, no internal names in text people read (§5, §6).
-- [ ] **Screens checked:** screenshots across supported viewports (phone and desktop when responsive) and themes (light and dark when themed), for each changed screen (§8).
+- [ ] **Shared components and tokens (`ui-primitives-props`, `ui-design-tokens`):** no hand-rolled table, alert, dialog, button or card that the project already has; no literal colours or sizes.
+- [ ] **Five view states (`ui-five-view-states`):** loading, empty, error, pending and success are each handled and visible.
+- [ ] **Prop contracts (`ui-primitives-props`):** shared primitives are used through their own props (icon, loading and variant props, not hand-built children), icon-only actions have labels, navigation uses the link primitive.
+- [ ] **UX golden rules (`ui-ux-golden-rules`, `ui-plain-copy`):** settings live with their item, one primary action, errors say what to do next, no internal names in text people read.
+- [ ] **Screens checked (`ui-visual-testing`):** screenshots across supported viewports (phone and desktop when responsive) and themes (light and dark when themed), for each changed screen.
 
 ## Output
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hook_utils import extract_cwd, parse_cli_and_payload, project_root
 
 REQUIRED = [".skills", "TASK.md", "AGENTS.md", "docs/AUDIT_BACKLOG.md"]
 SETUP_SIGNALS = (".skills", "TASK.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "docs/AUDIT_BACKLOG.md", ".agents", ".claude", ".cursor")
@@ -22,28 +24,8 @@ MEMORY_FILES = (
 SKILLS = Path(os.environ["SKILLS_SOURCE"]) if os.environ.get("SKILLS_SOURCE") else Path.home() / "coding" / "skills"
 STANDARD = SKILLS / "agentic-engineering-standard"
 MANAGED = Path("/Library/Application Support/ClaudeCode") if sys.platform == "darwin" else Path("/etc/claude-code")
-HOOKS = ["guard.py", "session-check.py", "inspection-log.py"]
+HOOKS = ["hook_utils.py", "guard.py", "session-check.py", "inspection-log.py", "post-edit-check.py", "stop-check.py", "context-budget.py"]
 TASK_LIMIT = 40
-
-
-def project_root(start: Path) -> Path | None:
-    for candidate in [start, *start.parents]:
-        if (candidate / ".git").exists():
-            return candidate
-    return None
-
-
-def extract_cwd(payload: dict[str, object]) -> Path:
-    cwd = payload.get("cwd")
-    if isinstance(cwd, str) and cwd:
-        return Path(cwd)
-    for key in ("workspacePaths", "workspace_roots"):
-        workspaces = payload.get(key)
-        if isinstance(workspaces, list):
-            for item in workspaces:
-                if isinstance(item, str) and item:
-                    return Path(item)
-    return Path.cwd()
 
 
 def same(source: Path, copy: Path, replace: tuple[str, str] | None = None) -> bool:
@@ -153,15 +135,8 @@ def emit(cli: str, notes: list[str]) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="SessionStart drift and memory bootstrap check.")
-    parser.add_argument("--cli", choices=("claude", "antigravity", "codex", "cursor"), default="claude")
-    args = parser.parse_args()
-    try:
-        raw_payload = json.load(sys.stdin)
-    except json.JSONDecodeError:
-        raw_payload = {}
-    payload = {str(k): v for k, v in raw_payload.items()} if isinstance(raw_payload, dict) else {}
-    notes = machine_drift(args.cli)
+    cli, payload = parse_cli_and_payload("SessionStart drift and memory bootstrap check.")
+    notes = machine_drift(cli)
     root = project_root(extract_cwd(payload))
     if root is not None and root != SKILLS and any((root / sig).exists() for sig in SETUP_SIGNALS):
         missing = [name for name in REQUIRED if not (root / name).exists()]
@@ -177,7 +152,7 @@ def main() -> int:
             notes.append(
                 "Session start: read TASK.md first and check docs/AUDIT_BACKLOG.md, docs/BACKLOG.md, and docs/DECISIONS.md before starting work."
             )
-    return emit(args.cli, notes)
+    return emit(cli, notes)
 
 
 if __name__ == "__main__":
