@@ -150,11 +150,17 @@ def verify_generated_hooks() -> list[str]:
 
         cursor_cfg = json.loads(Path(root, ".cursor/hooks.json").read_text())["hooks"]
         cursor_pre = cursor_cfg["preToolUse"][0]["command"]
+        cursor_shell = cursor_cfg["beforeShellExecution"][0]["command"]
         cursor_inspect = cursor_cfg["preToolUse"][1]["command"] if len(cursor_cfg["preToolUse"]) > 1 else ""
         cursor_sess = cursor_cfg["sessionStart"][0]["command"]
-        cu_res = subprocess.run(["/bin/sh", "-c", cursor_pre], cwd=root, input=json.dumps({"hook_event_name": "preToolUse", "tool_name": "Shell", "tool_input": {"command": "git push"}, "workspace_roots": [root]}), capture_output=True, text=True, env=environment, check=True)
-        if json.loads(cu_res.stdout)["permission"] != "deny":
-            issues.append("generated cursor preToolUse did not deny git push")
+        if "Shell" in str(cursor_cfg["preToolUse"][0].get("matcher", "")):
+            issues.append("cursor preToolUse matcher must not duplicate Shell handled by beforeShellExecution")
+        cu_res = subprocess.run(["/bin/sh", "-c", cursor_pre], cwd=root, input=json.dumps({"hook_event_name": "preToolUse", "tool_name": "Write", "tool_input": {"file_path": f"{root}/scripts/gates.sh"}, "workspace_roots": [root]}), capture_output=True, text=True, env=environment, check=True)
+        if json.loads(cu_res.stdout)["permission"] != "ask":
+            issues.append("generated cursor preToolUse did not ask on protected file write")
+        cu_sh_res = subprocess.run(["/bin/sh", "-c", cursor_shell], cwd=root, input=json.dumps({"hook_event_name": "beforeShellExecution", "command": "git push", "workspace_roots": [root]}), capture_output=True, text=True, env=environment, check=True)
+        if json.loads(cu_sh_res.stdout)["permission"] != "deny":
+            issues.append("generated cursor beforeShellExecution did not deny git push")
         if "inspection-log.py --cli=cursor" not in cursor_inspect:
             issues.append("generated cursor hooks missing inspection-log.py --cli=cursor")
         else:
@@ -204,6 +210,24 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
                 "    python3 scripts/checks/check-rules.py\n"
                 f"{cspell_cmd}"
                 f"{test_cmd}"
+                "    ;;\n"
+                "  *) exit 2 ;;\n"
+                "esac\n"
+            )
+        elif mode == "run-bounded":
+            gate = (
+                "#!/usr/bin/env bash\n"
+                "case \"${1:-staged}\" in\n"
+                "  staged)\n"
+                "    run_bounded gitleaks gitleaks git --staged --redact --no-banner .\n"
+                "    run_bounded rules python3 scripts/checks/check-rules.py --staged --require-tests\n"
+                "    npx cspell --no-progress .\n"
+                "    npm test\n"
+                "    ;;\n"
+                "  ci)\n"
+                "    python3 scripts/checks/check-rules.py\n"
+                "    npx cspell --no-progress .\n"
+                "    npm test\n"
                 "    ;;\n"
                 "  *) exit 2 ;;\n"
                 "esac\n"
@@ -533,6 +557,10 @@ def main() -> int:
     check(status != 0 and "migrations: drift or destructive-DDL check" in output, f"migrations without drift check must fail: {output}")
     status, output = configured_setup_check("valid")
     check(status == 0 and "Setup check passed" in output, f"configured gates: expected setup check success, got exit {status}")
+    status, output = configured_setup_check("run-bounded")
+    check(status == 0 and "Setup check passed" in output, f"run_bounded gates: expected setup check success, got {status}: {output}")
+    ms_status, _, ms_pointers = created_pointers({"pnpm-workspace.yaml": "packages:\n  - 'apps/*'\n"})
+    check(ms_status == 0 and "monorepo-engineering-standard" in ms_pointers["GEMINI.md"], f"workspace GEMINI.md expected monorepo-engineering-standard, got {ms_pointers['GEMINI.md']!r}")
     status, output = configured_setup_check("split-ci")
     check(status == 0 and "Setup check passed" in output, f"split static+runtime CI: expected setup check success, got {status}: {output}")
     status, output = configured_setup_check("split-ci-partial")

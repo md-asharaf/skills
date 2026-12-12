@@ -6,7 +6,7 @@ description: Universal AI agent workflow, token hygiene, verification honesty, g
 # Agentic Engineering Standard
 
 **Applies to:** Every AI coding agent, subagent, and swarm worker across any language or harness.
-**Domain separation:** Process, verification, memory, decisions, and shared code laws (§13) live here. Server: `backend-engineering-standard`. UI: `frontend-engineering-standard`. Monorepo: `universal-enterprise-monorepo`. Enforcement layers: [enforcement/README.md](enforcement/README.md).
+**Domain separation:** Process, verification, memory, decisions, and code invariants live here. Server: `backend-engineering-standard`. UI: `frontend-engineering-standard`. Monorepo: `monorepo-engineering-standard`. Enforcement layers: [enforcement/README.md](enforcement/README.md).
 **Memory templates:** [references/memory-schemas.md](references/memory-schemas.md).
 
 ## When to Apply (Read Matching Rules Before Acting)

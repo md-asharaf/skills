@@ -527,27 +527,6 @@ def check_task(root: Path, task_max: int) -> list[str]:
     return problems
 
 
-def check_agent_rules(root: Path) -> list[str]:
-    agents = root / "AGENTS.md"
-    if not agents.is_file():
-        return []
-    lines = agents.read_text(encoding="utf-8", errors="replace").splitlines()
-    section = next((i for i, line in enumerate(lines) if re.fullmatch(r"## \d+\. Invariant Engineering Laws", line)), None)
-    if section is None:
-        return []
-    end = next((i for i in range(section + 1, len(lines)) if lines[i] == "### Frontend"), None)
-    if end is None:
-        end = next((i for i in range(section + 1, len(lines)) if re.match(r"^## ", lines[i])), len(lines))
-    rules = [i for i in range(section + 1, end) if re.match(r"^\d+\. \*\*", lines[i])]
-    problems = []
-    for index, start in enumerate(rules):
-        stop = rules[index + 1] if index + 1 < len(rules) else end
-        number = re.match(r"^(\d+)", lines[start]).group(1)
-        if not any("Enforced by:" in line for line in lines[start:stop]):
-            problems.append(f"AGENTS.md: rule {number} is missing an Enforced by annotation")
-    return problems
-
-
 def iter_agent_files(root: Path) -> list[Path]:
     found: list[Path] = []
     for current, dirs, files in os.walk(root):
@@ -598,11 +577,6 @@ def collect_expanded(root: Path, path: Path, seen: set[Path]) -> tuple[list[str]
     return chunks, bad_includes
 
 
-def expanded_bytes(root: Path, path: Path, seen: set[Path] | None = None) -> tuple[int, list[tuple[int, str]]]:
-    chunks, bad_includes = collect_expanded(root, path, seen if seen is not None else set())
-    return sum(len(chunk.encode("utf-8")) for chunk in chunks), bad_includes
-
-
 def estimate_tokens(text: str) -> int:
     byte_estimate = (len(text.encode("utf-8")) * 2 + 6) // 7
     return max(byte_estimate, len(TOKEN_PIECES.findall(text)))
@@ -638,7 +612,8 @@ def check_agent_files(root: Path, agents_max: int, allow: list[str]) -> list[str
         raw_limit = GEMINI_MAX_BYTES if path.name == "GEMINI.md" else (CLAUDE_MAX_BYTES if path.name == "CLAUDE.md" else agents_max)
         if not allowed(relative, "agent-size", allow) and size > raw_limit:
             problems.append(f"{relative}: {size} bytes, the limit is {raw_limit} (move details to docs/ or pointer links)")
-        expanded, bad_includes = expanded_bytes(root, path)
+        chunks, bad_includes = collect_expanded(root, path, set())
+        expanded = sum(len(chunk.encode("utf-8")) for chunk in chunks)
         for line, target in bad_includes:
             if not allowed(relative, "agent-inline", allow):
                 problems.append(f"{relative}:{line} oversized-inline-import: '{target}' must be a path pointer, not an @ inline expansion")
@@ -647,8 +622,8 @@ def check_agent_files(root: Path, agents_max: int, allow: list[str]) -> list[str
         if path.name == "CLAUDE.md" and expanded > CLAUDE_MAX_BYTES and not allowed(relative, "agent-size", allow):
             problems.append(f"{relative}: expanded size {expanded} bytes exceeds Claude Code limit {CLAUDE_MAX_BYTES}")
         if is_always_on_antigravity_rule(path) and not allowed(relative, "agent-size", allow):
-            chunks, _ = collect_expanded(root, path, agy_seen)
-            agy_tokens += sum(estimate_tokens(chunk) for chunk in chunks)
+            agy_chunks, _ = collect_expanded(root, path, agy_seen)
+            agy_tokens += sum(estimate_tokens(chunk) for chunk in agy_chunks)
     if agy_tokens > ANTIGRAVITY_MAX_TOKENS:
         problems.append(f"Antigravity aggregate rules total ~{agy_tokens} tokens, exceeding {ANTIGRAVITY_MAX_TOKENS}-token budget")
     problems.extend(check_agents_chain_limits(root, files, raw_sizes, allow))
@@ -710,7 +685,7 @@ def check_docs(root: Path, allow: list[str]) -> list[str]:
     if not docs.is_dir():
         return []
     problems = [
-        f"docs/{e.name}: not allowed at the docs root (agentic standard §9.2)"
+        f"docs/{e.name}: not allowed at the docs root (process-git-memory.md)"
         for e in docs.iterdir()
         if e.name not in DOCS_ROOT and not e.name.startswith(".") and not allowed(f"docs/{e.name}", "docs", allow)
     ]
@@ -757,11 +732,11 @@ def check_diff_tests(root: Path, files: list[Path], allow: list[str]) -> list[st
     ]
     if not app_sources or any(is_test_rel(r) for r in rels):
         return []
-    return [f"{app_sources[0]}:1 diff-tests: source file(s) changed without test changes (agentic standard §10)"]
+    return [f"{app_sources[0]}:1 diff-tests: source file(s) changed without test changes (process-tdd-decisions.md)"]
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Language-independent checks of the agentic standard (§9, §13).")
+    parser = argparse.ArgumentParser(description="Language-independent checks of code invariants and memory.")
     parser.add_argument("--staged", action="store_true", help="check only staged files")
     parser.add_argument("--include-untracked", action="store_true", help="also check untracked non-ignored files")
     parser.add_argument("--file", dest="files", action="append", default=None, help="check only specific path (repeatable)")
@@ -784,7 +759,7 @@ def main() -> int:
     if args.require_tests:
         problems += check_diff_tests(root, files, allow)
     if run_agents:
-        problems += check_agent_rules(root) + check_agent_files(root, args.agents_max_bytes, allow)
+        problems += check_agent_files(root, args.agents_max_bytes, allow)
     if run_task:
         problems += check_task(root, args.task_max)
     if run_docs:

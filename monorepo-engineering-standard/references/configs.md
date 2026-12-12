@@ -1,8 +1,8 @@
-# Monorepo Configuration Examples (`universal-enterprise-monorepo`)
+# Monorepo Configuration Examples (`monorepo-engineering-standard`)
 
 Reference templates for pnpm + Turborepo monorepos. Adapt to your package manager or build runner.
 
-## Workspace Protocol & Catalogs (§3.2–3.4)
+## Workspace Protocol & Catalogs (`mono-package-protocol.md`)
 
 `.npmrc`:
 ```ini
@@ -35,7 +35,7 @@ catalog:
 }
 ```
 
-## `turbo.json` (§4)
+## `turbo.json` (`mono-pipelines-ci.md`)
 
 ```json
 {
@@ -66,7 +66,7 @@ catalog:
 }
 ```
 
-## Shared `tsconfig.json` (§5.1)
+## Shared `tsconfig.json` (`mono-package-protocol.md`)
 
 ```json
 {
@@ -76,7 +76,7 @@ catalog:
 }
 ```
 
-## Docker Pruning (`turbo prune`, §6.2)
+## Docker Pruning (`turbo prune`, `mono-pipelines-ci.md`)
 
 ```dockerfile
 FROM node:22-alpine AS installer

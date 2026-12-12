@@ -127,7 +127,6 @@ def run_check_rules_inprocess(root: Path, checker: Path, rel_paths: list[str]) -
     quality_limits = (80, 4, 5, 800)
     problems = list(module.check_code(root, files, allow, staged=False, quality_limits=quality_limits))
     if run_agents:
-        problems.extend(module.check_agent_rules(root))
         problems.extend(module.check_agent_files(root, 12000, allow))
     if run_task:
         problems.extend(module.check_task(root, 40))

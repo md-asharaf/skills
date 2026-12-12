@@ -6,7 +6,7 @@ description: UI component reuse, strict prop contracts, 5 view lifecycle states,
 # Frontend Engineering Standard
 
 **Applies to:** Web and mobile UIs (React, Next.js, Vue, Svelte, Vite, React Native, Tailwind, Flutter).
-**Shared laws:** Agent workflow and shared code invariants (§13) live in `agentic-engineering-standard`. Server: `backend-engineering-standard`. Monorepo: `universal-enterprise-monorepo`.
+**Shared laws:** Agent workflow and code invariants live in `agentic-engineering-standard`. Server: `backend-engineering-standard`. Monorepo: `monorepo-engineering-standard`.
 
 ## When to Apply (Read Matching Rules Before Editing)
 

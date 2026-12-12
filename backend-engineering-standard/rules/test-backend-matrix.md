@@ -28,4 +28,4 @@ Every backend feature must cover:
 - Automated smoke check boots the service on an ephemeral port and probes `/health/live`, `/health/ready`, `X-Request-Id`, and unauthenticated denial before completion.
 
 ### Pre-Commit Gate Audit (§10.5)
-- Follow `agentic-engineering-standard`, `universal-enterprise-monorepo` §7, and `enforcement/GATES.md`. Server gates enforce: layer DAG & zero cycles, no single-file layer folders, DB/SQL only in repositories & external I/O only in job/adapter boundaries, no awaited DB queries in loops, typed exceptions with catalogued codes, and boot smoke.
+- Follow `agentic-engineering-standard`, `monorepo-engineering-standard/rules/mono-pipelines-ci.md`, and `enforcement/GATES.md`. Server gates enforce: layer DAG & zero cycles, no single-file layer folders, DB/SQL only in repositories & external I/O only in job/adapter boundaries, no awaited DB queries in loops, typed exceptions with catalogued codes, and boot smoke.

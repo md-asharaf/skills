@@ -96,6 +96,13 @@ def check_cursor(cursor: object) -> None:
     if not isinstance(hooks, dict):
         print(".cursor/hooks.json: requires version 1 and hooks object")
         return
+    pre_entries = hooks.get("preToolUse", [])
+    if hooks.get("beforeShellExecution") and any(
+        isinstance(e, dict) and "Shell" in str(e.get("matcher", ""))
+        for e in (pre_entries if isinstance(pre_entries, list) else [])
+    ):
+        print(".cursor/hooks.json: hooks.preToolUse must not match Shell when beforeShellExecution runs guard.py")
+        return
     cmds_for = lambda ev: [str(h.get("command", "")) for h in hooks.get(ev, []) if isinstance(h, dict)]
     checks = [
         ("preToolUse", "guard.py"),

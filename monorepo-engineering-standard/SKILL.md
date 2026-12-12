@@ -1,5 +1,5 @@
 ---
-name: universal-enterprise-monorepo
+name: monorepo-engineering-standard
 description: Monorepo workspace topology, unidirectional app-to-package DAG, single lockfile, workspace protocol, no phantom dependencies, build pipeline caching, and monorepo audit gates.
 ---
 

@@ -2,7 +2,7 @@
 
 Reference wire envelopes, unit-of-work, outbox, and PostgreSQL set-based query patterns.
 
-## Error & Response Envelopes (§4.3, §5.1)
+## Error & Response Envelopes (`api-domain-exceptions.md`, `api-contracts-idempotency.md`)
 
 ```json
 {
@@ -37,7 +37,7 @@ Async queued (HTTP 202):
 { "data": { "jobId": "job_01JXYZ", "status": "PENDING" } }
 ```
 
-## Unit of Work & Transactional Outbox (§6.3, §6.5)
+## Unit of Work & Transactional Outbox (`db-transactions-outbox.md`)
 
 ```typescript
 await repository.transaction(async (tx) => {
@@ -55,13 +55,13 @@ INSERT INTO outbox_events (event_name, payload) VALUES ('order.paid', '{"orderId
 COMMIT;
 ```
 
-## Partial Unique Index for Soft Deletes (§6.9)
+## Partial Unique Index for Soft Deletes (`db-migrations-lifecycle.md`)
 
 ```sql
 CREATE UNIQUE INDEX idx_users_email_active ON users(email) WHERE deleted_at IS NULL;
 ```
 
-## Set-Based PostgreSQL Patterns (§6.12)
+## Set-Based PostgreSQL Patterns (`db-set-based-queries.md`)
 
 Batch update with `unnest` and deterministic `ORDER BY id FOR UPDATE`:
 ```sql

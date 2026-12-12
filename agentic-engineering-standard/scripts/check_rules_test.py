@@ -108,8 +108,6 @@ def main() -> int:
         if not matches(found, expected):
             failures.append(f"{name}: expected {expected}, got {found}")
     rule_cases = [
-        ("rule gate present", {"AGENTS.md": "## 4. Invariant Engineering Laws\n1. **Clear rules**\n*Enforced by: review.*\n### Frontend\n"}, []),
-        ("rule gate missing", {"AGENTS.md": "## 4. Invariant Engineering Laws\n1. **Clear rules**\n### Frontend\n"}, ["AGENTS.md: rule 1 is missing an Enforced by annotation"]),
         ("agent file over byte limit", {"AGENTS.md": "a" * 12500}, ["AGENTS.md: 12500 bytes"]),
         ("oversized inline skill import", {"GEMINI.md": "@.skills/backend-engineering-standard/SKILL.md\n"}, ["GEMINI.md:1 oversized-inline-import"]),
         ("gemini expanded over 24k", {"AGENTS.md": "a" * 12000, "CLAUDE.md": "b" * 12000, "GEMINI.md": "@AGENTS.md\n@CLAUDE.md\n" + ("c" * 200)}, ["GEMINI.md: expanded size"]),

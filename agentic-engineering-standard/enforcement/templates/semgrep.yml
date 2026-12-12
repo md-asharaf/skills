@@ -2,7 +2,7 @@ rules:
   - id: ts-no-await-db-in-loop
     languages: [typescript, javascript]
     severity: ERROR
-    message: Avoid awaiting database queries inside loops; batch with unnest, ANY($1), or multi-row queries (backend §6.12).
+    message: Avoid awaiting database queries inside loops; batch with unnest, ANY($1), or multi-row queries (backend/rules/db-set-based-queries.md).
     patterns:
       - pattern-inside: |
           for (...) { ... }
@@ -21,7 +21,7 @@ rules:
   - id: ts-no-network-in-transaction
     languages: [typescript, javascript]
     severity: ERROR
-    message: Never perform HTTP/network/external sender calls inside a database transaction; enqueue a job or outbox row instead (backend §6.3, §6.5).
+    message: Never perform HTTP/network/external sender calls inside a database transaction; enqueue a job or outbox row instead (backend/rules/db-transactions-outbox.md).
     patterns:
       - pattern-inside: |
           $TX_RUNNER.transaction(async ($TX) => { ... })
@@ -35,7 +35,7 @@ rules:
   - id: ts-no-sql-string-interpolation
     languages: [typescript, javascript]
     severity: ERROR
-    message: Never interpolate values into SQL strings; bind parameters ($1, $2) and allowlist dynamic identifiers (backend §6.7).
+    message: Never interpolate values into SQL strings; bind parameters ($1, $2) and allowlist dynamic identifiers (backend/rules/db-concurrency-locks.md).
     pattern-either:
       - pattern: $DB.query(`...${...}...`, ...)
       - pattern: $DB.execute(`...${...}...`, ...)
@@ -44,7 +44,7 @@ rules:
   - id: ts-no-new-collaborator
     languages: [typescript, javascript]
     severity: ERROR
-    message: Inject services and repositories via DI rather than instantiating them inside collaborators (backend §2.6).
+    message: Inject services and repositories via DI rather than instantiating them inside collaborators (backend/rules/arch-solid-di.md).
     pattern-regex: \bnew\s+[A-Z]\w*(Service|Repository)\s*\(
     paths:
       exclude:
@@ -58,7 +58,7 @@ rules:
   - id: ts-no-process-env-outside-config
     languages: [typescript, javascript]
     severity: ERROR
-    message: Read process.env only in typed startup config loaders, never inside domain/transport/repository code (backend §2.6, §2.8).
+    message: Read process.env only in typed startup config loaders, never inside domain/transport/repository code (backend/rules/arch-solid-di.md).
     pattern: process.env.$VAR
     paths:
       exclude:
@@ -72,7 +72,7 @@ rules:
   - id: ts-no-generic-error-throw-in-service
     languages: [typescript, javascript]
     severity: ERROR
-    message: Throw a typed DomainException subclass instead of generic Error or raw string (backend §4.1).
+    message: Throw a typed DomainException subclass instead of generic Error or raw string (backend/rules/api-domain-exceptions.md).
     pattern-either:
       - pattern: throw new Error(...)
       - pattern: throw "..."
@@ -85,7 +85,7 @@ rules:
   - id: py-sql-fstring-injection
     languages: [python]
     severity: ERROR
-    message: Never use f-strings or string formatting in SQL execution; bind parameters instead (backend §6.7).
+    message: Never use f-strings or string formatting in SQL execution; bind parameters instead (backend/rules/db-concurrency-locks.md).
     pattern-either:
       - pattern: $CURSOR.execute(f"...", ...)
       - pattern: $CONN.execute(f"...", ...)
@@ -94,7 +94,7 @@ rules:
   - id: py-http-missing-timeout
     languages: [python]
     severity: ERROR
-    message: Set explicit connect/read timeouts on every outbound HTTP request/client (backend §5.8).
+    message: Set explicit connect/read timeouts on every outbound HTTP request/client (backend/rules/api-outbound-resilience.md).
     pattern-either:
       - pattern: |
           requests.$METHOD($URL, ...)
@@ -108,7 +108,7 @@ rules:
   - id: py-no-os-environ-outside-config
     languages: [python]
     severity: ERROR
-    message: Read os.environ / os.getenv only in typed startup config loaders (backend §2.6, §2.8).
+    message: Read os.environ / os.getenv only in typed startup config loaders (backend/rules/arch-solid-di.md).
     pattern-either:
       - pattern: os.environ[...]
       - pattern: os.environ.get(...)
@@ -122,7 +122,7 @@ rules:
   - id: go-no-default-http-client
     languages: [go]
     severity: ERROR
-    message: Never use default http.Get/Post or http.Client without explicit Timeout (backend §5.8).
+    message: Never use default http.Get/Post or http.Client without explicit Timeout (backend/rules/api-outbound-resilience.md).
     pattern-either:
       - pattern: http.Get(...)
       - pattern: http.Post(...)
@@ -131,7 +131,7 @@ rules:
   - id: go-no-sql-sprintf
     languages: [go]
     severity: ERROR
-    message: Never build SQL queries with fmt.Sprintf; use parameterized queries (backend §6.7).
+    message: Never build SQL queries with fmt.Sprintf; use parameterized queries (backend/rules/db-concurrency-locks.md).
     pattern-either:
       - pattern: $DB.Query(fmt.Sprintf(...), ...)
       - pattern: $DB.QueryRow(fmt.Sprintf(...), ...)
@@ -140,7 +140,7 @@ rules:
   - id: ui-prefer-shared-controls
     languages: [typescript, javascript]
     severity: WARNING
-    message: Prefer shared design-system primitives (<Button>, <Input>, <Select>, <Textarea>) outside UI primitive packages (frontend §1).
+    message: Prefer shared design-system primitives (<Button>, <Input>, <Select>, <Textarea>) outside UI primitive packages (frontend/rules/ui-primitives-props.md).
     pattern-either:
       - pattern: <button ...>...</button>
       - pattern: <input ... />

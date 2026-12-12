@@ -6,7 +6,7 @@ description: Universal backend architecture, hexagonal layering, domain errors, 
 # Backend Engineering Standard
 
 **Applies to:** Server applications across Node/TypeScript, Go, Rust, Python, JVM, PHP, .NET, Ruby, Dart.
-**Shared laws:** Process, memory, and code invariants (§13) live in `agentic-engineering-standard`. UI: `frontend-engineering-standard`. Monorepo: `universal-enterprise-monorepo`.
+**Shared laws:** Process, memory, and code invariants live in `agentic-engineering-standard`. UI: `frontend-engineering-standard`. Monorepo: `monorepo-engineering-standard`.
 **Reference examples:** [references/examples.md](references/examples.md).
 **Applicability:** Apply rules matching the project's spec and stack; never introduce DB/queue/storage tech solely to satisfy an example. If unclear or conflicting with `SPEC.md`, stop and ask.
 

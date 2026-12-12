@@ -23,6 +23,6 @@ enforced_by: check-rules.py + cspell (flagWords) + language typecheckers/linters
 
 ### Plain English Naming — Zero Jargon (§13.4)
 - Use plain everyday words in code, DB identifiers, errors, and UI text.
-- **Banned jargon:** `telemetry`, `control plane`, `mutation payload`, `holistic`, `enterprise` (existing skill folder `universal-enterprise-monorepo` is exempt for backward compatibility), `seal`, `epoch`, and `tenant` in code/DB/UI copy (name the real domain boundary: `project`, `workspace`, `organisation`, `shop`; "tenant" appears only in standards docs to name the concept).
+- **Banned jargon:** `telemetry`, `control plane`, `mutation payload`, `holistic`, `enterprise`, `seal`, `epoch`, and `tenant` in code/DB/UI copy (name the real domain boundary: `project`, `workspace`, `organisation`, `shop`; "tenant" appears only in standards docs to name the concept).
 - **Banned migration tags:** `new`, `old`, `legacy`, `v2`, `core`, `enhanced`, `modern` used to contrast old vs. new implementations. When a replacement completes, the surviving code takes the plain name.
 - **Code-only exception:** `purge` (permanent delete) and `upsert` (create or update) are permitted in internal repository code, never in user-facing text.
