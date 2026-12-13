@@ -95,15 +95,16 @@ rules:
     languages: [python]
     severity: ERROR
     message: Set explicit connect/read timeouts on every outbound HTTP request/client (backend/rules/api-outbound-resilience.md).
-    pattern-either:
-      - pattern: |
-          requests.$METHOD($URL, ...)
-      - pattern: |
-          httpx.$METHOD($URL, ...)
-    pattern-not: |
-      requests.$METHOD($URL, ..., timeout=$T, ...)
-    pattern-not: |
-      httpx.$METHOD($URL, ..., timeout=$T, ...)
+    patterns:
+      - pattern-either:
+          - pattern: |
+              requests.$METHOD($URL, ...)
+          - pattern: |
+              httpx.$METHOD($URL, ...)
+      - pattern-not: |
+          requests.$METHOD($URL, ..., timeout=$T, ...)
+      - pattern-not: |
+          httpx.$METHOD($URL, ..., timeout=$T, ...)
 
   - id: py-no-os-environ-outside-config
     languages: [python]
