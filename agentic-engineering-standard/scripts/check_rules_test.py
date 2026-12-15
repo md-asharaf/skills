@@ -65,6 +65,59 @@ CASES = [
     ("noop python test rejected", "tests/test_a.py", "def test_fake() -> None:\n    assert True\n", ["tests/test_a.py:2 test-quality"]),
     ("print-only python test rejected", "tests/test_print.py", "def test_fake() -> None:\n    print('ok')\n", ["tests/test_print.py:1 test-quality"]),
     ("empty python test rejected", "tests/test_empty.py", "def test_nothing() -> None:\n    x = 1\n", ["tests/test_empty.py:1 test-quality"]),
+    (
+        "ts runtime empty objects ternaries and Object calls allowed",
+        "src/expr_ok.ts",
+        "export class Svc {\n"
+        "  defaults = { payload: {} };\n"
+        "  build(flag: boolean, row: { id: string } | null, h: Record<string, string>): Promise<Record<string, unknown>> {\n"
+        "    const a = flag ? { k: 1 } : {};\n"
+        "    const b = row?.id\n"
+        "      ? { id: row.id }\n"
+        "      : {};\n"
+        "    const c = { row: { data: {} }, headers: Object.keys(h) };\n"
+        "    const wrap = (): { ok: boolean } => ({ ok: true });\n"
+        "    const nested = { wrap: () => ({ payload: {} }) };\n"
+        "    return Promise.resolve({ ...a, ...b, ...c, ...wrap(), ...nested });\n"
+        "  }\n"
+        "}\n",
+        [],
+    ),
+    ("ts var empty object type rejected", "src/t1.ts", "export const x: {} = {};\n", ["src/t1.ts:1 type-bypass"]),
+    ("ts param optional empty object type rejected", "src/t2.ts", "export function f(x?: {}): void {}\n", ["src/t2.ts:1 type-bypass"]),
+    ("ts interface empty object prop rejected", "src/t3.ts", "export interface A {\n  meta: {};\n}\n", ["src/t3.ts:2 type-bypass"]),
+    ("ts type alias empty object prop rejected", "src/t4.ts", "export type B = {\n  meta: {};\n};\n", ["src/t4.ts:2 type-bypass"]),
+    ("ts as empty object cast rejected", "src/t5.ts", "export const x = ({} as {});\n", ["src/t5.ts:1 type-bypass"]),
+    ("ts callback inside expr object empty type rejected", "src/t6.ts", "export const obj = { fn: (x: {}) => x };\n", ["src/t6.ts:1 type-bypass"]),
+    ("ts interface Function prop rejected", "src/t7.ts", "export interface Cb { fn: Function; }\n", ["src/t7.ts:1 type-bypass"]),
+    ("vitest expectTypeOf assertion allowed", "tests/types.spec.ts", "it('matches', () => {\n  expectTypeOf<string>().toEqualTypeOf<string>();\n});\n", []),
+    ("assertionless test with expected var still rejected", "tests/no_assert_expected.spec.ts", "it('bad', () => {\n  const expected = 1;\n  return expected;\n});\n", ["tests/no_assert_expected.spec.ts:1 test-quality"]),
+    (
+        "nestjs decorated class over 80 lines allowed when methods short",
+        "src/svc.ts",
+        "@Injectable()\n@Controller('projects')\nexport class Svc {\n"
+        + ("  m() { return 1; }\n" * 85)
+        + "}\n",
+        [],
+    ),
+    (
+        "decorated method 5 params with trailing comma and generic callback allowed",
+        "src/ctrl_ok.ts",
+        "@Controller('x')\nexport class Ctrl {\n  @Get('items')\n  async list(\n    a: string,\n    b: number,\n    c: boolean,\n    d: Array<() => Record<string, number>>,\n    e: string,\n  ): Promise<void> {\n    return;\n  }\n}\n",
+        [],
+    ),
+    (
+        "decorated method 6 params reports method name not decorator",
+        "src/ctrl_params.ts",
+        "@Controller('x')\nexport class Ctrl {\n  @Post('items')\n  async create(\n    a: number,\n    b: number,\n    c: number,\n    d: number,\n    e: number,\n    f: number,\n  ): Promise<void> {\n    return;\n  }\n}\n",
+        ["src/ctrl_params.ts:4 params: create"],
+    ),
+    (
+        "decorated long method still caught with method name",
+        "src/ctrl_long.ts",
+        "@Injectable()\nexport class Ctrl {\n  @Get('long')\n  run() {\n" + ("    const x = 1;\n" * 82) + "  }\n}\n",
+        ["src/ctrl_long.ts:4 fn-length: run"],
+    ),
 ]
 
 TASK_OK = "# Active Task State\n\n## 1. Goal\nx\n## 2. Active Task\nx\n## 3. Queued Tasks\nx\n## 4. Waiting on User / Blockers\nx\n"
@@ -164,6 +217,16 @@ def main() -> int:
                 "apps/web/AGENTS.md": "x " * 4000,
                 ".agents/rules/r1.md": "x " * 3500,
                 ".agents/rules/ts.md": "---\ntrigger: glob\nglobs: **/*.ts\n---\n" + ("x " * 4000),
+            },
+            [],
+        ),
+        (
+            "multiline imports barrel exports and string constant arrays not flagged as duplication",
+            {
+                "src/a.ts": "import {\n" + "".join(f"  Sym{i},\n" for i in range(12)) + "} from './mod';\nexport const A = [\n" + "".join(f"  'k{i}',\n" for i in range(12)) + "] as const;\nexport const uA = Sym0;\n",
+                "src/b.ts": "import {\n" + "".join(f"  Sym{i},\n" for i in range(12)) + "} from './mod';\nexport const B = [\n" + "".join(f"  'm{i}',\n" for i in range(12)) + "] as const;\nexport const uB = Sym0;\n",
+                "src/m1/index.ts": "".join(f"export * from './f{i}';\n" for i in range(12)),
+                "src/m2/index.ts": "".join(f"export * from './g{i}';\n" for i in range(12)),
             },
             [],
         ),

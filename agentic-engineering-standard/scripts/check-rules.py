@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import argparse
-import ast
-import fnmatch
-import hashlib
-import os
-import re
-import subprocess
-import sys
+import argparse, ast, fnmatch, hashlib, os, re, subprocess, sys
 from pathlib import Path
 
 SLASH = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java", ".kt", ".kts", ".scala", ".cs", ".dart", ".swift", ".c", ".h", ".cc", ".cpp", ".hpp", ".php"}
@@ -22,21 +15,21 @@ SOURCE = SLASH | HASH | DASH | BLOCK | MARKUP
 SKIP_DIRS = {"node_modules", "dist", "build", ".next", "vendor", "target", ".venv", "venv", "__pycache__", "coverage", ".turbo", ".git", ".skills"}
 ALLOWED_COMMENTS = [re.compile(p) for p in (
     r"^#!", r"^///\s*<reference", r"^//go:", r"^//\s*Code generated\b", r"^#\s*-\*-.*coding",
-    r"^/\*!?\s*@vite-ignore\s*\*/$", r"^--> statement-breakpoint$",
-    r"^(?://|/\*!?|#)\s*SPDX-License-Identifier:",
-    r"^/\*!?\s*@(?:__PURE__|__NO_SIDE_EFFECTS__|jsxImportSource|vitest-environment)\b",
-    r"^/\*\s*webpackChunkName:", r"^//\s*@vitest-environment\b",
+    r"^/\*!?\s*@vite-ignore\s*\*/$", r"^--> statement-breakpoint$", r"^(?://|/\*!?|#)\s*SPDX-License-Identifier:",
+    r"^/\*!?\s*@(?:__PURE__|__NO_SIDE_EFFECTS__|jsxImportSource|vitest-environment)\b", r"^/\*\s*webpackChunkName:", r"^//\s*@vitest-environment\b",
 )]
 SCRIPT_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro"}
 REGEX_BEFORE = set("(,=:[!&|?{};+-*%~^")
 REGEX_KEYWORD_TAIL = re.compile(r"(?:^|[^\w$])(?:return|typeof|case|in|of|delete|void|throw|yield|await)$")
 SUPPRESSIONS = re.compile(
-    r"eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck|biome-ignore|\bnoqa\b|type:\s*ignore|pragma:\s*no cover"
-    r"|//\s*nolint|@SuppressWarnings|#\[allow\(|#!\[allow\(|@phpstan-ignore|@psalm-suppress|#pragma warning disable"
-    r"|\[SuppressMessage|//\s*ignore(_for_file)?:|istanbul ignore|c8 ignore|prettier-ignore|rubocop:disable|deno-lint-ignore"
+    r"eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck|biome-ignore|\bnoqa\b|type:\s*ignore|pragma:\s*no cover|//\s*nolint|@SuppressWarnings|#\[allow\(|#!\[allow\(|@phpstan-ignore|@psalm-suppress|#pragma warning disable|\[SuppressMessage|//\s*ignore(_for_file)?:|istanbul ignore|c8 ignore|prettier-ignore|rubocop:disable|deno-lint-ignore"
 )
 TS_TYPE_BYPASS = re.compile(
-    r"\bas\s+unknown\s+as\b|\bas\s+any\b|:\s*any\b|<any(?:\[\])?>|Promise<any>|Record<[^,>]+,\s*any>|\bany\[\]|(?:^|[|,(\s])&\s*any\b|\|\s*any\b|\bas\s+never\b|:\s*(?:Function|Object)\b|:\s*\{\}\s*(?=[=;,)|&\n]|$)"
+    r"\bas\s+unknown\s+as\b|\bas\s+any\b|:\s*any\b|<any(?:\[\])?>|Promise<any>|Record<[^,>]+,\s*any>|\bany\[\]|(?:^|[|,(\s])&\s*any\b|\|\s*any\b|\bas\s+(?:never|Function|Object)\b|\bas\s+\{\}(?=\s*[;,)|&.\n]|$)"
+)
+TS_COLON_BYPASS = re.compile(r":\s*(?:(Function|Object)\b(?!\s*[.(])|\{\}\s*(?=[=;,)|&\n]|$))")
+TS_TOK = re.compile(
+    r"\binterface\s+[^{=;]*|\btype\s+[A-Za-z_$]\w*(?:<[^;=]*>)?\s*=|\bclass\s+[^{=;]*|\b(?:case|default|extends|implements|satisfies|as|return|yield|throw|await)\b|=>|[!=<>]=+|\?\.|[?:(){};,=|&]"
 )
 PY_TYPE_BYPASS = re.compile(r"\b(?:typing\.)?cast\s*\(|(?::\s*|->\s*|\[\s*|,\s*)(?:typing\.)?Any\b")
 GO_TYPE_BYPASS = re.compile(r"\binterface\s*\{\s*\}|(?::\s*|map\[[^\]]+\]|\[\]|\bvar\s+\w+\s+)any\b")
@@ -48,10 +41,7 @@ TASK_SECTIONS = ["## 1. Goal", "## 2. Active Task", "## 3. Queued Tasks", "## 4.
 AGENT_FILE_NAMES = {"AGENTS.md", "CLAUDE.md", "GEMINI.md"}
 AT_INCLUDE = re.compile(r"^\s*@(?:(?:\[[^\]]*\]\(([^)]+)\))|(\S+))\s*$")
 LARGE_INLINE_TARGET = re.compile(r"(?:^|/)[^/\s]+/SKILL\.md$")
-GEMINI_MAX_BYTES = 24000
-CODEX_MAX_BYTES = 32768
-CLAUDE_MAX_BYTES = 40000
-ANTIGRAVITY_MAX_TOKENS = 18000
+GEMINI_MAX_BYTES, CODEX_MAX_BYTES, CLAUDE_MAX_BYTES, ANTIGRAVITY_MAX_TOKENS = 24000, 32768, 40000, 18000
 TOKEN_PIECES = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\b)|[0-9]+|[^\w\s]")
 RUST_CHAR_LITERAL = re.compile(r"^'(?:[^'\\\n]|\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.))'")
 RUST_RAW_STRING = re.compile(r'^b?r(#*)"')
@@ -63,14 +53,15 @@ HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1")
 CONTROL_OPEN = re.compile(r"\b(?:if|for|while|switch|try|catch|match|select)\b")
 CONTROL_KEYWORDS = {"if", "else", "for", "while", "switch", "catch", "with", "synchronized", "lock", "using", "return", "new", "match", "select", "typeof", "sizeof"}
 FN_MODIFIERS = {"export", "default", "public", "private", "protected", "internal", "static", "async", "override", "virtual", "final", "suspend", "inline", "pub", "function", "fn", "func", "fun"}
+DECL_NON_FN = re.compile(r"\b(?:class|interface|enum|struct|trait|impl|namespace)\b")
+OTHER_BYPASS = {".py": PY_TYPE_BYPASS, ".go": GO_TYPE_BYPASS, ".rs": RUST_TYPE_BYPASS, ".cs": DYNAMIC_TYPE_BYPASS, ".dart": DYNAMIC_TYPE_BYPASS}
 SKIPPED_OR_NOOP_TEST = re.compile(
-    r"\b(?:it|test|describe)\.(?:skip|only)\b|\b(?:xit|xdescribe|fit|fdescribe)\s*\("
-    r"|@(?:unittest\.skip|pytest\.mark\.skip)\b|\bt\.Skip\s*\(|#\[ignore\]"
-    r"|\bassert\s+True\b|self\.assertTrue\(\s*True\s*\)|expect\(\s*(?:true|1)\s*\)\.toBe\(\s*(?:true|1)\s*\)"
+    r"\b(?:it|test|describe)\.(?:skip|only)\b|\b(?:xit|xdescribe|fit|fdescribe)\s*\(|@(?:unittest\.skip|pytest\.mark\.skip)\b|\bt\.Skip\s*\(|#\[ignore\]|\bassert\s+True\b|self\.assertTrue\(\s*True\s*\)|expect\(\s*(?:true|1)\s*\)\.toBe\(\s*(?:true|1)\s*\)"
 )
+TS_NEXT_BRACE = {"=>": "B", "=": "E", "extends": "T", "implements": "T", "as": "T", "satisfies": "T", "return": "E", "yield": "E", "throw": "E", "await": "E"}
 TEST_PY_ASSERT_RE = re.compile(r"assert|raises|fail|expect", re.IGNORECASE)
 HAS_TEST_DEF_RE = re.compile(r"\b(?:it|test)\s*\(|#\[test\]|\bfunc\s+Test\w*\s*\(")
-TEST_CALL_ASSERT_RE = re.compile(r"\b(?:expect|assert\w*|should|rejects|resolves|toThrow|panic)\b|\bt\.(?:Error|Fatal|Fail|Errorf|Fatalf)\b", re.IGNORECASE)
+TEST_CALL_ASSERT_RE = re.compile(r"\b(?:expect|expectTypeOf|assert\w*|should|rejects|resolves|toThrow|panic)\b|\bt\.(?:Error|Fatal|Fail|Errorf|Fatalf)\b", re.IGNORECASE)
 
 
 def starts_regex(before: str) -> bool:
@@ -79,9 +70,7 @@ def starts_regex(before: str) -> bool:
 
 
 def scan_quoted(text: str, i: int, suffix: str) -> int:
-    size = len(text)
-    char = text[i]
-    j = i + 1
+    char, j, size = text[i], i + 1, len(text)
     while j < size and text[j] != char and not (text[j] == "\n" and char != "`" and suffix not in SHELL):
         if suffix == ".go" and char == "`":
             j += 1
@@ -100,13 +89,9 @@ def scan_regex(text: str, i: int) -> int:
 
 
 def is_hash_comment(text: str, i: int, suffix: str, php_tagged: bool) -> bool:
-    if suffix not in HASH or text[i] != "#":
+    if suffix not in HASH or text[i] != "#" or (suffix == ".php" and PHP_HEX_COLOR.match(text[i:])):
         return False
-    if suffix == ".php" and PHP_HEX_COLOR.match(text[i:]):
-        return False
-    if php_tagged and text.rfind("<?", 0, i) <= text.rfind("?>", 0, i):
-        return False
-    if text.startswith("#[", i) or (suffix in SHELL and text[i - 1 : i] == "$"):
+    if (php_tagged and text.rfind("<?", 0, i) <= text.rfind("?>", 0, i)) or text.startswith("#[", i) or (suffix in SHELL and text[i - 1 : i] == "$"):
         return False
     return i == 0 or text[i - 1] in " \t\n;("
 
@@ -233,24 +218,67 @@ def ts_script_chunks(suffix: str, text: str) -> list[tuple[int, str]]:
     return chunks
 
 
-def find_type_bypass(suffix: str, piece: str, is_test: bool) -> str | None:
-    if suffix in (".ts", ".tsx"):
-        if (match := TS_TYPE_BYPASS.search(piece)) and not (is_test and "never" in match.group(0)):
-            return match.group(0)
-        return None
-    if suffix == ".py" and not is_test and (match := PY_TYPE_BYPASS.search(piece)):
-        return match.group(0)
-    if suffix == ".go" and not is_test and (match := GO_TYPE_BYPASS.search(piece)):
-        return match.group(0)
-    if suffix == ".rs" and not is_test and (match := RUST_TYPE_BYPASS.search(piece)):
-        return match.group(0)
-    if suffix in (".cs", ".dart") and not is_test and (match := DYNAMIC_TYPE_BYPASS.search(piece)):
-        return match.group(0)
-    return None
+def step_ts_tok(piece: str, tok_m: re.Match[str], stack: list[str], q_counts: list[int], state: list[str]) -> bool:
+    tok, top = tok_m.group(0), (stack[-1] if stack else "")
+    next_brace, in_case, hit = state[0], state[1], False
+    if tok in TS_NEXT_BRACE:
+        next_brace = TS_NEXT_BRACE[tok]
+    elif tok.startswith(("interface", "type")) and re.match(r"(?:interface|type)\s", tok):
+        next_brace = "I" if tok.startswith("interface") else "T"
+    elif tok.startswith("class"):
+        next_brace = "C"
+    elif tok == "?" and not piece[tok_m.end() :].lstrip().startswith(":"):
+        q_counts[-1], next_brace = q_counts[-1] + 1, "E"
+    elif tok == ":":
+        is_ternary = (state[2] and tok_m.start() == piece.find(":") and top not in ("T", "C")) or (q_counts[-1] > 0 and top != "T")
+        q_counts[-1] -= 1 if (q_counts[-1] > 0 and top != "T") else 0
+        hit = not is_ternary and top != "E" and bool(TS_COLON_BYPASS.match(piece, tok_m.start()))
+        next_brace, in_case = ("E" if (is_ternary or top == "E") else ("B" if in_case else "T")), ""
+    elif tok in ("(", "{"):
+        pre = piece[: tok_m.start()].rstrip()
+        prev_ch = pre[-1] if pre else state[3]
+        nb = "T" if next_brace == "I" else ("B" if next_brace == "T" and prev_ch not in (":", "=", "<", ",", "|", "&") else next_brace)
+        stack.append("(" if tok == "(" else (top if top in ("T", "E") else (nb or ("E" if top == "(" else "B"))))
+        q_counts.append(0)
+        next_brace = "E" if tok == "(" else ""
+    elif tok in (")", "}"):
+        if stack:
+            stack.pop()
+            q_counts.pop()
+        next_brace = "B" if tok == ")" else ""
+    elif tok == ";":
+        q_counts[-1], next_brace, in_case = 0, "", ""
+    elif tok in ("case", "default"):
+        in_case = "1"
+    elif tok == "," and next_brace != "T":
+        next_brace = "E"
+    elif tok in ("|", "&") and top != "E" and next_brace != "E":
+        next_brace = "T"
+    state[0], state[1] = next_brace, in_case
+    return hit
+
+
+def check_ts_bypasses(relative: str, suffix: str, text: str, is_test: bool) -> list[str]:
+    problems: list[str] = []
+    for offset, script_body in ts_script_chunks(suffix, text):
+        stack, q_counts, state = [], [0], ["", "", "", ""]
+        for line, kind, piece in split_code(script_body, ".ts"):
+            if kind != "code":
+                continue
+            hit = bool((m := TS_TYPE_BYPASS.search(piece)) and not (is_test and "never" in m.group(0)))
+            state[2] = "1" if piece.lstrip().startswith(":") else ""
+            for tok_m in TS_TOK.finditer(piece):
+                hit = step_ts_tok(piece, tok_m, stack, q_counts, state) or hit
+            if stripped_piece := piece.rstrip():
+                state[3] = stripped_piece[-1]
+            if hit:
+                problems.append(f"{relative}:{offset + line} type-bypass: {piece.strip()[:80]}")
+    return problems
 
 
 def check_file_pieces(relative: str, suffix: str, text: str, is_test: bool, allow: list[str]) -> list[str]:
     problems: list[str] = []
+    other_pat = None if is_test else OTHER_BYPASS.get(suffix)
     for line, kind, piece in split_code(text, suffix):
         stripped = piece.strip()
         if kind == "comment":
@@ -264,13 +292,10 @@ def check_file_pieces(relative: str, suffix: str, text: str, is_test: bool, allo
                 problems.append(f"{relative}:{line} {rule}: {stripped.splitlines()[0][:80]}")
         elif SUPPRESSIONS.search(piece) and not allowed(relative, "suppression", allow):
             problems.append(f"{relative}:{line} suppression: {stripped[:80]}")
-        elif find_type_bypass(suffix, piece, is_test) and not allowed(relative, "type-bypass", allow):
+        elif suffix not in TYPESCRIPT and other_pat and other_pat.search(piece) and not allowed(relative, "type-bypass", allow):
             problems.append(f"{relative}:{line} type-bypass: {stripped[:80]}")
-    if suffix in (".vue", ".svelte", ".astro") and not allowed(relative, "type-bypass", allow):
-        for offset, script_body in ts_script_chunks(suffix, text):
-            for line, kind, piece in split_code(script_body, ".ts"):
-                if kind == "code" and find_type_bypass(".ts", piece, is_test):
-                    problems.append(f"{relative}:{offset + line} type-bypass: {piece.strip()[:80]}")
+    if suffix in TYPESCRIPT and not allowed(relative, "type-bypass", allow):
+        problems.extend(check_ts_bypasses(relative, suffix, text, is_test))
     return problems
 
 
@@ -279,13 +304,7 @@ def python_nesting_depth(node: ast.AST, depth: int = 0, is_elif: bool = False) -
     current = depth + inc
     best = current
     for child in ast.iter_child_nodes(node):
-        child_elif = (
-            isinstance(node, ast.If)
-            and len(node.orelse) == 1
-            and child is node.orelse[0]
-            and isinstance(child, ast.If)
-            and child.col_offset == node.col_offset
-        )
+        child_elif = isinstance(node, ast.If) and len(node.orelse) == 1 and child is node.orelse[0] and isinstance(child, ast.If) and child.col_offset == node.col_offset
         best = max(best, python_nesting_depth(child, current, child_elif))
     return best
 
@@ -316,24 +335,24 @@ def check_python_quality(relative: str, text: str, allow: list[str], limits: tup
 
 
 def count_params(params_text: str) -> int:
-    cleaned = params_text.strip()
+    cleaned = params_text.strip().rstrip(",").strip()
     if not cleaned:
         return 0
     count, depths = 1, [0, 0, 0, 0]
     pairs = {"(": (0, 1), ")": (0, -1), "<": (1, 1), ">": (1, -1), "[": (2, 1), "]": (2, -1), "{": (3, 1), "}": (3, -1)}
-    for ch in cleaned:
+    for idx, ch in enumerate(cleaned):
+        if ch == ">" and idx > 0 and cleaned[idx - 1] == "=":
+            continue
         if ch in pairs:
-            idx, delta = pairs[ch]
-            depths[idx] = max(0, depths[idx] + delta)
+            d_idx, delta = pairs[ch]
+            depths[d_idx] = max(0, depths[d_idx] + delta)
         elif ch == "," and not any(depths):
             count += 1
     return count
 
 
 def find_body_brace(line_code: str) -> int:
-    arrow_idx = line_code.find("=>")
-    paren = 0
-    last_open = -1
+    arrow_idx, paren, last_open = line_code.find("=>"), 0, -1
     for idx, ch in enumerate(line_code):
         if ch == "(":
             paren += 1
@@ -349,18 +368,42 @@ def find_body_brace(line_code: str) -> int:
     return last_open
 
 
+def strip_leading_decorators(text: str) -> str:
+    idx, size = 0, len(text)
+    while idx < size:
+        while idx < size and text[idx].isspace():
+            idx += 1
+        if text.startswith("#[", idx):
+            open_ch, close_ch, idx = "[", "]", idx + 2
+        elif match := re.match(r"@[A-Za-z_$\w.]*", text[idx:]):
+            idx += match.end()
+            while idx < size and text[idx].isspace():
+                idx += 1
+            if idx >= size or text[idx] != "(":
+                continue
+            open_ch, close_ch, idx = "(", ")", idx + 1
+        else:
+            break
+        depth = 1
+        while idx < size and depth > 0:
+            depth += 1 if text[idx] == open_ch else (-1 if text[idx] == close_ch else 0)
+            idx += 1
+    return text[idx:]
+
+
 def match_brace_fn(line_code: str) -> tuple[str, int] | None:
-    brace_idx = find_body_brace(line_code)
+    stripped = strip_leading_decorators(line_code)
+    brace_idx = find_body_brace(stripped)
     if brace_idx <= 0:
         return None
-    header = line_code[:brace_idx].strip()
+    header = stripped[:brace_idx].strip()
     if "=>" in header:
         left = header.split("=>", 1)[0].strip()
         if left.endswith(")") and "(" in left:
             return "arrow", count_params(left[left.rfind("(") + 1 : -1])
         return "arrow", 1 if re.search(r"\b[A-Za-z_$]\w*$", left) else 0
     open_idx = header.find("(")
-    if open_idx <= 0 or "=" in header[:open_idx]:
+    if open_idx <= 0 or "=" in header[:open_idx] or DECL_NON_FN.search(header[:open_idx]):
         return None
     if header.lstrip().startswith("func ") and ")" in header[open_idx:]:
         next_open = header.find("(", header.find(")", open_idx))
@@ -374,12 +417,7 @@ def match_brace_fn(line_code: str) -> tuple[str, int] | None:
     return tokens[-1], count_params(header[open_idx + 1 : close_idx])
 
 
-def apply_brace_step(
-    ch: str,
-    state: dict[str, int],
-    control_stack: list[bool],
-    is_control_line: bool,
-) -> tuple[bool, bool]:
+def apply_brace_step(ch: str, state: dict[str, int], control_stack: list[bool], is_control_line: bool) -> tuple[bool, bool]:
     if ch == "{":
         state["brace_depth"] += 1
         opened_control = state["fn_start"] > 0 and is_control_line and state["brace_depth"] > state["fn_brace_base"] + 1
@@ -402,27 +440,21 @@ def check_brace_quality(relative: str, suffix: str, text: str, allow: list[str],
     for line_no, kind, piece in split_code(text, suffix):
         if kind == "code":
             code_by_line[line_no] = f"{code_by_line.get(line_no, '')} {piece}".strip()
-    problems: list[str] = []
-    state = {"fn_start": 0, "fn_brace_base": 0, "peak_control": 0, "brace_depth": 0}
-    fn_name, control_stack = "", []
-    sig_lines: list[tuple[int, str]] = []
-    sig_paren = 0
+    problems, state, fn_name = [], {"fn_start": 0, "fn_brace_base": 0, "peak_control": 0, "brace_depth": 0}, ""
+    control_stack, sig_lines, sig_paren = [], [], 0
     for line_no in sorted(code_by_line):
         code_line = code_by_line[line_no]
         if state["fn_start"] == 0:
             sig_lines = (sig_lines + [(line_no, code_line)])[-16:]
             for ch in code_line:
-                if ch == "(":
-                    sig_paren += 1
-                elif ch == ")" and sig_paren > 0:
-                    sig_paren -= 1
+                sig_paren = max(0, sig_paren + (1 if ch == "(" else (-1 if ch == ")" else 0)))
             if "{" in code_line and sig_paren == 0 and (sig := match_brace_fn(" ".join(s for _, s in sig_lines))):
                 fn_name, pcount = sig
                 state["fn_start"], state["fn_brace_base"], state["peak_control"] = sig_lines[0][0], state["brace_depth"], 0
                 if max_params > 0 and pcount > max_params and not allowed(relative, "params", allow):
                     problems.append(f"{relative}:{sig_lines[0][0]} params: {fn_name} takes {pcount} params (limit {max_params})")
                 sig_lines.clear()
-            elif sig_paren == 0 and ("{" in code_line or "}" in code_line or ";" in code_line or not code_line.rstrip().endswith((",", "(", ")", "=>", "->", ":", "<", "&", "|"))):
+            elif sig_paren == 0 and ("{" in code_line or "}" in code_line or ";" in code_line or not code_line.rstrip().endswith((",", "(", ")", "=>", "->", ":", "<", "&", "|")) or not strip_leading_decorators(" ".join(s for _, s in sig_lines)).strip()):
                 sig_lines.clear()
         is_control_line = bool(CONTROL_OPEN.search(code_line))
         for ch in code_line:
@@ -439,11 +471,7 @@ def check_brace_quality(relative: str, suffix: str, text: str, allow: list[str],
 
 
 def py_callee_name(node: ast.Call) -> str:
-    if isinstance(node.func, ast.Name):
-        return node.func.id
-    if isinstance(node.func, ast.Attribute):
-        return node.func.attr
-    return ""
+    return node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
 
 
 def check_test_quality(relative: str, suffix: str, text: str, allow: list[str]) -> list[str]:
@@ -464,11 +492,7 @@ def check_test_quality(relative: str, suffix: str, text: str, allow: list[str]) 
             return problems
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
-                has_check = any(
-                    isinstance(n, (ast.Assert, ast.Raise))
-                    or (isinstance(n, ast.Call) and TEST_PY_ASSERT_RE.search(py_callee_name(n)))
-                    for n in ast.walk(node)
-                )
+                has_check = any(isinstance(n, (ast.Assert, ast.Raise)) or (isinstance(n, ast.Call) and TEST_PY_ASSERT_RE.search(py_callee_name(n))) for n in ast.walk(node))
                 if not has_check:
                     problems.append(f"{relative}:{node.lineno} test-quality: {node.name} has no assertions or checks")
     elif code_pieces and HAS_TEST_DEF_RE.search("\n".join(code_pieces)) and not TEST_CALL_ASSERT_RE.search("\n".join(code_pieces)):
@@ -478,11 +502,19 @@ def check_test_quality(relative: str, suffix: str, text: str, allow: list[str]) 
 
 def normalized_code_lines(text: str, suffix: str) -> list[tuple[int, str]]:
     norm: list[tuple[int, str]] = []
+    imp_depth, in_imp = 0, False
     for line_no, kind, piece in split_code(text, suffix):
         if kind != "code":
             continue
         cleaned = re.sub(r"\s+", " ", piece.strip())
-        if cleaned and cleaned not in ("{", "}", ");") and not cleaned.startswith(("import ", "from ")):
+        if not in_imp and re.match(r"^(?:import\b|export\s*(?:\*|\{|type\s*\{)|from\s+\S+\s+import\b)", cleaned):
+            in_imp = True
+        if in_imp:
+            imp_depth += cleaned.count("{") + cleaned.count("(") - cleaned.count("}") - cleaned.count(")")
+            if imp_depth <= 0:
+                imp_depth, in_imp = 0, False
+            continue
+        if cleaned and cleaned not in ("{", "}", ");") and not cleaned.startswith("from ") and re.search(r"[A-Za-z_]", cleaned):
             norm.append((line_no, cleaned))
     return norm
 
@@ -490,12 +522,9 @@ def normalized_code_lines(text: str, suffix: str) -> list[tuple[int, str]]:
 def check_duplication(root: Path, files: list[Path], allow: list[str], staged: bool = False, min_lines: int = 10) -> list[str]:
     if min_lines <= 0:
         return []
-    resolved_root = root.resolve()
+    resolved_root, seen, problems, reported = root.resolve(), {}, [], set()
     target_rels = {p.resolve().relative_to(resolved_root).as_posix() for p in files}
     scan_files = tracked_files(root, staged=False) if staged else files
-    seen: dict[str, tuple[str, int]] = {}
-    problems: list[str] = []
-    reported: set[tuple[str, str]] = set()
     for path in scan_files:
         suffix = path.suffix.lower()
         if suffix not in (SLASH | HASH):
@@ -623,10 +652,7 @@ def is_always_on_antigravity_rule(path: Path) -> bool:
 
 def check_agent_files(root: Path, agents_max: int, allow: list[str]) -> list[str]:
     problems: list[str] = []
-    files = iter_agent_files(root)
-    raw_sizes: dict[Path, int] = {}
-    agy_seen: set[Path] = set()
-    agy_tokens = 0
+    files, raw_sizes, agy_seen, agy_tokens = iter_agent_files(root), {}, set(), 0
     for path in files:
         relative = path.relative_to(root).as_posix()
         size = path.stat().st_size
@@ -639,10 +665,9 @@ def check_agent_files(root: Path, agents_max: int, allow: list[str]) -> list[str
         for line, target in bad_includes:
             if not allowed(relative, "agent-inline", allow):
                 problems.append(f"{relative}:{line} oversized-inline-import: '{target}' must be a path pointer, not an @ inline expansion")
-        if path.name == "GEMINI.md" and expanded > GEMINI_MAX_BYTES and not allowed(relative, "agent-size", allow):
-            problems.append(f"{relative}: expanded size {expanded} bytes exceeds Antigravity limit {GEMINI_MAX_BYTES}")
-        if path.name == "CLAUDE.md" and expanded > CLAUDE_MAX_BYTES and not allowed(relative, "agent-size", allow):
-            problems.append(f"{relative}: expanded size {expanded} bytes exceeds Claude Code limit {CLAUDE_MAX_BYTES}")
+        for fname, limit, label in (("GEMINI.md", GEMINI_MAX_BYTES, "Antigravity"), ("CLAUDE.md", CLAUDE_MAX_BYTES, "Claude Code")):
+            if path.name == fname and expanded > limit and not allowed(relative, "agent-size", allow):
+                problems.append(f"{relative}: expanded size {expanded} bytes exceeds {label} limit {limit}")
         if is_always_on_antigravity_rule(path) and not allowed(relative, "agent-size", allow):
             agy_chunks, _ = collect_expanded(root, path, agy_seen)
             agy_tokens += sum(estimate_tokens(chunk) for chunk in agy_chunks)
@@ -701,17 +726,11 @@ def check_docs(root: Path, allow: list[str]) -> list[str]:
     docs = root / "docs"
     if not docs.is_dir():
         return []
-    problems = [
-        f"docs/{e.name}: not allowed at the docs root (process-git-memory.md)"
-        for e in docs.iterdir()
-        if e.name not in DOCS_ROOT and not e.name.startswith(".") and not allowed(f"docs/{e.name}", "docs", allow)
-    ]
-    for e in (docs / "archive").glob("*") if (docs / "archive").is_dir() else []:
-        if not re.fullmatch(r"COMPLETED_\d{4}_\d{2}\.md|\..*", e.name):
-            problems.append(f"docs/archive/{e.name}: archive files are COMPLETED_YYYY_MM.md")
-    for e in (docs / "reports").glob("*") if (docs / "reports").is_dir() else []:
-        if not re.fullmatch(r"\d{4}_\d{2}_[a-z0-9_-]+\.md|benchmarks|\..*", e.name):
-            problems.append(f"docs/reports/{e.name}: reports are YYYY_MM_<topic>.md")
+    problems = [f"docs/{e.name}: not allowed at the docs root (process-git-memory.md)" for e in docs.iterdir() if e.name not in DOCS_ROOT and not e.name.startswith(".") and not allowed(f"docs/{e.name}", "docs", allow)]
+    for sub, pat, msg in (("archive", r"COMPLETED_\d{4}_\d{2}\.md|\..*", "archive files are COMPLETED_YYYY_MM.md"), ("reports", r"\d{4}_\d{2}_[a-z0-9_-]+\.md|benchmarks|\..*", "reports are YYYY_MM_<topic>.md")):
+        for e in (docs / sub).glob("*") if (docs / sub).is_dir() else []:
+            if not re.fullmatch(pat, e.name):
+                problems.append(f"docs/{sub}/{e.name}: {msg}")
     if (audit := docs / "AUDIT_BACKLOG.md").is_file():
         problems.extend(check_audit_backlog(root, audit))
     if (decisions := docs / "DECISIONS.md").is_file():
@@ -722,17 +741,14 @@ def check_docs(root: Path, allow: list[str]) -> list[str]:
 
 
 def load_allowlist(allow_file: Path) -> list[str]:
-    if not allow_file.is_file():
-        return []
-    return [c for line in allow_file.read_text(encoding="utf-8", errors="replace").splitlines() if (c := line.split("#", 1)[0].strip())]
+    return [c for line in allow_file.read_text(encoding="utf-8", errors="replace").splitlines() if (c := line.split("#", 1)[0].strip())] if allow_file.is_file() else []
 
 
 def should_check_memory(root: Path, explicit_files: list[Path]) -> tuple[bool, bool, bool]:
     rels = [p.resolve().relative_to(root.resolve()) for p in explicit_files]
     run_task = any(rel.as_posix() == "TASK.md" for rel in rels)
-    run_docs = run_task or any(rel.parts[:1] == ("docs",) for rel in rels)
     run_agents = any(p.name in AGENT_FILE_NAMES or rel.as_posix() == ".github/copilot-instructions.md" or rel.parts[:2] in ((".agents", "rules"), (".cursor", "rules")) for p, rel in zip(explicit_files, rels))
-    return run_task, run_docs, run_agents
+    return run_task, run_task or any(rel.parts[:1] == ("docs",) for rel in rels), run_agents
 
 
 def check_diff_tests(root: Path, files: list[Path], allow: list[str]) -> list[str]:
@@ -744,12 +760,9 @@ def check_diff_tests(root: Path, files: list[Path], allow: list[str]) -> list[st
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Language-independent checks of code invariants and memory.")
-    parser.add_argument("--staged", action="store_true", help="check only staged files")
-    parser.add_argument("--include-untracked", action="store_true", help="also check untracked non-ignored files")
+    for flag, action, extra in (("--staged", "store_true", "check only staged files"), ("--include-untracked", "store_true", "also check untracked non-ignored files"), ("--skip-code", "store_true", "skip code checks"), ("--skip-quality", "store_true", "skip complexity and size limits"), ("--require-tests", "store_true", "fail when application source files change without tests")):
+        parser.add_argument(flag, action=action, help=extra)
     parser.add_argument("--file", dest="files", action="append", default=None, help="check only specific path (repeatable)")
-    parser.add_argument("--skip-code", action="store_true", help="skip code checks")
-    parser.add_argument("--skip-quality", action="store_true", help="skip complexity and size limits")
-    parser.add_argument("--require-tests", action="store_true", help="fail when application source files change without tests")
     for flag, val in (("--max-fn-lines", 80), ("--max-nesting", 4), ("--max-params", 5), ("--max-file-lines", 800), ("--task-max", 40), ("--agents-max-bytes", 12000)):
         parser.add_argument(flag, type=int, default=val)
     parser.add_argument("--allow", default="scripts/checks/rules-allow.txt", help="lines of '<glob> [rule]'; a gate file")
@@ -771,8 +784,8 @@ def main() -> int:
         problems += check_task(root, args.task_max)
     if run_docs:
         problems += check_docs(root, allow)
-    for problem in problems:
-        print(problem)
+    if problems:
+        print("\n".join(problems))
     print(f"check-rules: {len(problems)} problem(s)")
     return 1 if problems else 0
 
