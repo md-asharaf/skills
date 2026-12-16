@@ -471,7 +471,7 @@ def main() -> int:
     check(pointers["claude_skills_target"] == "../.agents/skills", f"claude skills bridge: got {pointers['claude_skills_target']!r}")
     check(pointers["codex_skills_target"] == "../.agents/skills", f"codex skills bridge: got {pointers['codex_skills_target']!r}")
     check(pointers["cursor_skills_target"] == "../.agents/skills", f"cursor skills bridge: got {pointers['cursor_skills_target']!r}")
-    for ignored in (".skills", ".agents/skills/", ".claude/skills", ".codex/skills", ".cursor/skills"):
+    for ignored in (".skills", ".agents/", ".claude/", ".codex/", ".cursor/", ".github/copilot-instructions.md"):
         check(ignored in pointers[".gitignore"].splitlines(), f"gitignore missing {ignored}")
     check(bool(pointers[".agents/hooks.json"]), "antigravity hooks: .agents/hooks.json was not created")
     if pointers[".agents/hooks.json"]:

@@ -151,7 +151,7 @@ for bridge in .claude/skills .codex/skills .cursor/skills; do
   ensure_symlink "$bridge" ../.agents/skills "${bridge} symlink"
 done
 
-for ignored_entry in '.skills:\.skills/?' '.agents/skills/:\.agents/skills/?' '.claude/skills:\.claude/skills/?' '.codex/skills:\.codex/skills/?' '.cursor/skills:\.cursor/skills/?'; do
+for ignored_entry in '.skills:\.skills/?' '.agents/:\.agents/?' '.claude/:\.claude/?' '.codex/:\.codex/?' '.cursor/:\.cursor/?' '.github/copilot-instructions.md:\.github/copilot-instructions\.md'; do
   ensure_gitignore "${ignored_entry%%:*}" "${ignored_entry#*:}"
 done
 
