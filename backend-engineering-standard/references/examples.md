@@ -24,7 +24,15 @@ Single resource:
 { "data": { "id": "rec_01JABC", "title": "Universal Architecture", "slug": "universal-architecture", "version": 1 } }
 ```
 
-Paginated collection:
+Paginated collection (keyset/cursor):
+```json
+{
+  "data": [{ "id": "rec_01JABC", "title": "First Item" }],
+  "nextCursor": "eyJpZCI6InJlY18wMUpBQkMifQ"
+}
+```
+
+Paginated collection (offset):
 ```json
 {
   "data": [{ "id": "rec_01JABC", "title": "First Item" }],

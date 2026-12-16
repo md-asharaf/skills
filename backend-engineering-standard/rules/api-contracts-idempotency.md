@@ -8,10 +8,10 @@ enforced_by: integration tests + boot smoke probe + review
 ## API Contracts, Tracing & Idempotency (§5.1–§5.7)
 
 ### Standard Success Envelopes (§5.1)
-- Single resource: `{ data }`. Collection: `{ data, pagination: { page, pageSize, total, totalPages } }`. Async queued (`202`): `{ data: { jobId, status } }`.
+- Single resource: `{ data }`. Collection: `{ data, nextCursor }` for cursor/keyset pagination (preferred for large or append-heavy tables) or `{ data, pagination: { page, pageSize, total, totalPages } }` for offset pagination. Async queued (`201`/`202`): `{ data: { id/jobId, status } }`. Non-JSON media or probe streams (`m3u8`, `vtt`, binary downloads) follow their explicit protocol contract.
 
 ### Request Correlation (`req_...` & `X-Request-Id`, §5.2)
-- Assign a unique `req_...` `requestId` per request via async context (`AsyncLocalStorage`), attach `X-Request-Id` on all responses, and include it in all logs, error envelopes, and audit rows.
+- Assign a fresh server-generated `req_...` `requestId` per HTTP request via async context (`AsyncLocalStorage` or equivalent), ignoring caller-supplied IDs, attach `X-Request-Id` on all responses, bind authenticated boundary IDs (`projectId`/`workspaceId`/`organisationId`) to the log context, and propagate correlation/entity IDs (`requestId`, `jobId`, `deliveryId`) across logs, error envelopes, background jobs, and audit rows.
 
 ### Versioned Routing Namespaces (§5.3)
 - Prefix versioned APIs (e.g. `/api/v1`) and partition by surface (`/public`, `/app` or `/me`, `/admin`, `/webhooks`). Breaking contract changes require a new version prefix, not silent in-place mutation.
