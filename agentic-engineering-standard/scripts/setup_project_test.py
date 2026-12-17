@@ -411,6 +411,10 @@ def run_parallel_batches(cases: list[tuple[str, dict[str, str], str, bool]], mod
             "nonweb_ptrs": (None, False, "all"),
             "mypy": ({"requirements.txt": "fastapi\n", "mypy.ini": "[mypy]\n"}, True, None),
             "ts_missing": ({"package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n'}, True, None),
+            "ts_ext": ({"package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n', "tsconfig.json": '{"extends":"@acme/ts"}\n', "packages/ts/package.json": '{"name":"@acme/ts","exports":{".":"./node.json"}}\n', "packages/ts/node.json": '{"extends":"./base.json"}\n', "packages/ts/base.json": '{"compilerOptions":{"strict":true}}\n'}, True, None),
+            "ts_off": ({"package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n', "tsconfig.json": '{"extends":"./base.json","compilerOptions":{"strict":false}}\n', "base.json": '{"compilerOptions":{"strict":true}}\n'}, True, None),
+            "ts_partial": ({"package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n', "apps/api/tsconfig.json": '{"compilerOptions":{"strict":true}}\n', "apps/web/tsconfig.json": '{"compilerOptions":{"target":"ES2022"}}\n'}, True, None),
+            "ts_solution": ({"package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n', "tsconfig.json": '{"files":[],"references":[{"path":"./tsconfig.app.json"}]}\n', "tsconfig.app.json": '{"compilerOptions":{"strict":true}}\n'}, True, None),
             "fe_missing": ({"apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n'}, True, None),
             "mig_missing": ({"apps/api/drizzle/0001.sql": "CREATE TABLE x (id INT);\n", "scripts/gates.sh": "#!/bin/sh\necho ok\n"}, True, None),
             "ruby_ok": ({"Gemfile": "source 'https://rubygems.org'\n", ".rubocop.yml": "AllCops:\n"}, True, None),
@@ -674,6 +678,14 @@ def main() -> int:
     check(status != 0 and "python: mypy/pyright config must enable strict mode" in output, f"non-strict mypy.ini must fail: {output}")
     status, output = extra_res["ts_missing"]
     check(status != 0 and "typescript: tsconfig strict: true" in output and "complexity or function-size lint rule" in output, f"missing TS strict/complexity must fail: {output}")
+    _, ts_ext_out = extra_res["ts_ext"]
+    check("typescript: tsconfig strict: true" not in ts_ext_out, f"extended workspace tsconfig strict must pass: {ts_ext_out}")
+    _, ts_off_out = extra_res["ts_off"]
+    check("typescript: tsconfig strict: true" in ts_off_out, f"child strict: false override must fail: {ts_off_out}")
+    _, ts_partial_out = extra_res["ts_partial"]
+    check("typescript: tsconfig strict: true" in ts_partial_out, f"sibling tsconfig missing strict must fail: {ts_partial_out}")
+    _, ts_sol_out = extra_res["ts_solution"]
+    check("typescript: tsconfig strict: true" not in ts_sol_out, f"solution tsconfig referencing strict config must pass: {ts_sol_out}")
     status, output = extra_res["fe_missing"]
     check(status != 0 and "frontend: accessibility or token lint" in output and "frontend: UI state, accessibility, or viewport test runner" in output, f"frontend without a11y/token/UI tests must fail: {output}")
     status, output = extra_res["mig_missing"]

@@ -239,6 +239,86 @@ def has_eslint_rule(root: Path, pattern: str) -> bool:
     return any(re.search(pattern, read_safe(f)) for f in files)
 
 
+def workspace_package_dirs(root: Path) -> dict[str, tuple[Path, object]]:
+    dirs: dict[str, tuple[Path, object]] = {}
+    for pkg_json in walk_matching(root, ("package.json",)):
+        try:
+            data = json.loads(read_safe(pkg_json))
+        except json.JSONDecodeError:
+            continue
+        name = data.get("name") if isinstance(data, dict) else None
+        if isinstance(name, str) and name:
+            dirs[name] = (pkg_json.parent, data.get("exports"))
+    return dirs
+
+
+def resolve_pkg_subpath(pkg_dir: Path, exports: object, subpath: str) -> Path:
+    if isinstance(exports, dict):
+        key = f"./{subpath}" if subpath else "."
+        target = exports.get(key)
+        if isinstance(target, str):
+            return (pkg_dir / target).resolve()
+    return (pkg_dir / (subpath or "tsconfig.json")).resolve()
+
+
+def resolve_tsconfig_extend(base: Path, target: str, pkg_dirs: dict[str, tuple[Path, object]]) -> Path | None:
+    candidates: list[Path] = []
+    if target.startswith("."):
+        candidates.append((base.parent / target).resolve())
+    else:
+        parts = target.split("/")
+        is_scoped = target.startswith("@") and len(parts) >= 2
+        pkg_name = "/".join(parts[:2]) if is_scoped else parts[0]
+        subpath = "/".join(parts[2:] if is_scoped else parts[1:])
+        if pkg_name in pkg_dirs:
+            pkg_dir, exports = pkg_dirs[pkg_name]
+            candidates.append(resolve_pkg_subpath(pkg_dir, exports, subpath))
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+        json_cand = cand.with_suffix(f"{cand.suffix}.json") if cand.suffix != ".json" else cand
+        if json_cand.is_file():
+            return json_cand
+    return None
+
+
+def tsconfig_chain_strict(start: Path, pkg_dirs: dict[str, tuple[Path, object]]) -> bool:
+    queue, seen = [start], set()
+    while queue:
+        cfg = queue.pop(0).resolve()
+        if cfg in seen or not cfg.is_file():
+            continue
+        seen.add(cfg)
+        text = read_safe(cfg)
+        if re.search(r'"strict"\s*:\s*false', text):
+            return False
+        if re.search(r'"strict"\s*:\s*true', text):
+            return True
+        ext_match = re.search(r'"extends"\s*:\s*(\[[^\]]*\]|"[^"]*")', text)
+        if not ext_match:
+            continue
+        for target in re.findall(r'"([^"]+)"', ext_match.group(1)):
+            resolved = resolve_tsconfig_extend(cfg, target, pkg_dirs)
+            if resolved and resolved not in seen:
+                queue.append(resolved)
+    return False
+
+
+def is_solution_tsconfig(path: Path) -> bool:
+    text = read_safe(path)
+    if not re.search(r'"references"\s*:', text) or re.search(r'"include"\s*:', text):
+        return False
+    if re.search(r'"files"\s*:', text) and not re.search(r'"files"\s*:\s*\[\s*\]', text):
+        return False
+    return not re.search(r'"extends"\s*:|"strict"\s*:', text)
+
+
+def has_tsconfig_strict(root: Path) -> bool:
+    pkg_dirs = workspace_package_dirs(root)
+    configs = [cfg for cfg in walk_matching(root, ("tsconfig*.json",)) if not is_solution_tsconfig(cfg)]
+    return bool(configs) and all(tsconfig_chain_strict(cfg, pkg_dirs) for cfg in configs)
+
+
 def audit_ecosystems(root: Path, ecosystems: str, backend_dirs: list[str], frontend_dirs: list[str], missing: list[str]) -> None:
     eco = f",{ecosystems},"
     biome_or_ox = existing_glob(root, ("biome.json", "biome.jsonc"))
@@ -247,7 +327,7 @@ def audit_ecosystems(root: Path, ecosystems: str, backend_dirs: list[str], front
             missing.append("typescript: @typescript-eslint/no-floating-promises (ignoreVoid false) and no-misused-promises")
         if not (has_eslint_rule(root, r"complexity|max-depth|max-lines-per-function") or biome_or_ox):
             missing.append("typescript: complexity or function-size lint rule (complexity, max-depth, max-lines-per-function)")
-        if not any(re.search(r'"strict"\s*:\s*true', read_safe(f)) for f in walk_matching(root, ("tsconfig*.json",))):
+        if not has_tsconfig_strict(root):
             missing.append("typescript: tsconfig strict: true")
     if "python" in eco:
         py_cfgs = existing_glob(root, ("mypy.ini", ".mypy.ini", "pyrightconfig.json"))
