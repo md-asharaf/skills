@@ -61,7 +61,7 @@ SKIPPED_OR_NOOP_TEST = re.compile(
 TS_NEXT_BRACE = {"=>": "B", "=": "E", "extends": "T", "implements": "T", "as": "T", "satisfies": "T", "return": "E", "yield": "E", "throw": "E", "await": "E"}
 TEST_PY_ASSERT_RE = re.compile(r"assert|raises|fail|expect", re.IGNORECASE)
 HAS_TEST_DEF_RE = re.compile(r"\b(?:it|test)\s*\(|#\[test\]|\bfunc\s+Test\w*\s*\(")
-TEST_CALL_ASSERT_RE = re.compile(r"\b(?:expect|expectTypeOf|assert\w*|should|rejects|resolves|toThrow|panic)\b|\bt\.(?:Error|Fatal|Fail|Errorf|Fatalf)\b", re.IGNORECASE)
+TEST_CALL_ASSERT_RE = re.compile(r"\b(?:expect|expectTypeOf|assert\w*|should|rejects|resolves|toThrow|panic)\b|\brequire\.\w+|\bt\.(?:Error|Fatal|Fail|FailNow|Errorf|Fatalf)\b", re.IGNORECASE)
 
 
 def starts_regex(before: str) -> bool:

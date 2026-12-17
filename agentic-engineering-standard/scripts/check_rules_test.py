@@ -91,6 +91,8 @@ CASES = [
     ("ts callback inside expr object empty type rejected", "src/t6.ts", "export const obj = { fn: (x: {}) => x };\n", ["src/t6.ts:1 type-bypass"]),
     ("ts interface Function prop rejected", "src/t7.ts", "export interface Cb { fn: Function; }\n", ["src/t7.ts:1 type-bypass"]),
     ("vitest expectTypeOf assertion allowed", "tests/types.spec.ts", "it('matches', () => {\n  expectTypeOf<string>().toEqualTypeOf<string>();\n});\n", []),
+    ("go testify require assertion allowed", "tests/unit/a_test.go", "package unit\nfunc TestOk(t *testing.T) {\n  require.NoError(t, err)\n}\n", []),
+    ("go assertionless test rejected", "tests/unit/empty_test.go", "package unit\nfunc TestBad(t *testing.T) {\n  _ = 1\n}\n", ["tests/unit/empty_test.go:1 test-quality"]),
     ("assertionless test with expected var still rejected", "tests/no_assert_expected.spec.ts", "it('bad', () => {\n  const expected = 1;\n  return expected;\n});\n", ["tests/no_assert_expected.spec.ts:1 test-quality"]),
     (
         "nestjs decorated class over 80 lines allowed when methods short",
