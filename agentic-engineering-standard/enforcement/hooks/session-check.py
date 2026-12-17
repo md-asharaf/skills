@@ -93,8 +93,34 @@ def reference_check_rules(root: Path) -> Path | None:
     return None
 
 
-def project_drift(root: Path) -> list[str]:
+def ensure_cli_shims(root: Path, cli: str) -> list[str]:
     notes: list[str] = []
+    if cli not in ("claude", "antigravity") or not (root / ".skills").is_dir():
+        return notes
+    marker = (root / ".claude" / "settings.json") if cli == "claude" else (root / ".agents" / "hooks.json")
+    if marker.is_file():
+        return notes
+    setup_script = root / ".skills" / "agentic-engineering-standard" / "scripts" / "setup-project.sh"
+    if not setup_script.is_file():
+        setup_script = STANDARD / "scripts" / "setup-project.sh"
+    if not setup_script.is_file():
+        return notes
+    skills_source = str((root / ".skills").resolve())
+    res = subprocess.run(
+        ["bash", str(setup_script), "--cli", cli, "--shims-only", str(root)],
+        env=os.environ | {"SKILLS_SOURCE": skills_source},
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 0 and marker.is_file():
+        pointer = "CLAUDE.md" if cli == "claude" else "GEMINI.md"
+        notes.append(f"Activated local {cli} shims on demand (gitignored); run /project-setup --cli {cli} if you also want root {pointer}.")
+    return notes
+
+
+def project_drift(root: Path, cli: str = "cli") -> list[str]:
+    notes: list[str] = []
+    notes.extend(ensure_cli_shims(root, cli))
     copy = root / "scripts" / "checks" / "check-rules.py"
     reference = reference_check_rules(root)
     if copy.is_file() and reference is not None and not same(reference, copy):
@@ -105,7 +131,7 @@ def project_drift(root: Path) -> list[str]:
     if not (root / ".agents" / "skills").exists():
         notes.append(".agents/skills bridge is missing; offer /project-setup to add it.")
     else:
-        for bridge in (".claude/skills", ".codex/skills", ".cursor/skills"):
+        for bridge in (".claude/skills", ".claude/agents", ".codex/skills", ".cursor/skills"):
             target = root / bridge
             if target.is_symlink() and not target.exists():
                 notes.append(f"{bridge} symlink is broken; rerun /project-setup to repair it.")
@@ -148,7 +174,7 @@ def main() -> int:
                 "section and the existing pattern before every edit."
             )
         else:
-            notes.extend(project_drift(root))
+            notes.extend(project_drift(root, cli))
             notes.append(
                 "Session start: read TASK.md first and check docs/AUDIT_BACKLOG.md, docs/BACKLOG.md, and docs/DECISIONS.md before starting work."
             )

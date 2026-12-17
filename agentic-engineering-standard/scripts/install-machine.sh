@@ -5,6 +5,19 @@ DEFAULT_SOURCE="$(cd "$(dirname "$0")/../.." && pwd)"
 SKILLS_SOURCE="${SKILLS_SOURCE:-$DEFAULT_SOURCE}"
 SKILLS_REMOTE="${SKILLS_REMOTE:-}"
 ENFORCEMENT="${SKILLS_SOURCE}/agentic-engineering-standard/enforcement"
+AUDIT_PY="${SKILLS_SOURCE}/agentic-engineering-standard/scripts/audit-project.py"
+FORCED_CLIS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --cli)
+      [ $# -ge 2 ] || { echo "missing value for --cli" >&2; exit 2; }
+      FORCED_CLIS+=("$2")
+      shift
+      ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 DONE=()
 TODO=()
 
@@ -26,7 +39,28 @@ resolve_path() {
   python3 -c "import os,sys;print(os.path.realpath(sys.argv[1]))" "$1"
 }
 
-for target in "$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/config/skills" "$HOME/.codex/skills" "$HOME/.cursor/skills"; do
+RESOLVE_ARGS=(resolve-clis --root "$SKILLS_SOURCE")
+for cli_spec in ${FORCED_CLIS[@]+"${FORCED_CLIS[@]}"}; do RESOLVE_ARGS+=(--cli "$cli_spec"); done
+CLIS_CSV=$(python3 "$AUDIT_PY" "${RESOLVE_ARGS[@]}")
+has_cli() { case ",$CLIS_CSV," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
+
+CLIS_CFG="$HOME/.config/agentic-standards/clis"
+CLIS_TEXT=$(printf '%s\n' "${CLIS_CSV//,/$'\n'}")
+if [ ${#FORCED_CLIS[@]} -gt 0 ] || [ ! -f "$CLIS_CFG" ]; then
+  mkdir -p "$(dirname "$CLIS_CFG")"
+  if [ ! -f "$CLIS_CFG" ] || [ "$(cat "$CLIS_CFG")" != "$CLIS_TEXT" ]; then
+    printf '%s\n' "$CLIS_TEXT" > "$CLIS_CFG"
+    DONE+=("saved active CLIs (${CLIS_CSV}) to $CLIS_CFG")
+  fi
+fi
+
+SKILL_TARGETS=("$HOME/.agents/skills")
+has_cli claude && SKILL_TARGETS+=("$HOME/.claude/skills")
+has_cli antigravity && SKILL_TARGETS+=("$HOME/.gemini/config/skills")
+has_cli codex && SKILL_TARGETS+=("$HOME/.codex/skills")
+has_cli cursor && SKILL_TARGETS+=("$HOME/.cursor/skills")
+
+for target in "${SKILL_TARGETS[@]}"; do
   mkdir -p "$target"
   for existing in "$target"/*; do
     [ -L "$existing" ] && [ ! -e "$existing" ] && rm "$existing"
@@ -41,8 +75,13 @@ for target in "$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.gemini/confi
   done
 done
 
-for agent_dir in "$HOME/.claude/agents" "$HOME/.agents/agents"; do
+AGENT_TARGETS=("$HOME/.agents/agents")
+has_cli claude && AGENT_TARGETS+=("$HOME/.claude/agents")
+for agent_dir in "${AGENT_TARGETS[@]}"; do
   mkdir -p "$agent_dir"
+  for existing in "$agent_dir"/*; do
+    [ -L "$existing" ] && [ ! -e "$existing" ] && rm "$existing"
+  done
   for agent in "$SKILLS_SOURCE"/agentic-engineering-standard/agents/*.md; do
     [ -f "$agent" ] || continue
     link="$agent_dir/$(basename "$agent")"
@@ -60,6 +99,7 @@ if ! grep -qs "check-skills.sh" "$SKILLS_HOOK" 2>/dev/null; then
   DONE+=("installed the skills repository pre-commit check")
 fi
 
+if has_cli claude; then
 GLOBAL="$HOME/.claude/CLAUDE.md"
 IMPORT="@${SKILLS_SOURCE}/agentic-engineering-standard/HARD-RULES.md"
 if ! grep -qF "$IMPORT" "$GLOBAL" 2>/dev/null; then
@@ -140,7 +180,15 @@ while IFS= read -r line; do
   [[ "$line" == REVIEW* ]] && TODO+=("$line")
 done <<<"$SETTINGS_OUTPUT"
 
-if command -v agy >/dev/null 2>&1 || [ -d "$HOME/.gemini/antigravity-cli" ]; then
+if [ "$MANAGED_CURRENT" -eq 0 ]; then
+  TODO+=("Install the root-owned managed layer (the agent cannot change it):")
+  TODO+=("  sudo install -d -m 755 \"$MANAGED_DIR/hooks\"")
+  TODO+=("  sudo install -m 755 \"$ENFORCEMENT/hooks/hook_utils.py\" \"$ENFORCEMENT/hooks/guard.py\" \"$ENFORCEMENT/hooks/session-check.py\" \"$ENFORCEMENT/hooks/inspection-log.py\" \"$ENFORCEMENT/hooks/post-edit-check.py\" \"$ENFORCEMENT/hooks/stop-check.py\" \"$ENFORCEMENT/hooks/context-budget.py\" \"$MANAGED_DIR/hooks/\"")
+  TODO+=("  sed \"s#/etc/claude-code#$MANAGED_DIR#g\" \"$ENFORCEMENT/managed-settings.json\" | sudo tee \"$MANAGED_DIR/managed-settings.json\" >/dev/null")
+fi
+fi
+
+if has_cli antigravity; then
   AGY_CHANGED=$(python3 - "$HOME/.gemini/antigravity-cli/settings.json" <<'PY'
 import json, sys
 from pathlib import Path
@@ -168,14 +216,7 @@ PY
   if [ "$AGY_CHANGED" = "CHANGED" ]; then DONE+=("updated ~/.gemini/antigravity-cli/settings.json deny rules"); fi
 fi
 
-if [ "$MANAGED_CURRENT" -eq 0 ]; then
-  TODO+=("Install the root-owned managed layer (the agent cannot change it):")
-  TODO+=("  sudo install -d -m 755 \"$MANAGED_DIR/hooks\"")
-  TODO+=("  sudo install -m 755 \"$ENFORCEMENT/hooks/hook_utils.py\" \"$ENFORCEMENT/hooks/guard.py\" \"$ENFORCEMENT/hooks/session-check.py\" \"$ENFORCEMENT/hooks/inspection-log.py\" \"$ENFORCEMENT/hooks/post-edit-check.py\" \"$ENFORCEMENT/hooks/stop-check.py\" \"$ENFORCEMENT/hooks/context-budget.py\" \"$MANAGED_DIR/hooks/\"")
-  TODO+=("  sed \"s#/etc/claude-code#$MANAGED_DIR#g\" \"$ENFORCEMENT/managed-settings.json\" | sudo tee \"$MANAGED_DIR/managed-settings.json\" >/dev/null")
-fi
-
-echo "Machine setup"
+echo "Machine setup (clis: ${CLIS_CSV})"
 for item in "${DONE[@]}"; do echo "  + $item"; done
 [ ${#DONE[@]} -eq 0 ] && echo "  (already up to date)"
 if [ ${#TODO[@]} -gt 0 ]; then

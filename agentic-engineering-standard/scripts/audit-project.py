@@ -8,6 +8,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -41,6 +42,8 @@ MANAGED_HOOKS = (
     "context-budget.py",
 )
 MIGRATION_DIRS = ("migrations", "drizzle", "alembic", "prisma/migrations", "apps/api/drizzle", "apps/api/migrations")
+ALL_CLIS = ("antigravity", "claude", "codex", "cursor", "copilot")
+CLI_ALIASES = {"agy": "antigravity", "gemini": "antigravity", "cursor-agent": "cursor"}
 DELEGATE_RE = re.compile(r"^(?:(?:node|npx|pnpm|bun|npm)\b.*verify-all\.mjs|make\s+check|nox|mage)\b")
 TOOLCHAIN_GATE_RE = re.compile(
     r"(?:^|[;\s|&])(pnpm|npm|yarn|bun|npx|pytest|unittest|ruff|mypy|go\s+test|cargo\s+(?:test|clippy)"
@@ -155,6 +158,38 @@ def has_ci_secret_scan(ci_files: list[Path], gates_text: str) -> bool:
     return False
 
 
+def audit_git_hooks(root: Path, enforcement: str, missing: list[str]) -> None:
+    managed_pre = [root / name for name in (".husky/pre-commit", "lefthook.yml", "lefthook.yaml", ".pre-commit-config.yaml") if (root / name).is_file()]
+    git_pre = root / ".git" / "hooks" / "pre-commit"
+    hook_candidates = managed_pre if managed_pre else ([git_pre] if git_pre.is_file() and os.access(git_pre, os.X_OK) else [])
+    if hook_candidates:
+        if not has_gate_invocation("staged", hook_candidates):
+            missing.append("pre-commit hook does not run scripts/gates.sh staged")
+    elif git_pre.is_file():
+        missing.append(".git/hooks/pre-commit is not executable")
+    else:
+        missing.append(f"pre-commit hook running ./scripts/gates.sh staged (template: {enforcement}/templates/pre-commit)")
+
+    has_commit_msg = any("commit-msg" in read_safe(root / name) for name in ("lefthook.yml", "lefthook.yaml", ".pre-commit-config.yaml") if (root / name).is_file())
+    if not has_commit_msg:
+        husky_msg = root / ".husky" / "commit-msg"
+        git_msg = root / ".git" / "hooks" / "commit-msg"
+        msg_targets = [husky_msg] if husky_msg.is_file() else ([git_msg] if git_msg.is_file() and os.access(git_msg, os.X_OK) else [])
+        for hpath in msg_targets:
+            htext = read_safe(hpath)
+            has_commit_msg = True
+            has_parser = bool(re.search(r"commitlint|conventional|grep|awk|sed|python3|node|exec\s+\./|^\./", htext, re.MULTILINE))
+            if re.search(r"^\s*exit\s+0(?:\s|$)", htext, re.MULTILINE) and not has_parser:
+                missing.append("commit-msg hook is inert (must enforce single-line Conventional Commits)")
+            elif not has_parser:
+                missing.append("commit-msg hook does not enforce single-line Conventional Commits")
+        if not has_commit_msg and git_msg.is_file() and not husky_msg.is_file():
+            missing.append(".git/hooks/commit-msg is not executable")
+            has_commit_msg = True
+    if not has_commit_msg:
+        missing.append(f"commit-msg hook, single-line Conventional Commit (template: {enforcement}/templates/commit-msg)")
+
+
 def audit_gates_and_hooks(root: Path, enforcement: str, ci_files: list[Path], ecosystems: str, missing: list[str]) -> None:
     gates_path = root / "scripts" / "gates.sh"
     gates_exec = gates_path.is_file() and os.access(gates_path, os.X_OK)
@@ -176,33 +211,7 @@ def audit_gates_and_hooks(root: Path, enforcement: str, ci_files: list[Path], ec
         if not staged_rules or not branch_runs_rules(ci_branch):
             missing.append("scripts/gates.sh does not run scripts/checks/check-rules.py")
 
-    hook_candidates = [root / name for name in (".husky/pre-commit", "lefthook.yml", "lefthook.yaml", ".pre-commit-config.yaml") if (root / name).is_file()]
-    git_pre = root / ".git" / "hooks" / "pre-commit"
-    if git_pre.is_file() and os.access(git_pre, os.X_OK):
-        hook_candidates.append(git_pre)
-    if hook_candidates:
-        if not has_gate_invocation("staged", hook_candidates):
-            missing.append("pre-commit hook does not run scripts/gates.sh staged")
-    elif git_pre.is_file():
-        missing.append(".git/hooks/pre-commit is not executable")
-    else:
-        missing.append(f"pre-commit hook running ./scripts/gates.sh staged (template: {enforcement}/templates/pre-commit)")
-
-    has_commit_msg = any("commit-msg" in read_safe(root / name) for name in ("lefthook.yml", "lefthook.yaml", ".pre-commit-config.yaml") if (root / name).is_file())
-    if not has_commit_msg:
-        for hname in (".husky/commit-msg", ".git/hooks/commit-msg"):
-            hpath = root / hname
-            if not hpath.is_file() or (hname == ".git/hooks/commit-msg" and not os.access(hpath, os.X_OK)):
-                continue
-            htext = read_safe(hpath)
-            has_commit_msg = True
-            has_parser = bool(re.search(r"commitlint|conventional|grep|awk|sed|python3|node|exec\s+\./|^\./", htext, re.MULTILINE))
-            if re.search(r"^\s*exit\s+0(?:\s|$)", htext, re.MULTILINE) and not has_parser:
-                missing.append("commit-msg hook is inert (must enforce single-line Conventional Commits)")
-            elif not has_parser:
-                missing.append("commit-msg hook does not enforce single-line Conventional Commits")
-    if not has_commit_msg:
-        missing.append(f"commit-msg hook, single-line Conventional Commit (template: {enforcement}/templates/commit-msg)")
+    audit_git_hooks(root, enforcement, missing)
 
     if ci_files and not (gates_exec and has_ci_gate_invocation(ci_files, gates_text)):
         missing.append("CI does not run scripts/gates.sh ci")
@@ -319,22 +328,30 @@ def audit_memory_and_owner(root: Path, args: argparse.Namespace, missing: list[s
         if untracked:
             owner.append(f"Track project memory in Git: git add {' '.join(untracked)}")
 
-    managed_dir = Path("/Library/Application Support/ClaudeCode") if platform.system() == "Darwin" else Path("/etc/claude-code")
-    managed_stale = False
-    expected_settings = read_safe(enforcement / "managed-settings.json").replace("/etc/claude-code", str(managed_dir))
-    actual_settings = managed_dir / "managed-settings.json"
-    if not actual_settings.is_file() or read_safe(actual_settings) != expected_settings:
-        managed_stale = True
-    for hook in MANAGED_HOOKS:
-        src, dst = enforcement / "hooks" / hook, managed_dir / "hooks" / hook
-        if not dst.is_file() or hashlib.sha256(src.read_bytes()).digest() != hashlib.sha256(dst.read_bytes()).digest():
+    active_clis = normalize_clis([getattr(args, "clis", "")]) if getattr(args, "clis", "") else list(ALL_CLIS)
+    if "claude" in active_clis:
+        managed_dir = Path("/Library/Application Support/ClaudeCode") if platform.system() == "Darwin" else Path("/etc/claude-code")
+        managed_stale = False
+        expected_settings = read_safe(enforcement / "managed-settings.json").replace("/etc/claude-code", str(managed_dir))
+        actual_settings = managed_dir / "managed-settings.json"
+        if not actual_settings.is_file() or read_safe(actual_settings) != expected_settings:
             managed_stale = True
-    if managed_stale:
-        owner.append(f"Install or update the managed layer (machine-wide): run {scripts}/install-machine.sh and the sudo lines it prints for {managed_dir}")
+        for hook in MANAGED_HOOKS:
+            src, dst = enforcement / "hooks" / hook, managed_dir / "hooks" / hook
+            if not dst.is_file() or hashlib.sha256(src.read_bytes()).digest() != hashlib.sha256(dst.read_bytes()).digest():
+                managed_stale = True
+        if managed_stale:
+            owner.append(f"Install or update the managed layer (machine-wide): run {scripts}/install-machine.sh and the sudo lines it prints for {managed_dir}")
 
     home = Path.home()
-    if not ((home / ".claude" / "agents" / "standards-reviewer.md").exists() or (home / ".agents" / "agents" / "standards-reviewer.md").exists()):
-        owner.append(f"Link the reviewer agent: run {scripts}/install-machine.sh")
+    bundled_agents = sorted((Path(args.scripts).resolve().parent / "agents").glob("*.md"))
+    missing_agents = [
+        agent.name
+        for agent in bundled_agents
+        if not ((home / ".claude" / "agents" / agent.name).exists() or (home / ".agents" / "agents" / agent.name).exists())
+    ]
+    if missing_agents and ("claude" in active_clis or "antigravity" in active_clis):
+        owner.append(f"Link standard subagent(s) ({', '.join(missing_agents)}): run {scripts}/install-machine.sh")
 
     dirty = args.created_count > 0 or bool(subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True).stdout.strip())
     ahead_res = subprocess.run(["git", "rev-list", "--count", "@{u}..HEAD"], cwd=root, capture_output=True, text=True)
@@ -414,66 +431,84 @@ def cmd_link_into(path: Path, rel: str, title: str, standard: str, check_only: b
     return 1
 
 
-def cmd_link_standard(root: Path, subdir: str, standard: str, title: str, check_only: bool) -> int:
-    target_dir = root / subdir
+def normalize_clis(raw_values: list[str]) -> list[str]:
+    tokens = [part for raw in raw_values for part in re.split(r"[\s,]+", raw.strip().lower()) if part and part != "auto"]
+    selected: list[str] = []
+    for part in tokens:
+        expanded = list(ALL_CLIS) if part == "all" else [CLI_ALIASES.get(part, part)]
+        for canonical in expanded:
+            if canonical not in ALL_CLIS:
+                raise SystemExit(f"unknown cli: {part} (expected one of {', '.join(ALL_CLIS)}, all, auto)")
+            if canonical not in selected:
+                selected.append(canonical)
+    return selected
+
+
+def detect_installed_clis() -> list[str]:
+    home = Path.home()
+    found: list[str] = []
+    checks = (
+        ("antigravity", shutil.which("agy") is not None or shutil.which("gemini") is not None or (home / ".gemini" / "antigravity-cli").exists() or (home / ".gemini" / "config").exists()),
+        ("claude", shutil.which("claude") is not None or (home / ".claude").exists()),
+        ("cursor", shutil.which("cursor") is not None or shutil.which("cursor-agent") is not None or (home / ".cursor").exists()),
+        ("codex", shutil.which("codex") is not None or (home / ".codex").exists()),
+    )
+    for cli, present in checks:
+        if present:
+            found.append(cli)
+    return found or ["antigravity", "claude"]
+
+
+def resolve_clis(root: Path, raw_values: list[str], mode: str) -> list[str]:
+    explicit = normalize_clis(raw_values)
+    if explicit:
+        return explicit
+    repo_clis = root / ".agents" / "clis"
+    if repo_clis.is_file():
+        parsed = normalize_clis(read_safe(repo_clis).splitlines())
+        if parsed:
+            return parsed
+    if mode == "check":
+        inferred: list[str] = []
+        signals = (
+            ("antigravity", (root / ".agents" / "hooks.json").exists() or (root / "GEMINI.md").exists()),
+            ("claude", (root / ".claude").exists() or (root / "CLAUDE.md").exists()),
+            ("cursor", (root / ".cursor").exists()),
+            ("codex", (root / ".codex").exists()),
+            ("copilot", (root / ".github" / "copilot-instructions.md").exists()),
+        )
+        for cli, present in signals:
+            if present:
+                inferred.append(cli)
+        if inferred:
+            return inferred
+    global_clis = Path.home() / ".config" / "agentic-standards" / "clis"
+    if global_clis.is_file():
+        parsed = normalize_clis(read_safe(global_clis).splitlines())
+        if parsed:
+            return parsed
+    return detect_installed_clis()
+
+
+def cmd_link_standard(args: argparse.Namespace) -> int:
+    root = Path(args.root)
+    target_dir = root / args.dir
     if not target_dir.is_dir():
         return 0
-    rel = os.path.relpath(root / ".skills" / standard / "SKILL.md", target_dir)
-    targets = [target_dir / "CLAUDE.md"] + ([target_dir / "AGENTS.md"] if subdir != "." else [])
+    clis = normalize_clis([args.clis]) if args.clis else list(ALL_CLIS)
+    rel = os.path.relpath(root / ".skills" / args.standard / "SKILL.md", target_dir)
+    targets = ([target_dir / "CLAUDE.md"] if "claude" in clis else []) + ([target_dir / "AGENTS.md"] if args.dir != "." else [])
     for file_path in targets:
-        rc = cmd_link_into(file_path, rel, title, standard, check_only)
+        rc = cmd_link_into(file_path, rel, args.title, args.standard, args.check)
         rel_out = os.path.relpath(file_path, root)
         if rc == 2:
-            print(f"missing\t{rel_out} pointer to {standard}")
+            print(f"missing\t{rel_out} pointer to {args.standard}")
         elif rc == 1:
-            print(f"created\t{rel_out} pointer to {standard}")
+            print(f"created\t{rel_out} pointer to {args.standard}")
     return 0
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Project setup and gate audit helpers.")
-    sub = parser.add_subparsers(dest="cmd", required=True)
-
-    p_det = sub.add_parser("detect")
-    p_det.add_argument("--root", default=".")
-
-    p_pop = sub.add_parser("populate-agents")
-    p_pop.add_argument("--root", default=".")
-    p_pop.add_argument("--backend-count", type=int, required=True)
-    p_pop.add_argument("--frontend-count", type=int, required=True)
-
-    p_cur = sub.add_parser("cursor-rule")
-    p_cur.add_argument("--src", required=True)
-    p_cur.add_argument("--dest", required=True)
-    p_cur.add_argument("--desc", required=True)
-
-    p_link = sub.add_parser("link-standard")
-    p_link.add_argument("--root", default=".")
-    p_link.add_argument("--dir", required=True)
-    p_link.add_argument("--standard", required=True)
-    p_link.add_argument("--title", required=True)
-    p_link.add_argument("--check", action="store_true")
-
-    p_audit = sub.add_parser("audit")
-    p_audit.add_argument("--root", default=".")
-    p_audit.add_argument("--mode", choices=("setup", "check"), required=True)
-    p_audit.add_argument("--scripts", required=True)
-    p_audit.add_argument("--enforcement", required=True)
-    p_audit.add_argument("--ecosystems", default="")
-    p_audit.add_argument("--backend", action="append", default=[])
-    p_audit.add_argument("--frontend", action="append", default=[])
-    p_audit.add_argument("--created-count", type=int, default=0)
-
-    args = parser.parse_args()
-    if args.cmd == "detect":
-        return cmd_detect(Path(args.root))
-    if args.cmd == "populate-agents":
-        return cmd_populate_agents(Path(args.root), args.backend_count, args.frontend_count)
-    if args.cmd == "cursor-rule":
-        return cmd_cursor_rule(Path(args.src), Path(args.dest), args.desc)
-    if args.cmd == "link-standard":
-        return cmd_link_standard(Path(args.root), args.dir, args.standard, args.title, args.check)
-
+def cmd_audit(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
     missing: list[str] = []
     owner: list[str] = []
@@ -497,6 +532,62 @@ def main() -> int:
     for item in owner:
         print(f"owner\t{item}")
     return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Project setup and gate audit helpers.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_det = sub.add_parser("detect")
+    p_det.add_argument("--root", default=".")
+
+    p_cli = sub.add_parser("resolve-clis")
+    p_cli.add_argument("--root", default=".")
+    p_cli.add_argument("--mode", choices=("setup", "check"), default="setup")
+    p_cli.add_argument("--cli", action="append", default=[])
+
+    p_pop = sub.add_parser("populate-agents")
+    p_pop.add_argument("--root", default=".")
+    p_pop.add_argument("--backend-count", type=int, required=True)
+    p_pop.add_argument("--frontend-count", type=int, required=True)
+
+    p_cur = sub.add_parser("cursor-rule")
+    p_cur.add_argument("--src", required=True)
+    p_cur.add_argument("--dest", required=True)
+    p_cur.add_argument("--desc", required=True)
+
+    p_link = sub.add_parser("link-standard")
+    p_link.add_argument("--root", default=".")
+    p_link.add_argument("--dir", required=True)
+    p_link.add_argument("--standard", required=True)
+    p_link.add_argument("--title", required=True)
+    p_link.add_argument("--clis", default="")
+    p_link.add_argument("--check", action="store_true")
+
+    p_audit = sub.add_parser("audit")
+    p_audit.add_argument("--root", default=".")
+    p_audit.add_argument("--mode", choices=("setup", "check"), required=True)
+    p_audit.add_argument("--scripts", required=True)
+    p_audit.add_argument("--enforcement", required=True)
+    p_audit.add_argument("--ecosystems", default="")
+    p_audit.add_argument("--clis", default="")
+    p_audit.add_argument("--backend", action="append", default=[])
+    p_audit.add_argument("--frontend", action="append", default=[])
+    p_audit.add_argument("--created-count", type=int, default=0)
+
+    args = parser.parse_args()
+    if args.cmd == "detect":
+        return cmd_detect(Path(args.root))
+    if args.cmd == "resolve-clis":
+        print(",".join(resolve_clis(Path(args.root), args.cli, args.mode)))
+        return 0
+    if args.cmd == "populate-agents":
+        return cmd_populate_agents(Path(args.root), args.backend_count, args.frontend_count)
+    if args.cmd == "cursor-rule":
+        return cmd_cursor_rule(Path(args.src), Path(args.dest), args.desc)
+    if args.cmd == "link-standard":
+        return cmd_link_standard(args)
+    return cmd_audit(args)
 
 
 if __name__ == "__main__":

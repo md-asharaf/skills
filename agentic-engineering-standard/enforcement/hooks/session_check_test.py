@@ -139,6 +139,22 @@ def main() -> int:
             if cli_name != "claude":
                 check("/etc/claude-code" not in cli_out and "Application Support/ClaudeCode" not in cli_out, f"{cli_name} reported claude-only managed drift: got {cli_out!r}")
 
+        lazy_repo = base / "lazy"
+        lazy_repo.mkdir()
+        skills_source = Path(__file__).resolve().parents[3]
+        subprocess.run(["git", "init", "-q"], cwd=lazy_repo, env=CLEAN_ENV, check=True)
+        subprocess.run(
+            ["bash", str(skills_source / "agentic-engineering-standard" / "scripts" / "setup-project.sh"), "--cli", "antigravity", str(lazy_repo)],
+            env=CLEAN_ENV | {"SKILLS_SOURCE": str(skills_source), "HOME": str(home)},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        check(not (lazy_repo / ".claude" / "settings.json").exists(), "antigravity-only setup must not create .claude/settings.json")
+        lazy_out = run_hook(lazy_repo, home, cli="claude")
+        check((lazy_repo / ".claude" / "settings.json").is_file() and (lazy_repo / ".claude" / "agents").is_symlink(), "claude session start must lazily provision gitignored .claude shims")
+        check(not (lazy_repo / "CLAUDE.md").exists() and "Activated local claude shims" in lazy_out, f"lazy shim activation must report without writing tracked CLAUDE.md: got {lazy_out!r}")
+
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{checks - len(failures)}/{checks} passed")

@@ -6,12 +6,20 @@ ENFORCEMENT="${SKILLS_SOURCE}/agentic-engineering-standard/enforcement"
 SCRIPTS="${SKILLS_SOURCE}/agentic-engineering-standard/scripts"
 AUDIT_PY="${SCRIPTS}/audit-project.py"
 MODE="setup"
+SHIMS_ONLY=0
 TARGET_DIR="."
 FORCED_BACKEND=()
 FORCED_FRONTEND=()
+FORCED_CLIS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) MODE="check" ;;
+    --shims-only) SHIMS_ONLY=1 ;;
+    --cli)
+      [ $# -ge 2 ] || { echo "missing value for --cli" >&2; exit 2; }
+      FORCED_CLIS+=("$2")
+      shift
+      ;;
     --backend)
       [ $# -ge 2 ] || { echo "missing value for --backend" >&2; exit 2; }
       FORCED_BACKEND+=("$2")
@@ -41,6 +49,8 @@ if [ ! -d .git ] && ! git rev-parse --git-dir >/dev/null 2>&1; then
     for child in "${CHILD_REPOS[@]}"; do
       args=()
       [ "$MODE" = "check" ] && args+=(--check)
+      [ "$SHIMS_ONLY" -eq 1 ] && args+=(--shims-only)
+      for cli_spec in ${FORCED_CLIS[@]+"${FORCED_CLIS[@]}"}; do args+=(--cli "$cli_spec"); done
       for dir in ${FORCED_BACKEND[@]+"${FORCED_BACKEND[@]}"}; do args+=(--backend "$dir"); done
       for dir in ${FORCED_FRONTEND[@]+"${FORCED_FRONTEND[@]}"}; do args+=(--frontend "$dir"); done
       "$0" "${args[@]}" "$(pwd)/${child}" || child_status=$?
@@ -126,6 +136,24 @@ ensure_symlink() {
 
 ensure_symlink .skills "$SKILLS_SOURCE" ".skills link"
 
+RESOLVE_ARGS=(resolve-clis --root . --mode "$MODE")
+if [ "$SHIMS_ONLY" -eq 1 ] && [ -f .agents/clis ]; then
+  EXISTING_CLIS=$(tr '\n' ',' < .agents/clis)
+  RESOLVE_ARGS+=(--cli "$EXISTING_CLIS")
+fi
+for cli_spec in ${FORCED_CLIS[@]+"${FORCED_CLIS[@]}"}; do RESOLVE_ARGS+=(--cli "$cli_spec"); done
+CLIS_CSV=$(python3 "$AUDIT_PY" "${RESOLVE_ARGS[@]}")
+has_cli() { case ",$CLIS_CSV," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
+
+if [ "$MODE" = "setup" ]; then
+  mkdir -p .agents
+  NEW_CLIS_TEXT=$(printf '%s\n' "${CLIS_CSV//,/$'\n'}")
+  if [ ! -f .agents/clis ] || [ "$(cat .agents/clis)" != "$NEW_CLIS_TEXT" ]; then
+    printf '%s\n' "$NEW_CLIS_TEXT" > .agents/clis
+    CREATED+=(".agents/clis (${CLIS_CSV})")
+  fi
+fi
+
 if [ "$MODE" = "setup" ] && [ -d .agents/skills ]; then
   for existing in .agents/skills/*; do
     [ -L "$existing" ] && [ ! -e "$existing" ] && rm "$existing"
@@ -147,9 +175,37 @@ done
 [ "$agents_skills_missing" -eq 1 ] && MISSING+=(".agents/skills symlink bridge") || true
 [ "$agents_skills_created" -eq 1 ] && CREATED+=(".agents/skills/* -> ../../.skills/*") || true
 
-for bridge in .claude/skills .codex/skills .cursor/skills; do
-  ensure_symlink "$bridge" ../.agents/skills "${bridge} symlink"
+if has_cli claude; then
+  ensure_symlink .claude/skills ../.agents/skills ".claude/skills symlink"
+  ensure_symlink .claude/agents ../.agents/agents ".claude/agents symlink"
+fi
+if has_cli codex; then
+  ensure_symlink .codex/skills ../.agents/skills ".codex/skills symlink"
+fi
+if has_cli cursor; then
+  ensure_symlink .cursor/skills ../.agents/skills ".cursor/skills symlink"
+fi
+
+if [ "$MODE" = "setup" ] && [ -d .agents/agents ]; then
+  for existing in .agents/agents/*; do
+    [ -L "$existing" ] && [ ! -e "$existing" ] && rm "$existing"
+  done
+fi
+agents_def_missing=0
+agents_def_created=0
+for agent_file in "$SKILLS_SOURCE"/agentic-engineering-standard/agents/*.md; do
+  [ -f "$agent_file" ] || continue
+  agent_name=$(basename "$agent_file")
+  rc=0
+  sync_symlink ".agents/agents/${agent_name}" "../../.skills/agentic-engineering-standard/agents/${agent_name}" || rc=$?
+  if [ "$rc" -eq 1 ] || [ "$rc" -eq 3 ]; then
+    agents_def_missing=1
+  elif [ "$rc" -eq 2 ]; then
+    agents_def_created=1
+  fi
 done
+[ "$agents_def_missing" -eq 1 ] && MISSING+=(".agents/agents symlink bridge") || true
+[ "$agents_def_created" -eq 1 ] && CREATED+=(".agents/agents/* -> ../../.skills/agentic-engineering-standard/agents/*") || true
 
 for ignored_entry in '.skills:\.skills/?' '.agents/:\.agents/?' '.claude/:\.claude/?' '.codex/:\.codex/?' '.cursor/:\.cursor/?' '.github/copilot-instructions.md:\.github/copilot-instructions\.md'; do
   ensure_gitignore "${ignored_entry%%:*}" "${ignored_entry#*:}"
@@ -204,13 +260,44 @@ EOF
   python3 "$AUDIT_PY" populate-agents --root . --backend-count "${#BACKEND_DIRS[@]}" --frontend-count "${#FRONTEND_DIRS[@]}"
 fi
 
-create CLAUDE.md <<'EOF' || true
+if has_cli antigravity; then
+  create_from_template .agents/hooks.json "${ENFORCEMENT}/templates/antigravity-hooks.json" || true
+fi
+if has_cli claude; then
+  create_from_template .claude/settings.json "${ENFORCEMENT}/templates/claude-settings.json" || true
+fi
+if has_cli cursor; then
+  create_from_template .cursor/hooks.json "${ENFORCEMENT}/templates/cursor-hooks.json" || true
+fi
+
+if [ "$SHIMS_ONLY" -eq 1 ]; then
+  if has_cli antigravity && [ ${#BACKEND_DIRS[@]} -gt 0 ]; then
+    create_from_template .agents/rules/backend-data.md "${ENFORCEMENT}/templates/rules-backend-data.md" || true
+    create_from_template .agents/rules/backend-api.md "${ENFORCEMENT}/templates/rules-backend-api.md" || true
+  fi
+  if has_cli antigravity && [ ${#FRONTEND_DIRS[@]} -gt 0 ]; then
+    create_from_template .agents/rules/frontend-ui.md "${ENFORCEMENT}/templates/rules-frontend-ui.md" || true
+  fi
+  if has_cli cursor && [ ${#BACKEND_DIRS[@]} -gt 0 ]; then
+    create_cursor_rule .cursor/rules/backend-data.mdc "Backend persistence and migration rules" "${ENFORCEMENT}/templates/rules-backend-data.md"
+    create_cursor_rule .cursor/rules/backend-api.mdc "Backend transport, service and API rules" "${ENFORCEMENT}/templates/rules-backend-api.md"
+  fi
+  if has_cli cursor && [ ${#FRONTEND_DIRS[@]} -gt 0 ]; then
+    create_cursor_rule .cursor/rules/frontend-ui.mdc "Frontend UI primitives, tokens, states and a11y rules" "${ENFORCEMENT}/templates/rules-frontend-ui.md"
+  fi
+  echo "Synced local CLI shims (${CLIS_CSV}) in $(pwd): ${#CREATED[@]} created"
+  exit 0
+fi
+
+if has_cli claude; then
+  create CLAUDE.md <<'EOF' || true
 @AGENTS.md
 
 # Claude Code in this repository
 
 Rules: `AGENTS.md`, `SPEC.md` and `.skills/` rule packs. Enforcement: `.skills/agentic-engineering-standard/enforcement/README.md`.
 EOF
+fi
 
 DOMAIN_POINTERS=""
 [ ${#BACKEND_DIRS[@]} -gt 0 ] && DOMAIN_POINTERS="${DOMAIN_POINTERS} Server code also follows .skills/backend-engineering-standard/SKILL.md."
@@ -223,29 +310,31 @@ GEMINI_EXTRA=""
 [ ${#FRONTEND_DIRS[@]} -gt 0 ] && GEMINI_EXTRA="${GEMINI_EXTRA}- UI code: \`.skills/frontend-engineering-standard/SKILL.md\`\n"
 [ "$IS_WORKSPACE" -eq 1 ] && GEMINI_EXTRA="${GEMINI_EXTRA}- Monorepo layout: \`.skills/monorepo-engineering-standard/SKILL.md\`\n"
 
-create GEMINI.md <<EOF || true
+if has_cli antigravity; then
+  create GEMINI.md <<EOF || true
 @AGENTS.md
 @.skills/agentic-engineering-standard/HARD-RULES.md
 
 Read the matching index & atomic \`rules/*.md\` files before editing (never inline-expand full manuals with \`@\`):
 $(printf '%b' "$GEMINI_EXTRA")- Before commit: \`.skills/agentic-engineering-standard/enforcement/REVIEW.md\`
 EOF
+fi
 
-create .github/copilot-instructions.md <<EOF || true
+if has_cli copilot; then
+  create .github/copilot-instructions.md <<EOF || true
 ${POINTER}
 EOF
+fi
 
-create .cursor/rules/standards.mdc <<EOF || true
+if has_cli cursor; then
+  create .cursor/rules/standards.mdc <<EOF || true
 ---
 description: Owner standards for every change
 alwaysApply: true
 ---
 ${POINTER}
 EOF
-
-create_from_template .agents/hooks.json "${ENFORCEMENT}/templates/antigravity-hooks.json" || true
-create_from_template .claude/settings.json "${ENFORCEMENT}/templates/claude-settings.json" || true
-create_from_template .cursor/hooks.json "${ENFORCEMENT}/templates/cursor-hooks.json" || true
+fi
 
 while IFS= read -r hook_err; do
   if [ -n "$hook_err" ]; then
@@ -277,20 +366,24 @@ require_pointer() {
 require_pointer AGENTS.md "SPEC.md"
 require_pointer AGENTS.md ".skills/agentic-engineering-standard/HARD-RULES.md"
 require_pointer AGENTS.md ".skills/agentic-engineering-standard/enforcement/REVIEW.md"
-require_pointer CLAUDE.md "@AGENTS.md"
-require_pointer GEMINI.md "@AGENTS.md"
-require_pointer .cursor/rules/standards.mdc "alwaysApply: true"
+has_cli claude && require_pointer CLAUDE.md "@AGENTS.md" || true
+has_cli antigravity && require_pointer GEMINI.md "@AGENTS.md" || true
+has_cli cursor && require_pointer .cursor/rules/standards.mdc "alwaysApply: true" || true
 if [ ${#BACKEND_DIRS[@]} -gt 0 ]; then
-  ensure_domain_pointer GEMINI.md ".skills/backend-engineering-standard/SKILL.md" "- Server code: \`.skills/backend-engineering-standard/SKILL.md\`"
-  ensure_domain_pointer .github/copilot-instructions.md ".skills/backend-engineering-standard/SKILL.md" "Server code also follows .skills/backend-engineering-standard/SKILL.md (read matching rules/*.md before the first edit)."
-  ensure_domain_pointer .cursor/rules/standards.mdc ".skills/backend-engineering-standard/SKILL.md" "Server code also follows .skills/backend-engineering-standard/SKILL.md (read matching rules/*.md before the first edit)."
+  has_cli antigravity && ensure_domain_pointer GEMINI.md ".skills/backend-engineering-standard/SKILL.md" "- Server code: \`.skills/backend-engineering-standard/SKILL.md\`" || true
+  has_cli copilot && ensure_domain_pointer .github/copilot-instructions.md ".skills/backend-engineering-standard/SKILL.md" "Server code also follows .skills/backend-engineering-standard/SKILL.md (read matching rules/*.md before the first edit)." || true
+  has_cli cursor && ensure_domain_pointer .cursor/rules/standards.mdc ".skills/backend-engineering-standard/SKILL.md" "Server code also follows .skills/backend-engineering-standard/SKILL.md (read matching rules/*.md before the first edit)." || true
 fi
 if [ ${#FRONTEND_DIRS[@]} -gt 0 ]; then
-  ensure_domain_pointer GEMINI.md ".skills/frontend-engineering-standard/SKILL.md" "- UI code: \`.skills/frontend-engineering-standard/SKILL.md\`"
-  ensure_domain_pointer .github/copilot-instructions.md ".skills/frontend-engineering-standard/SKILL.md" "UI code follows .skills/frontend-engineering-standard/SKILL.md (read matching rules/*.md before the first edit)."
-  ensure_domain_pointer .cursor/rules/standards.mdc ".skills/frontend-engineering-standard/SKILL.md" "UI code follows .skills/frontend-engineering-standard/SKILL.md (read matching rules/*.md before the first edit)."
+  has_cli antigravity && ensure_domain_pointer GEMINI.md ".skills/frontend-engineering-standard/SKILL.md" "- UI code: \`.skills/frontend-engineering-standard/SKILL.md\`" || true
+  has_cli copilot && ensure_domain_pointer .github/copilot-instructions.md ".skills/frontend-engineering-standard/SKILL.md" "UI code follows .skills/frontend-engineering-standard/SKILL.md (read matching rules/*.md before the first edit)." || true
+  has_cli cursor && ensure_domain_pointer .cursor/rules/standards.mdc ".skills/frontend-engineering-standard/SKILL.md" "UI code follows .skills/frontend-engineering-standard/SKILL.md (read matching rules/*.md before the first edit)." || true
 fi
-for ptr_file in GEMINI.md .github/copilot-instructions.md .cursor/rules/standards.mdc; do
+ACTIVE_POINTER_FILES=()
+has_cli antigravity && ACTIVE_POINTER_FILES+=(GEMINI.md)
+has_cli copilot && ACTIVE_POINTER_FILES+=(.github/copilot-instructions.md)
+has_cli cursor && ACTIVE_POINTER_FILES+=(.cursor/rules/standards.mdc)
+for ptr_file in ${ACTIVE_POINTER_FILES[@]+"${ACTIVE_POINTER_FILES[@]}"}; do
   for ptr_text in AGENTS.md HARD-RULES.md .skills/agentic-engineering-standard/enforcement/REVIEW.md; do
     require_pointer "$ptr_file" "$ptr_text"
   done
@@ -393,6 +486,22 @@ fi
 if [ ! -f scripts/checks/semgrep.yml ]; then
   if [ "$MODE" = "check" ]; then MISSING+=("scripts/checks/semgrep.yml (AST architecture/security rules)"); else mkdir -p scripts/checks; cp "${ENFORCEMENT}/templates/semgrep.yml" scripts/checks/semgrep.yml; CREATED+=("scripts/checks/semgrep.yml"); fi
 fi
+if [ "$MODE" = "setup" ]; then
+  if create_from_template scripts/gates.sh "${ENFORCEMENT}/templates/gates.sh"; then
+    chmod +x scripts/gates.sh
+  fi
+  if [ ! -f cspell.json ] && [ ! -f .cspell.json ] && ! ls cspell.config.* >/dev/null 2>&1; then
+    create_from_template cspell.json "${ENFORCEMENT}/templates/cspell.json" || true
+  fi
+  if [ -d .git/hooks ] && [ ! -d .husky ] && [ ! -f lefthook.yml ] && [ ! -f lefthook.yaml ] && [ ! -f .pre-commit-config.yaml ]; then
+    if create_from_template .git/hooks/pre-commit "${ENFORCEMENT}/templates/pre-commit"; then
+      chmod +x .git/hooks/pre-commit
+    fi
+    if create_from_template .git/hooks/commit-msg "${ENFORCEMENT}/templates/commit-msg"; then
+      chmod +x .git/hooks/commit-msg
+    fi
+  fi
+fi
 
 for dir in docs/designs docs/reports; do
   if [ ! -d "$dir" ]; then
@@ -401,7 +510,7 @@ for dir in docs/designs docs/reports; do
 done
 
 link_standard() {
-  local args=(link-standard --root . --dir "$1" --standard "$2" --title "$3")
+  local args=(link-standard --root . --dir "$1" --standard "$2" --title "$3" --clis "$CLIS_CSV")
   if [ "$MODE" = "check" ]; then args+=(--check); fi
   while IFS=$'\t' read -r kind val; do
     if [ "$kind" = "missing" ]; then
@@ -425,10 +534,14 @@ for dir in ${BACKEND_DIRS[@]+"${BACKEND_DIRS[@]}"}; do
   fi
 done
 if [ ${#BACKEND_DIRS[@]} -gt 0 ]; then
-  create_from_template .agents/rules/backend-data.md "${ENFORCEMENT}/templates/rules-backend-data.md" || true
-  create_from_template .agents/rules/backend-api.md "${ENFORCEMENT}/templates/rules-backend-api.md" || true
-  create_cursor_rule .cursor/rules/backend-data.mdc "Backend persistence and migration rules" "${ENFORCEMENT}/templates/rules-backend-data.md"
-  create_cursor_rule .cursor/rules/backend-api.mdc "Backend transport, service and API rules" "${ENFORCEMENT}/templates/rules-backend-api.md"
+  if has_cli antigravity; then
+    create_from_template .agents/rules/backend-data.md "${ENFORCEMENT}/templates/rules-backend-data.md" || true
+    create_from_template .agents/rules/backend-api.md "${ENFORCEMENT}/templates/rules-backend-api.md" || true
+  fi
+  if has_cli cursor; then
+    create_cursor_rule .cursor/rules/backend-data.mdc "Backend persistence and migration rules" "${ENFORCEMENT}/templates/rules-backend-data.md"
+    create_cursor_rule .cursor/rules/backend-api.mdc "Backend transport, service and API rules" "${ENFORCEMENT}/templates/rules-backend-api.md"
+  fi
 fi
 for dir in ${FRONTEND_DIRS[@]+"${FRONTEND_DIRS[@]}"}; do
   if [ -n "$dir" ]; then
@@ -436,14 +549,18 @@ for dir in ${FRONTEND_DIRS[@]+"${FRONTEND_DIRS[@]}"}; do
   fi
 done
 if [ ${#FRONTEND_DIRS[@]} -gt 0 ]; then
-  create_from_template .agents/rules/frontend-ui.md "${ENFORCEMENT}/templates/rules-frontend-ui.md" || true
-  create_cursor_rule .cursor/rules/frontend-ui.mdc "Frontend UI primitives, tokens, states and a11y rules" "${ENFORCEMENT}/templates/rules-frontend-ui.md"
+  if has_cli antigravity; then
+    create_from_template .agents/rules/frontend-ui.md "${ENFORCEMENT}/templates/rules-frontend-ui.md" || true
+  fi
+  if has_cli cursor; then
+    create_cursor_rule .cursor/rules/frontend-ui.mdc "Frontend UI primitives, tokens, states and a11y rules" "${ENFORCEMENT}/templates/rules-frontend-ui.md"
+  fi
 fi
 if [ "$IS_WORKSPACE" -eq 1 ]; then
   link_standard . monorepo-engineering-standard "Repository rules"
 fi
 
-AUDIT_ARGS=(audit --root . --mode "$MODE" --scripts "$SCRIPTS" --enforcement "$ENFORCEMENT" --ecosystems "$ECOSYSTEMS" --created-count "${#CREATED[@]}")
+AUDIT_ARGS=(audit --root . --mode "$MODE" --scripts "$SCRIPTS" --enforcement "$ENFORCEMENT" --ecosystems "$ECOSYSTEMS" --clis "$CLIS_CSV" --created-count "${#CREATED[@]}")
 for dir in ${BACKEND_DIRS[@]+"${BACKEND_DIRS[@]}"}; do AUDIT_ARGS+=(--backend "$dir"); done
 for dir in ${FRONTEND_DIRS[@]+"${FRONTEND_DIRS[@]}"}; do AUDIT_ARGS+=(--frontend "$dir"); done
 while IFS=$'\t' read -r kind val; do
@@ -455,7 +572,7 @@ while IFS=$'\t' read -r kind val; do
   esac
 done < <(python3 "$AUDIT_PY" "${AUDIT_ARGS[@]}")
 
-echo "Project setup report ($(pwd), mode: ${MODE})"
+echo "Project setup report ($(pwd), mode: ${MODE}, clis: ${CLIS_CSV})"
 echo "Detected: ${ECOSYSTEMS}; server parts: ${BACKEND_DIRS[*]:-none}; UI parts: ${FRONTEND_DIRS[*]:-none}"
 echo
 echo "Created (${#CREATED[@]}):"

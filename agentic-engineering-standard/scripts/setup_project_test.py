@@ -5,6 +5,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("setup-project.sh")
@@ -14,7 +15,7 @@ TASK = "# Active Task State\n\n## 1. Goal\nx\n## 2. Active Task\nx\n## 3. Queued
 CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
-def run(files: dict[str, str], check: bool = True) -> tuple[int, str]:
+def run(files: dict[str, str], check: bool = True, cli: str | None = None) -> tuple[int, str]:
     with tempfile.TemporaryDirectory() as root:
         subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
         for name, body in files.items():
@@ -25,6 +26,8 @@ def run(files: dict[str, str], check: bool = True) -> tuple[int, str]:
         command = ["bash", str(SCRIPT)]
         if check:
             command.append("--check")
+        if cli:
+            command.extend(["--cli", cli])
         command.append(root)
         result = subprocess.run(
             command,
@@ -35,7 +38,7 @@ def run(files: dict[str, str], check: bool = True) -> tuple[int, str]:
         return result.returncode, result.stdout
 
 
-def created_pointers(initial_files: dict[str, str] | None = None) -> tuple[int, str, dict[str, str]]:
+def created_pointers(initial_files: dict[str, str] | None = None, cli: str = "all") -> tuple[int, str, dict[str, str]]:
     with tempfile.TemporaryDirectory() as root:
         subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
         for name, body in (initial_files or {}).items():
@@ -43,18 +46,22 @@ def created_pointers(initial_files: dict[str, str] | None = None) -> tuple[int, 
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(body)
         environment = CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root}
+        command = ["bash", str(SCRIPT)]
+        if cli:
+            command.extend(["--cli", cli])
+        command.append(root)
         result = subprocess.run(
-            ["bash", str(SCRIPT), root],
+            command,
             capture_output=True,
             text=True,
             env=environment,
         )
         files = {
             "AGENTS.md": Path(root, "AGENTS.md").read_text(),
-            "CLAUDE.md": Path(root, "CLAUDE.md").read_text(),
-            "GEMINI.md": Path(root, "GEMINI.md").read_text(),
-            ".github/copilot-instructions.md": Path(root, ".github/copilot-instructions.md").read_text(),
-            ".cursor/rules/standards.mdc": Path(root, ".cursor/rules/standards.mdc").read_text(),
+            "CLAUDE.md": Path(root, "CLAUDE.md").read_text() if Path(root, "CLAUDE.md").is_file() else "",
+            "GEMINI.md": Path(root, "GEMINI.md").read_text() if Path(root, "GEMINI.md").is_file() else "",
+            ".github/copilot-instructions.md": Path(root, ".github/copilot-instructions.md").read_text() if Path(root, ".github/copilot-instructions.md").is_file() else "",
+            ".cursor/rules/standards.mdc": Path(root, ".cursor/rules/standards.mdc").read_text() if Path(root, ".cursor/rules/standards.mdc").is_file() else "",
             ".agents/hooks.json": Path(root, ".agents/hooks.json").read_text() if Path(root, ".agents/hooks.json").is_file() else "",
             ".claude/settings.json": Path(root, ".claude/settings.json").read_text() if Path(root, ".claude/settings.json").is_file() else "",
             ".cursor/hooks.json": Path(root, ".cursor/hooks.json").read_text() if Path(root, ".cursor/hooks.json").is_file() else "",
@@ -63,10 +70,16 @@ def created_pointers(initial_files: dict[str, str] | None = None) -> tuple[int, 
             ".cursor/rules/backend-data.mdc": Path(root, ".cursor/rules/backend-data.mdc").read_text() if Path(root, ".cursor/rules/backend-data.mdc").is_file() else "",
             ".cursor/rules/frontend-ui.mdc": Path(root, ".cursor/rules/frontend-ui.mdc").read_text() if Path(root, ".cursor/rules/frontend-ui.mdc").is_file() else "",
             ".gitignore": Path(root, ".gitignore").read_text() if Path(root, ".gitignore").is_file() else "",
+            "cspell.json": Path(root, "cspell.json").read_text() if Path(root, "cspell.json").is_file() else "",
+            "scripts/gates.sh": Path(root, "scripts/gates.sh").read_text() if Path(root, "scripts/gates.sh").is_file() else "",
             "claude_skills_target": os.readlink(Path(root, ".claude/skills")) if Path(root, ".claude/skills").is_symlink() else "",
+            "claude_agents_target": os.readlink(Path(root, ".claude/agents")) if Path(root, ".claude/agents").is_symlink() else "",
             "codex_skills_target": os.readlink(Path(root, ".codex/skills")) if Path(root, ".codex/skills").is_symlink() else "",
             "cursor_skills_target": os.readlink(Path(root, ".cursor/skills")) if Path(root, ".cursor/skills").is_symlink() else "",
             "agents_skill_target": os.readlink(Path(root, ".agents/skills/agentic-engineering-standard")) if Path(root, ".agents/skills/agentic-engineering-standard").is_symlink() else "",
+            "agents_reviewer_target": os.readlink(Path(root, ".agents/agents/standards-reviewer.md")) if Path(root, ".agents/agents/standards-reviewer.md").is_symlink() else "",
+            "agents_researcher_target": os.readlink(Path(root, ".agents/agents/codebase-researcher.md")) if Path(root, ".agents/agents/codebase-researcher.md").is_symlink() else "",
+            "agents_verifier_target": os.readlink(Path(root, ".agents/agents/runtime-qa-verifier.md")) if Path(root, ".agents/agents/runtime-qa-verifier.md").is_symlink() else "",
         }
     return result.returncode, result.stdout, files
 
@@ -76,7 +89,7 @@ def verify_generated_hooks() -> list[str]:
     with tempfile.TemporaryDirectory() as root:
         subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
         environment = CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root}
-        subprocess.run(["bash", str(SCRIPT), root], capture_output=True, text=True, env=environment, check=True)
+        subprocess.run(["bash", str(SCRIPT), "--cli", "all", root], capture_output=True, text=True, env=environment, check=True)
         agy_cfg = json.loads(Path(root, ".agents/hooks.json").read_text())["agentic-engineering-standard"]
         agy_pre = agy_cfg["PreToolUse"][0]["hooks"][0]["command"]
         agy_post = agy_cfg["PostToolUse"][0]["hooks"][0]["command"]
@@ -334,6 +347,84 @@ def detect_profile(files: dict[str, str]) -> tuple[set[str], set[str]]:
         return DETECTOR["classify"](Path(root))
 
 
+def verify_selective_cli_and_scaffold() -> list[str]:
+    issues: list[str] = []
+    with tempfile.TemporaryDirectory() as root:
+        subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
+        env = CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root}
+        Path(root, "apps/api").mkdir(parents=True)
+        Path(root, "apps/api/package.json").write_text('{"dependencies":{"express":"1","typescript":"1"}}\n')
+        subprocess.run(["bash", str(SCRIPT), "--cli", "antigravity", root], capture_output=True, text=True, env=env, check=True)
+        for absent in (".claude", ".codex", ".cursor", ".github/copilot-instructions.md", "CLAUDE.md", "apps/api/CLAUDE.md"):
+            if (Path(root) / absent).exists():
+                issues.append(f"antigravity-only setup created unexpected {absent}")
+        for present in ("AGENTS.md", "GEMINI.md", "apps/api/AGENTS.md", ".agents/hooks.json", "cspell.json", "scripts/gates.sh", ".git/hooks/pre-commit", ".git/hooks/commit-msg"):
+            if not (Path(root) / present).exists():
+                issues.append(f"antigravity-only setup missing {present}")
+        cspell_data = json.loads((Path(root) / "cspell.json").read_text())
+        if not cspell_data.get("flagWords"):
+            issues.append("auto-scaffolded cspell.json missing flagWords")
+        bad_msg = Path(root, "bad_msg.txt")
+        bad_msg.write_text("wip\n")
+        good_msg = Path(root, "good_msg.txt")
+        good_msg.write_text("feat: add selective cli setup\n")
+        if subprocess.run([str(Path(root) / ".git/hooks/commit-msg"), str(bad_msg)], capture_output=True).returncode == 0:
+            issues.append("auto-installed commit-msg hook accepted non-conventional message")
+        if subprocess.run([str(Path(root) / ".git/hooks/commit-msg"), str(good_msg)], capture_output=True).returncode != 0:
+            issues.append("auto-installed commit-msg hook rejected valid conventional commit")
+        bad_msg.unlink()
+        good_msg.unlink()
+        Path(root, "scripts/gates.sh").write_text(
+            "#!/usr/bin/env bash\n"
+            "case \"${1:-staged}\" in\n"
+            "  staged)\n"
+            "    gitleaks git --staged\n"
+            "    python3 scripts/checks/check-rules.py --staged\n"
+            "    npx cspell --no-progress .\n"
+            "    npm test\n"
+            "    ;;\n"
+            "  ci)\n"
+            "    python3 scripts/checks/check-rules.py\n"
+            "    npx cspell --no-progress .\n"
+            "    npm test\n"
+            "    ;;\n"
+            "esac\n"
+        )
+        Path(root, "scripts/gates.sh").chmod(0o755)
+        Path(root, ".eslintrc.json").write_text('{"note":"no-floating-promises complexity"}\n')
+        Path(root, "tsconfig.json").write_text('{"compilerOptions":{"strict":true}}\n')
+        Path(root, ".github/workflows").mkdir(parents=True)
+        Path(root, ".github/workflows/verify.yml").write_text("name: verify\njobs:\n  v:\n    steps:\n      - run: gitleaks git .\n      - run: ./scripts/gates.sh ci\n")
+        chk = subprocess.run(["bash", str(SCRIPT), "--check", root], capture_output=True, text=True, env=env)
+        if chk.returncode != 0:
+            issues.append(f"selective antigravity --check failed unexpectedly: {chk.stdout}")
+    return issues
+
+
+def run_parallel_batches(cases: list[tuple[str, dict[str, str], str, bool]], modes: list[str]) -> tuple[dict[int, tuple[int, str]], dict[str, tuple[int, str]], tuple[int, str], dict[str, tuple[int, str]]]:
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        case_futs = {idx: pool.submit(run, files) for idx, (_n, files, _e, _s) in enumerate(cases)}
+        mode_futs = {mode: pool.submit(configured_setup_check, mode) for mode in modes}
+        all_fut = pool.submit(run, {}, True, "all")
+        extra_specs = {
+            "local_only": ({".gitignore": "*.md\n", "AGENTS.md": "rules\n", "TASK.md": TASK}, True, None),
+            "nonweb_ptrs": (None, False, "all"),
+            "mypy": ({"requirements.txt": "fastapi\n", "mypy.ini": "[mypy]\n"}, True, None),
+            "ts_missing": ({"package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n'}, True, None),
+            "fe_missing": ({"apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n'}, True, None),
+            "mig_missing": ({"apps/api/drizzle/0001.sql": "CREATE TABLE x (id INT);\n", "scripts/gates.sh": "#!/bin/sh\necho ok\n"}, True, None),
+            "ruby_ok": ({"Gemfile": "source 'https://rubygems.org'\n", ".rubocop.yml": "AllCops:\n"}, True, None),
+            "swift_ok": ({"Package.swift": "let package = Package(name: \"CLI\")\n", ".swiftlint.yml": "strict: true\n"}, True, None),
+            "parent_ign": ({".gitignore": ".skills\n.agents/\n.claude/\n.codex/\n.cursor/\nCLAUDE.md\nGEMINI.md\n.github/copilot-instructions.md\n", "AGENTS.md": "rules\n", "CLAUDE.md": "@AGENTS.md\n", "GEMINI.md": "@AGENTS.md\n", ".github/copilot-instructions.md": "AGENTS.md\n", ".claude/settings.json": "{}\n", ".agents/hooks.json": "{}\n", "TASK.md": TASK}, True, "all"),
+        }
+        extra_futs = {k: pool.submit(run, f, c, cli) for k, (f, c, cli) in extra_specs.items() if k != "nonweb_ptrs"}
+        case_res = {idx: fut.result() for idx, fut in case_futs.items()}
+        mode_res = {mode: fut.result() for mode, fut in mode_futs.items()}
+        all_res = all_fut.result()
+        extra_res = {k: fut.result() for k, fut in extra_futs.items()}
+    return case_res, mode_res, all_res, extra_res
+
+
 def main() -> int:
     cases = [
         (
@@ -427,17 +518,49 @@ def main() -> int:
         if not cond:
             failures.append(msg)
 
-    for name, files, expected_text, should_be_present in cases:
-        status, output = run(files)
-        check(status != 0 and (expected_text in output) == should_be_present, f"{name}: exit {status}, expected presence {should_be_present} for '{expected_text}'")
-    status, output = run({})
+    modes = [
+        "inert",
+        "staged-only-secret",
+        "decoy",
+        "missing-cspell-gate",
+        "empty-gates",
+        "valid",
+        "run-bounded",
+        "split-ci",
+        "split-ci-partial",
+        "split-ci-mismatch",
+        "differing-rules",
+        "jenkins",
+    ]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        ptr_fut = pool.submit(created_pointers)
+        fs_fut = pool.submit(
+            created_pointers,
+            {
+                "apps/api/package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n',
+                "apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n',
+            },
+        )
+        ms_fut = pool.submit(created_pointers, {"pnpm-workspace.yaml": "packages:\n  - 'apps/*'\n"})
+        hooks_fut = pool.submit(verify_generated_hooks)
+        sel_fut = pool.submit(verify_selective_cli_and_scaffold)
+        case_res, mode_res, (status, output), extra_res = run_parallel_batches(cases, modes)
+        status_ptr, _, pointers = ptr_fut.result()
+        fs_status, _, fs_pointers = fs_fut.result()
+        ms_status, _, ms_pointers = ms_fut.result()
+        hook_issues = hooks_fut.result()
+        sel_issues = sel_fut.result()
+
+    for idx, (name, _files, expected_text, should_be_present) in enumerate(cases):
+        c_status, c_output = case_res[idx]
+        check(c_status != 0 and (expected_text in c_output) == should_be_present, f"{name}: exit {c_status}, expected presence {should_be_present} for '{expected_text}'")
     check(status != 0 and "setup check failed" in output.lower(), f"missing controls: expected a failing check, got exit {status}")
     check("unverified stack" not in output and "unverified application profile" not in output, "non-web repo: must not emit unverified stack or app profile errors")
-    for path in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/standards.mdc", ".agents/hooks.json", ".claude/settings.json", ".cursor/hooks.json", ".agents/skills", ".claude/skills", ".codex/skills", ".cursor/skills"):
+    for path in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/standards.mdc", ".agents/hooks.json", ".claude/settings.json", ".cursor/hooks.json", ".agents/skills", ".agents/agents", ".claude/skills", ".claude/agents", ".codex/skills", ".cursor/skills"):
         check(path in output, f"missing pointer: expected {path} in the setup report")
-    _, output = run({".gitignore": "*.md\n", "AGENTS.md": "rules\n", "TASK.md": TASK})
+    _, output = extra_res["local_only"]
     check("cross-device continuity is unverified" in output, "local-only files: expected an explicit unverified sharing warning")
-    status, _, pointers = created_pointers()
+    status = status_ptr
     check(status == 0, f"pointer creation: expected setup mode to complete, got exit {status}")
     check("HARD-RULES.md" in pointers["AGENTS.md"] and "enforcement/REVIEW.md" in pointers["AGENTS.md"], "AGENTS pointer: expected standard and review links")
     check("<fill in as the project grows>" in pointers["AGENTS.md"], "non-web AGENTS.md should keep generic pattern placeholder")
@@ -453,10 +576,6 @@ def main() -> int:
     check("backend-engineering-standard" not in pointers[".cursor/rules/standards.mdc"] and "frontend-engineering-standard" not in pointers[".cursor/rules/standards.mdc"], "non-web Cursor pointer: must omit unused domain links")
     check("enforcement/REVIEW.md" in pointers[".cursor/rules/standards.mdc"], "Cursor pointer: expected the review checklist")
     check(not pointers[".agents/rules/backend-data.md"] and not pointers[".agents/rules/frontend-ui.md"], "non-web repo must not create backend/frontend glob rules")
-    fs_status, _, fs_pointers = created_pointers({
-        "apps/api/package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n',
-        "apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n',
-    })
     check(fs_status == 0, f"fullstack pointer creation: expected setup mode to complete, got exit {fs_status}")
     check("trigger: glob" in fs_pointers[".agents/rules/backend-data.md"] and "trigger: glob" in fs_pointers[".agents/rules/frontend-ui.md"], "fullstack setup must create glob-triggered .agents/rules")
     check("alwaysApply: false" in fs_pointers[".cursor/rules/backend-data.mdc"] and "alwaysApply: false" in fs_pointers[".cursor/rules/frontend-ui.mdc"], "fullstack setup must create glob-triggered .cursor/rules")
@@ -468,7 +587,11 @@ def main() -> int:
             f"fullstack {target_file}: expected backend and frontend links",
         )
     check(pointers["agents_skill_target"] == "../../.skills/agentic-engineering-standard", f"agents skills bridge: got {pointers['agents_skill_target']!r}")
+    check(pointers["agents_reviewer_target"] == "../../.skills/agentic-engineering-standard/agents/standards-reviewer.md", f"agents reviewer bridge: got {pointers['agents_reviewer_target']!r}")
+    check(pointers["agents_researcher_target"] == "../../.skills/agentic-engineering-standard/agents/codebase-researcher.md", f"agents researcher bridge: got {pointers['agents_researcher_target']!r}")
+    check(pointers["agents_verifier_target"] == "../../.skills/agentic-engineering-standard/agents/runtime-qa-verifier.md", f"agents verifier bridge: got {pointers['agents_verifier_target']!r}")
     check(pointers["claude_skills_target"] == "../.agents/skills", f"claude skills bridge: got {pointers['claude_skills_target']!r}")
+    check(pointers["claude_agents_target"] == "../.agents/agents", f"claude agents bridge: got {pointers['claude_agents_target']!r}")
     check(pointers["codex_skills_target"] == "../.agents/skills", f"codex skills bridge: got {pointers['codex_skills_target']!r}")
     check(pointers["cursor_skills_target"] == "../.agents/skills", f"cursor skills bridge: got {pointers['cursor_skills_target']!r}")
     for ignored in (".skills", ".agents/", ".claude/", ".codex/", ".cursor/", ".github/copilot-instructions.md"):
@@ -532,60 +655,50 @@ def main() -> int:
     for path, body, expected, extra_files in incomplete_pointers:
         status, output = run({path: body, **extra_files})
         check(status != 0 and path in output and expected in output, f"existing incomplete pointer: {path} should report missing {expected}")
-    status, output = configured_setup_check("inert")
+    status, output = mode_res["inert"]
     check(status != 0 and "pre-commit hook does not run scripts/gates.sh staged" in output, "inert pre-commit hook: expected setup check failure")
     check("commit-msg hook is inert" in output, "inert commit-msg hook: expected setup check failure")
     check("CI does not run scripts/gates.sh ci" in output, "inert CI workflow: expected setup check failure")
     check("scripts/gates.sh is missing staged or ci modes" in output, "inert gate runner: expected setup check failure")
-    status, output = configured_setup_check("staged-only-secret")
+    status, output = mode_res["staged-only-secret"]
     check(status != 0 and "CI does not run gitleaks git" in output, "staged-only gitleaks in gates.sh must not satisfy CI secret scan")
-    status, output = configured_setup_check("decoy")
+    status, output = mode_res["decoy"]
     check(status != 0 and "scripts/gates.sh staged mode does not run gitleaks git --staged" in output, "decoy gate commands: expected setup check failure")
     check("pre-commit hook does not run scripts/gates.sh staged" in output, "decoy hook command: expected setup check failure")
     check("CI does not run scripts/gates.sh ci" in output and "CI does not run gitleaks git" in output, "decoy CI commands: expected setup check failure")
-    status, output = configured_setup_check("missing-cspell-gate")
+    status, output = mode_res["missing-cspell-gate"]
     check(status != 0 and "scripts/gates.sh does not run cspell" in output, f"missing cspell in gates.sh must fail: {output}")
-    status, output = configured_setup_check("empty-gates")
+    status, output = mode_res["empty-gates"]
     check(status != 0 and "scripts/gates.sh does not run any test or toolchain gate" in output, f"empty gates.sh without tests/lint must fail: {output}")
-    status, output = run({"requirements.txt": "fastapi\n", "mypy.ini": "[mypy]\n"})
+    status, output = extra_res["mypy"]
     check(status != 0 and "python: mypy/pyright config must enable strict mode" in output, f"non-strict mypy.ini must fail: {output}")
-    status, output = run({"package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n'})
+    status, output = extra_res["ts_missing"]
     check(status != 0 and "typescript: tsconfig strict: true" in output and "complexity or function-size lint rule" in output, f"missing TS strict/complexity must fail: {output}")
-    status, output = run({"apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n'})
+    status, output = extra_res["fe_missing"]
     check(status != 0 and "frontend: accessibility or token lint" in output and "frontend: UI state, accessibility, or viewport test runner" in output, f"frontend without a11y/token/UI tests must fail: {output}")
-    status, output = run({"apps/api/drizzle/0001.sql": "CREATE TABLE x (id INT);\n", "scripts/gates.sh": "#!/bin/sh\necho ok\n"})
+    status, output = extra_res["mig_missing"]
     check(status != 0 and "migrations: drift or destructive-DDL check" in output, f"migrations without drift check must fail: {output}")
-    status, output = configured_setup_check("valid")
+    status, output = mode_res["valid"]
     check(status == 0 and "Setup check passed" in output, f"configured gates: expected setup check success, got exit {status}")
-    status, output = configured_setup_check("run-bounded")
+    status, output = mode_res["run-bounded"]
     check(status == 0 and "Setup check passed" in output, f"run_bounded gates: expected setup check success, got {status}: {output}")
-    ms_status, _, ms_pointers = created_pointers({"pnpm-workspace.yaml": "packages:\n  - 'apps/*'\n"})
     check(ms_status == 0 and "monorepo-engineering-standard" in ms_pointers["GEMINI.md"], f"workspace GEMINI.md expected monorepo-engineering-standard, got {ms_pointers['GEMINI.md']!r}")
-    status, output = configured_setup_check("split-ci")
+    status, output = mode_res["split-ci"]
     check(status == 0 and "Setup check passed" in output, f"split static+runtime CI: expected setup check success, got {status}: {output}")
-    status, output = configured_setup_check("split-ci-partial")
+    status, output = mode_res["split-ci-partial"]
     check(status != 0 and "CI does not run scripts/gates.sh ci" in output, f"partial split CI without runtime must fail: {output}")
-    status, output = configured_setup_check("split-ci-mismatch")
+    status, output = mode_res["split-ci-mismatch"]
     check(status != 0 and "CI does not run scripts/gates.sh ci" in output, f"split CI against ci-only gates.sh must fail: {output}")
-    status, output = configured_setup_check("differing-rules")
+    status, output = mode_res["differing-rules"]
     check(status == 0 and "Optional update: scripts/checks/check-rules.py differs from the skills copy" in output, f"differing check-rules should advise without failing check: {status} {output}")
-    status, output = configured_setup_check("jenkins")
+    status, output = mode_res["jenkins"]
     check(status == 0 and "Setup check passed" in output, f"Jenkinsfile single-line sh gates invocation expected pass: {status} {output}")
-    ruby_ok_rc, ruby_ok_out = run({"Gemfile": "source 'https://rubygems.org'\n", ".rubocop.yml": "AllCops:\n"})
+    ruby_ok_rc, ruby_ok_out = extra_res["ruby_ok"]
     check("ruby: rubocop" not in ruby_ok_out and "unverified" not in ruby_ok_out, f"configured Ruby CLI must not fail: {ruby_ok_out}")
-    swift_ok_rc, swift_ok_out = run({"Package.swift": "let package = Package(name: \"CLI\")\n", ".swiftlint.yml": "strict: true\n"})
+    swift_ok_rc, swift_ok_out = extra_res["swift_ok"]
     check("swift: SwiftLint" not in swift_ok_out and "unverified" not in swift_ok_out, f"configured Swift CLI must not fail: {swift_ok_out}")
     _ = (ruby_ok_rc, swift_ok_rc)
-    _, parent_ignored_out = run({
-        ".gitignore": ".skills\n.agents/\n.claude/\n.codex/\n.cursor/\nCLAUDE.md\nGEMINI.md\n.github/copilot-instructions.md\n",
-        "AGENTS.md": "rules\n",
-        "CLAUDE.md": "@AGENTS.md\n",
-        "GEMINI.md": "@AGENTS.md\n",
-        ".github/copilot-instructions.md": "AGENTS.md\n",
-        ".claude/settings.json": "{}\n",
-        ".agents/hooks.json": "{}\n",
-        "TASK.md": TASK,
-    })
+    _, parent_ignored_out = extra_res["parent_ign"]
     for bridge in (".agents/skills/", ".claude/skills", ".codex/skills", ".cursor/skills"):
         check(f"{bridge} in .gitignore" not in parent_ignored_out, f"parent directory ignore must satisfy {bridge}: {parent_ignored_out}")
     check("cross-device continuity is unverified" not in parent_ignored_out, f"ignored vendor shims must not fire memory warning: {parent_ignored_out}")
@@ -632,12 +745,13 @@ def main() -> int:
         )
         parsed = json.loads(detected.stdout)
         check(parsed["parts"] == [{"dir": ".", "roles": ["backend"]}] and parsed["ecosystems"] == ["go"], f"ignored subfolder detection: expected Go backend only, got {parsed}")
-    hook_issues = verify_generated_hooks()
     checks += len(hook_issues) if hook_issues else 1
     failures.extend(hook_issues)
+    checks += len(sel_issues) if sel_issues else 1
+    failures.extend(sel_issues)
     with tempfile.TemporaryDirectory() as no_skills_root:
         subprocess.run(["git", "init", "-q"], cwd=no_skills_root, env=CLEAN_ENV, check=True)
-        subprocess.run(["bash", str(SCRIPT), no_skills_root], capture_output=True, text=True, env=CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": no_skills_root}, check=True)
+        subprocess.run(["bash", str(SCRIPT), "--cli", "all", no_skills_root], capture_output=True, text=True, env=CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": no_skills_root}, check=True)
         Path(no_skills_root, ".skills").unlink()
         for cfg_cmd in (
             json.loads(Path(no_skills_root, ".claude/settings.json").read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"],
