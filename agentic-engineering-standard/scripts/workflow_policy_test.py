@@ -27,6 +27,45 @@ def has_verified_archive(text: str) -> bool:
     )
 
 
+def subagent_checks(standard: Path) -> list[tuple[str, bool]]:
+    agents_dir = standard / "agents"
+    expected = ("standards-reviewer.md", "codebase-researcher.md", "runtime-qa-verifier.md")
+    checks: list[tuple[str, bool]] = [
+        (f"subagent {name} exists", (agents_dir / name).is_file())
+        for name in expected
+    ]
+    for name in expected:
+        path = agents_dir / name
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        stem = path.stem
+        checks.extend([
+            (f"{name} declares matching frontmatter name", f"\nname: {stem}\n" in text and text.startswith("---\n")),
+            (f"{name} declares description and tools", "\ndescription: " in text and "\ntools: " in text),
+            (f"{name} forbids editing or committing files", "NEVER edit" in text and "commit" in text),
+            (f"{name} enforces sliced reading <= 150 lines", "150" in text),
+            (f"{name} enforces honest NOT VERIFIED/NOT RUN reporting", "NOT VERIFIED" in text or "NOT RUN" in text),
+        ])
+    qa_path = agents_dir / "runtime-qa-verifier.md"
+    if qa_path.is_file():
+        qa_text = qa_path.read_text(encoding="utf-8")
+        checks.extend([
+            ("runtime-qa-verifier forbids real DB migrations", "NEVER run real DB migrations" in qa_text),
+            ("runtime-qa-verifier enforces PID cleanup", "PID" in qa_text and "pkill -f" in qa_text),
+            ("runtime-qa-verifier checks 5 UI states and 320px", "Five view states" in qa_text and "320px" in qa_text),
+            ("runtime-qa-verifier checks 404 isolation", "404" in qa_text and "403" in qa_text),
+        ])
+    managed = (standard / "enforcement/managed-settings.json").read_text(encoding="utf-8")
+    guard_py = (standard / "enforcement/hooks/guard.py").read_text(encoding="utf-8")
+    checks.extend([
+        ("managed-settings protects agentic-engineering-standard/agents", "agentic-engineering-standard/agents/**" in managed),
+        ("guard.py protects agentic-engineering-standard/agents", "agents" in next((l for l in guard_py.splitlines() if "agentic-engineering-standard/" in l), "")),
+        ("quality-loop skill exists with cross-CLI dispatch", (standard.parent / "quality-loop" / "SKILL.md").is_file()),
+    ])
+    return checks
+
+
 def main() -> int:
     template = (STANDARD / "enforcement/ci/verify.yml").read_text()
     shared = (SKILLS_ROOT / ".github/workflows/verify.yml").read_text()
@@ -44,6 +83,7 @@ def main() -> int:
         ("GitLab pins Gitleaks to a release", "gitleaks/gitleaks:v8.21.2" in gitlab),
         ("Bitbucket verifies Gitleaks before extracting", has_verified_archive(bitbucket)),
         ("Jenkins verifies Gitleaks before extracting", has_verified_archive(jenkins)),
+        *subagent_checks(STANDARD),
     ]
     failures = [name for name, passed in checks if not passed]
     for failure in failures:

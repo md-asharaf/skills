@@ -60,4 +60,4 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Single-line Conventional Commits | `commit-msg` hook (`templates/commit-msg` / `commitlint`) |
 | Memory schemas & pointer token budgets | `check-rules.py` (`TASK.md <=40`, `AGENTS.md <=12KB` / `32KiB` chain, `GEMINI.md <=24KB`, `CLAUDE.md <=40KB`, Antigravity `<=18k` tokens, `docs/` schemas) |
 | Inspection log, instant edit check & stop gate | `hooks/inspection-log.py`, `hooks/post-edit-check.py`, `hooks/stop-check.py`, `hooks/context-budget.py` |
-| Session setup & cross-CLI parity | `hooks/session-check.py`, `scripts/check-hooks-config.py`, `scripts/review-diff.py` + `REVIEW.md` (`standards-reviewer`) |
+| Session setup & cross-CLI parity | `hooks/session-check.py`, `scripts/check-hooks-config.py`, `scripts/review-diff.py` + `REVIEW.md` (`standards-reviewer`, `codebase-researcher`, `runtime-qa-verifier`) |

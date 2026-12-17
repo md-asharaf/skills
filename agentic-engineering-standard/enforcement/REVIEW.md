@@ -4,7 +4,7 @@ Used by the reviewer agent (a project's own, which only adds project rules, or `
 
 ## How to review
 
-1. `git diff --cached --stat` (or the range you were given), then read each changed hunk with enough surrounding code to judge it.
+1. `git diff --cached --stat` (or the commit range given, or working-tree diff + untracked files if unstaged), then read each changed hunk with enough surrounding code to judge it.
 2. Read the project's `AGENTS.md` laws marked `Enforced by: review` and the directory `CLAUDE.md` of each changed part; they add to this list.
 3. For every new query, side effect, component or file, find the existing pattern the project names (the "Patterns to copy" table) and compare.
 4. Report findings most severe first. No finding without a line; no style opinions outside these rules.

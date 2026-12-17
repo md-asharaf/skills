@@ -49,6 +49,8 @@
       "Write(**/agentic-engineering-standard/rules/**)",
       "Edit(**/agentic-engineering-standard/scripts/**)",
       "Write(**/agentic-engineering-standard/scripts/**)",
+      "Edit(**/agentic-engineering-standard/agents/**)",
+      "Write(**/agentic-engineering-standard/agents/**)",
       "Edit(**/scripts/gates.sh)",
       "Write(**/scripts/gates.sh)",
       "Edit(**/scripts/checks/**)",

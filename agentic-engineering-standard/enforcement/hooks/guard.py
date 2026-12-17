@@ -13,7 +13,7 @@ PROTECTED_PATHS = [
     r"/etc/claude-code",
     r"/Library/Application Support/ClaudeCode",
     r"managed-settings\.json",
-    r"agentic-engineering-standard/(?:enforcement|scripts|rules)/",
+    r"agentic-engineering-standard/(?:enforcement|scripts|rules|agents)/",
     r"HARD-RULES\.md",
     r"(^|/)\.agents/",
     r"(^|/)\.claude/",

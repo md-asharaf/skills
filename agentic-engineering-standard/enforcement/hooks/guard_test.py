@@ -128,6 +128,8 @@ FILE_CASES = [
     ("/x/pytest.ini", "ask"),
     ("/x/agentic-engineering-standard/scripts/check-rules.py", "ask"),
     ("/x/agentic-engineering-standard/rules/code-invariants.md", "ask"),
+    ("/x/agentic-engineering-standard/agents/standards-reviewer.md", "ask"),
+    ("/x/agentic-engineering-standard/agents/runtime-qa-verifier.md", "ask"),
 ]
 
 
