@@ -8,7 +8,17 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hook_utils import READ_TOOLS, extract_cwd, extract_tool_targets, parse_cli_and_payload
+from hook_utils import (
+    COMMAND_KEYS,
+    READ_TOOLS,
+    TOOL_ACTIONS,
+    extract_cwd,
+    extract_shell_write_targets,
+    extract_tool_call,
+    extract_tool_targets,
+    first_str,
+    parse_cli_and_payload,
+)
 
 CODE_SUFFIXES = {
     ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro",
@@ -185,25 +195,35 @@ def emit(cli: str, deny: bool, reason: str = REASON) -> int:
     return 2
 
 
-def main() -> int:
-    cli, payload = parse_cli_and_payload("Pre-edit inspection log reminder hook.")
-    name, raw_paths = extract_tool_targets(payload)
-    if name in READ_TOOLS or not raw_paths:
-        return emit(cli, False)
-    cwd = extract_cwd(payload)
-    has_code_target = False
+def resolve_code_targets(payload: dict[str, object], cwd: Path) -> list[str]:
+    name, args = extract_tool_call(payload, COMMAND_KEYS)
+    action = TOOL_ACTIONS.get(name, "")
+    if action == "read" or name in READ_TOOLS:
+        return []
+    command = first_str(args, COMMAND_KEYS)
+    if action == "shell" or (not action and command is not None):
+        raw_paths = extract_shell_write_targets(command or "")
+    else:
+        _, raw_paths = extract_tool_targets(payload)
+    code_paths: list[str] = []
     for file_path in raw_paths:
         target = Path(file_path)
         if not target.is_absolute():
             target = (cwd / target).resolve()
         if target.suffix.lower() in CODE_SUFFIXES and inside_repository(target.parent):
-            has_code_target = True
-            break
-    if not has_code_target:
+            code_paths.append(file_path)
+    return code_paths
+
+
+def main() -> int:
+    cli, payload = parse_cli_and_payload("Pre-edit inspection log reminder hook.")
+    cwd = extract_cwd(payload)
+    code_targets = resolve_code_targets(payload, cwd)
+    if not code_targets:
         return emit(cli, False)
-    areas = target_areas(raw_paths)
+    areas = target_areas(code_targets)
     area_key = "_".join(areas)
-    reason = build_reason(raw_paths)
+    reason = build_reason(code_targets)
     transcript = payload.get("transcript_path") or payload.get("transcriptPath")
     session_raw = payload.get("session_id") or payload.get("conversationId") or payload.get("conversation_id")
     if isinstance(transcript, str) and Path(transcript).is_file():

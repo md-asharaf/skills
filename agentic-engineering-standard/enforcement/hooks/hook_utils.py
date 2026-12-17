@@ -20,6 +20,210 @@ READ_TOOLS = {
 PATH_KEYS = ("file_path", "notebook_path", "Path", "TargetFile", "AbsolutePath", "path", "file", "target_file")
 PATCH_KEYS = ("patch", "input")
 PATCH_PATH = re.compile(r"^(?:\*\*\* (?:(?:Update|Add|Delete) File|Move to): |\+\+\+ (?:[ab]/)?)(.+)$", re.MULTILINE)
+TOOL_ACTIONS = {
+    "bash": "shell",
+    "run_command": "shell",
+    "shell": "shell",
+    "shell_exec": "shell",
+    "shell_command": "shell",
+    "execute_command": "shell",
+    "run_shell": "shell",
+    "run_terminal_cmd": "shell",
+    "terminal": "shell",
+    "local_shell": "shell",
+    "command": "shell",
+    "exec": "shell",
+    "edit": "write",
+    "write": "write",
+    "multiedit": "write",
+    "multi_edit": "write",
+    "notebookedit": "write",
+    "edit_notebook": "write",
+    "edit_file": "write",
+    "write_file": "write",
+    "write_to_file": "write",
+    "write_blob": "write",
+    "file_change": "write",
+    "replace_file_content": "write",
+    "multi_replace_file_content": "write",
+    "strreplace": "write",
+    "delete": "write",
+    "delete_directory": "write",
+    "move": "write",
+    "apply_patch": "write",
+    "apply_diff": "write",
+    "create_file": "write",
+    "create_or_edit": "write",
+    "update_file": "write",
+    "remove_file": "write",
+    "rm_file": "write",
+    "search_replace": "write",
+    "patch": "write",
+    "read": "read",
+    "read_file": "read",
+    "view_file": "read",
+    "view_file_outline": "read",
+    "view_code_item": "read",
+    "glob": "read",
+    "grep": "read",
+    "find_by_name": "read",
+    "grep_search": "read",
+    "list_dir": "read",
+    "ls": "read",
+}
+COMMAND_KEYS = ("command", "CommandLine", "cmd", "command_line")
+SCRIPT_WRITE_MARKERS = [
+    r"open\([^)]*['\"][wa]",
+    r"write_text|write_bytes|writeFile|\.write\(",
+    r"Path\([^)]*\)\.(?:write_text|write_bytes|unlink|rmdir|rename|replace)",
+    r"os\.(?:remove|unlink|rename|replace)",
+    r"shutil\.(?:copy|copy2|copyfile|move|rmtree)",
+]
+SHELL_FILE_WRITE_MARKERS = [
+    r"\b(?:sed|perl|ruby|python[23]?)\b[^|;&\n]*\s-i(?:\S*)?(?:\s|$)|--in-place",
+    r"(?<![<>&0-9])>{1,2}(?!&)",
+    r"\btee\b",
+    r"\bmv\b",
+    r"\bcp\b",
+    r"\bdd\b[^\n;|&]*\bof=",
+    *SCRIPT_WRITE_MARKERS,
+]
+WRITE_MARKERS = [
+    *SHELL_FILE_WRITE_MARKERS,
+    r"\brm\b",
+    r"\bchmod\b",
+    r"\btruncate\b",
+    r"\bln\b",
+    r"\bgit\s+(checkout|restore|apply|am|stash|mv)\b",
+]
+DEVNULL_REDIRECT = re.compile(r"[0-9]*>>?\s*/dev/null(?:\s+[0-9]*>&[0-9]+)?")
+HEREDOC_BLOCK = re.compile(r"(<<-?\s*(['\"]?)([A-Za-z_]\w*)\2[^\n]*)\n.*?\n[ \t]*\3(?=\n|$)", re.DOTALL)
+READ_SEARCH_CMD = re.compile(r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:grep|rg|git\s+grep|echo|printf)\b")
+COMMIT_MSG_ARG = re.compile(r"(\s-(?:[a-zA-Z]*m|-message)(?:=|\s+))(?:'[^']*'|\"(?:\\.|[^\"])*\")")
+SHELL_WRAPPER_CMD = re.compile(
+    r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:(?:/[\w./-]+/)?(?:sh|bash|zsh|dash)\b(?:\s+-[a-zA-Z]+)*\s+-[a-zA-Z]*c\s+|eval\s+)(?:'([^']*)'|\"((?:\\.|[^\"])*)\")"
+)
+REDIRECT_TOKEN = re.compile(r"(?<![<>&0-9])>{1,2}(?!&)")
+SHELL_PATH_TOKEN = re.compile(r"(?:^|['\"`\s=:,(\[>])([^\s'\"`;|&<>()[\]]+\.[A-Za-z0-9]{1,6})")
+
+
+def first_str(args: dict[str, object], keys: tuple[str, ...]) -> str | None:
+    for key in keys:
+        value = args.get(key)
+        if isinstance(value, str):
+            return value
+    return None
+
+
+def extract_paren_expr(text: str, start: int) -> int:
+    depth = 1
+    j = start
+    quote: str | None = None
+    length = len(text)
+    while j < length and depth > 0:
+        c = text[j]
+        if quote:
+            if c == "\\" and quote == '"' and j + 1 < length:
+                j += 2
+                continue
+            if c == quote:
+                quote = None
+            j += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+        elif c == "\\" and j + 1 < length:
+            j += 2
+            continue
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        j += 1
+    return j
+
+
+def split_shell_segments(command: str) -> list[str]:
+    cleaned = HEREDOC_BLOCK.sub(r"\1", command)
+    segments: list[str] = []
+    extra_segments: list[str] = []
+    current: list[str] = []
+    quote: str | None = None
+    i = 0
+    length = len(cleaned)
+    while i < length:
+        ch = cleaned[i]
+        if quote:
+            if quote == '"' and cleaned.startswith("$(", i):
+                end = extract_paren_expr(cleaned, i + 2)
+                inner = cleaned[i + 2 : end - 1 if end > i + 2 and cleaned[end - 1] == ")" else end]
+                extra_segments.extend(split_shell_segments(inner))
+                current.append(cleaned[i:end])
+                i = end
+                continue
+            if quote == '"' and ch == "`":
+                j = i + 1
+                while j < length and cleaned[j] != "`":
+                    j += 2 if cleaned[j] == "\\" and j + 1 < length else 1
+                extra_segments.extend(split_shell_segments(cleaned[i + 1 : j]))
+                end = min(j + 1, length)
+                current.append(cleaned[i:end])
+                i = end
+                continue
+            current.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < length:
+                i += 1
+                current.append(cleaned[i])
+            elif ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            current.append(ch)
+        elif ch == "\\" and i + 1 < length:
+            current.append(ch)
+            i += 1
+            current.append(cleaned[i])
+        elif ch in ("\n", ";"):
+            segments.append("".join(current))
+            current.clear()
+        elif cleaned.startswith(("&&", "||", "$("), i):
+            segments.append("".join(current))
+            current.clear()
+            i += 1
+        elif ch in ("|", "`"):
+            segments.append("".join(current))
+            current.clear()
+        else:
+            current.append(ch)
+        i += 1
+    if current:
+        segments.append("".join(current))
+    segments.extend(extra_segments)
+    expanded: list[str] = []
+    for seg in [s for s in segments if s.strip()]:
+        expanded.append(seg)
+        if not READ_SEARCH_CMD.match(seg) and (wrapper := SHELL_WRAPPER_CMD.match(seg)):
+            inner = wrapper.group(1) if wrapper.group(1) is not None else wrapper.group(2)
+            if inner:
+                expanded.extend(split_shell_segments(inner))
+    return expanded
+
+
+def extract_shell_write_targets(command: str) -> list[str]:
+    targets: list[str] = []
+    for segment in split_shell_segments(command):
+        no_msg = COMMIT_MSG_ARG.sub("", DEVNULL_REDIRECT.sub("", segment))
+        if READ_SEARCH_CMD.match(segment) and not REDIRECT_TOKEN.search(no_msg):
+            continue
+        if any(re.search(marker, no_msg) for marker in SHELL_FILE_WRITE_MARKERS):
+            targets.extend(m.group(1) for m in SHELL_PATH_TOKEN.finditer(no_msg))
+    for match in HEREDOC_BLOCK.finditer(command):
+        block = match.group(0)
+        if any(re.search(marker, block) for marker in SCRIPT_WRITE_MARKERS):
+            targets.extend(m.group(1) for m in SHELL_PATH_TOKEN.finditer(block))
+    return list(dict.fromkeys(targets))
 
 
 def project_root(start: Path) -> Path | None:

@@ -24,6 +24,10 @@
       {
         "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=cursor; fi'",
         "timeout": 10
+      },
+      {
+        "command": "sh -c 'if [ -f .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py ]; then exec python3 .skills/agentic-engineering-standard/enforcement/hooks/inspection-log.py --cli=cursor; fi'",
+        "timeout": 10
       }
     ],
     "sessionStart": [

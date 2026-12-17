@@ -177,7 +177,34 @@ def main() -> int:
         dec_switch = json.loads(res_switch.stdout)
         if dec_switch.get("decision") != "deny" or "frontend-engineering-standard" not in dec_switch.get("reason", ""):
             failures.append(("switching from backend log to frontend target must re-prompt frontend standard", "deny frontend-engineering-standard", str(dec_switch)))
-    total = len(CASES) + len(multi_cases) + 3
+        shell_cases = [
+            ("claude bash sed -i denies without log", None, {"session_id": "sh-sed", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "sed -i 's/a/b/' src/a.ts"}}, "deny", ""),
+            ("claude bash python open w denies and hints backend", None, {"session_id": "sh-py", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "python3 -c \"open('apps/api/orders.ts','w').write('x')\""}}, "deny", "backend-engineering-standard"),
+            ("claude bash heredoc redirect denies and hints frontend", None, {"session_id": "sh-heredoc", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cat <<'EOF' > apps/web/Card.tsx\nexport {};\nEOF"}}, "deny", "frontend-engineering-standard"),
+            ("antigravity run_command redirect denies without log", "antigravity", {"conversationId": "sh-agy", "cwd": repo, "transcriptPath": str(tr), "toolCall": {"name": "run_command", "args": {"CommandLine": "printf 'x' > src/a.ts"}}}, "deny", ""),
+            ("cursor shell tee denies without log", "cursor", {"conversation_id": "sh-cur", "cwd": repo, "transcript_path": str(tr), "hook_event_name": "beforeShellExecution", "command": "tee src/a.ts"}, "deny", ""),
+            ("claude bash read command allowed without log", None, {"session_id": "sh-read", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "rg open src/a.ts && git status -s"}}, "allow", ""),
+            ("claude bash redirect to /dev/null or /tmp allowed", None, {"session_id": "sh-tmp", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo x > /tmp/out.ts && pytest > /dev/null && echo hi > notes.txt"}}, "allow", ""),
+        ]
+        for s_name, s_cli, s_payload, s_expected, s_hint in shell_cases:
+            s_cmd = [sys.executable, str(HOOK)]
+            if s_cli:
+                s_cmd.append(f"--cli={s_cli}")
+            s_res = subprocess.run(s_cmd, input=json.dumps(s_payload), capture_output=True, text=True, env={**os.environ, "HOME": home})
+            if s_cli == "antigravity":
+                s_out = json.loads(s_res.stdout)
+                s_actual, s_reason = s_out["decision"], s_out.get("reason", "")
+            elif s_cli == "cursor":
+                s_out = json.loads(s_res.stdout)
+                s_actual, s_reason = s_out["permission"], s_out.get("agent_message", "")
+            else:
+                s_out = json.loads(s_res.stdout) if s_res.stdout.strip() else {}
+                s_hook = s_out.get("hookSpecificOutput", {})
+                s_actual = s_hook.get("permissionDecision", "allow")
+                s_reason = s_hook.get("permissionDecisionReason", "")
+            if s_actual != s_expected or (s_hint and s_hint not in s_reason):
+                failures.append((s_name, f"{s_expected} ({s_hint})", f"{s_actual} ({s_reason})"))
+    total = len(CASES) + len(multi_cases) + 3 + len(shell_cases)
     for name, expected, actual in failures:
         print(f"FAIL {name}: expected {expected}, got {actual}")
     print(f"{total - len(failures)}/{total} passed")

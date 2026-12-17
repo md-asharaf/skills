@@ -7,7 +7,22 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hook_utils import PATH_KEYS, extract_cwd, extract_patch_paths, extract_tool_call, parse_cli_and_payload
+from hook_utils import (
+    COMMAND_KEYS,
+    COMMIT_MSG_ARG,
+    DEVNULL_REDIRECT,
+    HEREDOC_BLOCK,
+    PATH_KEYS,
+    READ_SEARCH_CMD,
+    TOOL_ACTIONS,
+    WRITE_MARKERS,
+    extract_cwd,
+    extract_patch_paths,
+    extract_tool_call,
+    first_str,
+    parse_cli_and_payload,
+    split_shell_segments,
+)
 
 PROTECTED_PATHS = [
     r"/etc/claude-code",
@@ -56,79 +71,6 @@ PROTECTED_PATHS = [
 ]
 
 PROJECT_PROTECTED_FILES = (".agents/protected-paths.txt", ".claude/protected-paths.txt")
-
-TOOL_ACTIONS = {
-    "bash": "shell",
-    "run_command": "shell",
-    "shell": "shell",
-    "shell_exec": "shell",
-    "shell_command": "shell",
-    "execute_command": "shell",
-    "run_shell": "shell",
-    "run_terminal_cmd": "shell",
-    "terminal": "shell",
-    "local_shell": "shell",
-    "command": "shell",
-    "exec": "shell",
-    "edit": "write",
-    "write": "write",
-    "multiedit": "write",
-    "multi_edit": "write",
-    "notebookedit": "write",
-    "edit_notebook": "write",
-    "edit_file": "write",
-    "write_file": "write",
-    "write_to_file": "write",
-    "write_blob": "write",
-    "file_change": "write",
-    "replace_file_content": "write",
-    "multi_replace_file_content": "write",
-    "strreplace": "write",
-    "delete": "write",
-    "delete_directory": "write",
-    "move": "write",
-    "apply_patch": "write",
-    "apply_diff": "write",
-    "create_file": "write",
-    "create_or_edit": "write",
-    "update_file": "write",
-    "remove_file": "write",
-    "rm_file": "write",
-    "search_replace": "write",
-    "patch": "write",
-    "read": "read",
-    "read_file": "read",
-    "view_file": "read",
-    "view_file_outline": "read",
-    "view_code_item": "read",
-    "glob": "read",
-    "grep": "read",
-    "find_by_name": "read",
-    "grep_search": "read",
-    "list_dir": "read",
-    "ls": "read",
-}
-
-COMMAND_KEYS = ("command", "CommandLine", "cmd", "command_line")
-
-WRITE_MARKERS = [
-    r"\b(?:sed|perl|ruby|python[23]?)\b[^|;&\n]*\s-i(?:\S*)?(?:\s|$)|--in-place",
-    r"(?<![<>&0-9])>{1,2}(?!&)",
-    r"\btee\b",
-    r"\bmv\b",
-    r"\bcp\b",
-    r"\brm\b",
-    r"\bchmod\b",
-    r"\btruncate\b",
-    r"\bln\b",
-    r"\bgit\s+(checkout|restore|apply|am|stash|mv)\b",
-    r"open\([^)]*['\"][wa]",
-    r"write_text|write_bytes|writeFile|\.write\(",
-    r"Path\([^)]*\)\.(?:write_text|write_bytes|unlink|rmdir|rename|replace)",
-    r"os\.(?:remove|unlink|rename|replace)",
-    r"shutil\.(?:copy|copy2|copyfile|move|rmtree)",
-    r"\bdd\b[^\n;|&]*\bof=",
-]
 
 GIT_COMMAND = re.compile(
     r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:(?:/[\w./-]+/)?git)(?:\s+(?:-[Cc]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|-[pP]|--[a-zA-Z0-9-]+(?:=(?:\"[^\"]*\"|'[^']*'|\S+))?))*\s+(?P<rest>.*)$"
@@ -193,120 +135,8 @@ ASK = [
     ),
 ]
 
-DEVNULL_REDIRECT = re.compile(r"[0-9]*>>?\s*/dev/null(?:\s+[0-9]*>&[0-9]+)?")
-HEREDOC_BLOCK = re.compile(r"(<<-?\s*(['\"]?)([A-Za-z_]\w*)\2[^\n]*)\n.*?\n[ \t]*\3(?=\n|$)", re.DOTALL)
-READ_SEARCH_CMD = re.compile(r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:grep|rg|git\s+grep|echo|printf)\b")
-COMMIT_MSG_ARG = re.compile(r"(\s-(?:[a-zA-Z]*m|-message)(?:=|\s+))(?:'[^']*'|\"(?:\\.|[^\"])*\")")
 PIPE_TO_SHELL = re.compile(r"(?:\b(?:curl|wget|base64)\b[^;\n&|]*|[^;\n&|]*\|\s*base64\b[^;\n&|]*)\|\s*(?:env\s+)?(?:/[\w./-]+/)?(?:ba|z|da)?sh\b")
 PIPELINE_SPLIT = re.compile(r"(?:&&|\|\||[;\n])")
-SHELL_WRAPPER_CMD = re.compile(
-    r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:(?:/[\w./-]+/)?(?:sh|bash|zsh|dash)\b(?:\s+-[a-zA-Z]+)*\s+-[a-zA-Z]*c\s+|eval\s+)(?:'([^']*)'|\"((?:\\.|[^\"])*)\")"
-)
-
-
-def extract_paren_expr(text: str, start: int) -> int:
-    depth = 1
-    j = start
-    quote: str | None = None
-    length = len(text)
-    while j < length and depth > 0:
-        c = text[j]
-        if quote:
-            if c == "\\" and quote == '"' and j + 1 < length:
-                j += 2
-                continue
-            if c == quote:
-                quote = None
-            j += 1
-            continue
-        if c in ("'", '"'):
-            quote = c
-        elif c == "\\" and j + 1 < length:
-            j += 2
-            continue
-        elif c == "(":
-            depth += 1
-        elif c == ")":
-            depth -= 1
-        j += 1
-    return j
-
-
-def split_shell_segments(command: str) -> list[str]:
-    cleaned = HEREDOC_BLOCK.sub(r"\1", command)
-    segments: list[str] = []
-    extra_segments: list[str] = []
-    current: list[str] = []
-    quote: str | None = None
-    i = 0
-    length = len(cleaned)
-    while i < length:
-        ch = cleaned[i]
-        if quote:
-            if quote == '"' and cleaned.startswith("$(", i):
-                end = extract_paren_expr(cleaned, i + 2)
-                inner = cleaned[i + 2 : end - 1 if end > i + 2 and cleaned[end - 1] == ")" else end]
-                extra_segments.extend(split_shell_segments(inner))
-                current.append(cleaned[i:end])
-                i = end
-                continue
-            if quote == '"' and ch == "`":
-                j = i + 1
-                while j < length and cleaned[j] != "`":
-                    j += 2 if cleaned[j] == "\\" and j + 1 < length else 1
-                extra_segments.extend(split_shell_segments(cleaned[i + 1 : j]))
-                end = min(j + 1, length)
-                current.append(cleaned[i:end])
-                i = end
-                continue
-            current.append(ch)
-            if ch == "\\" and quote == '"' and i + 1 < length:
-                i += 1
-                current.append(cleaned[i])
-            elif ch == quote:
-                quote = None
-            i += 1
-            continue
-        if ch in ("'", '"'):
-            quote = ch
-            current.append(ch)
-            i += 1
-            continue
-        if ch == "\\" and i + 1 < length:
-            current.append(ch)
-            i += 1
-            current.append(cleaned[i])
-            i += 1
-            continue
-        if ch in ("\n", ";"):
-            segments.append("".join(current))
-            current.clear()
-            i += 1
-            continue
-        if cleaned.startswith(("&&", "||", "$("), i):
-            segments.append("".join(current))
-            current.clear()
-            i += 2
-            continue
-        if ch in ("|", "`"):
-            segments.append("".join(current))
-            current.clear()
-            i += 1
-            continue
-        current.append(ch)
-        i += 1
-    if current:
-        segments.append("".join(current))
-    segments.extend(extra_segments)
-    cleaned_segments = [seg for seg in segments if seg.strip()]
-    expanded: list[str] = []
-    for seg in cleaned_segments:
-        expanded.append(seg)
-        if not READ_SEARCH_CMD.match(seg) and (wrapper := SHELL_WRAPPER_CMD.match(seg)):
-            inner = wrapper.group(1) if wrapper.group(1) is not None else wrapper.group(2)
-            if inner:
-                expanded.extend(split_shell_segments(inner))
-    return expanded
 
 
 def read_protected_patterns(listing: Path) -> list[str]:
@@ -377,14 +207,6 @@ def decide(command: str, protected: list[str]) -> tuple[str, str] | None:
 def decide_file(file_path: str, protected: list[str]) -> tuple[str, str] | None:
     if any(re.search(path, file_path) for path in protected):
         return "ask", "This file is a gate, hook, lint, CI, dependency or permission file. Only the user approves changes to it."
-    return None
-
-
-def first_str(args: dict[str, object], keys: tuple[str, ...]) -> str | None:
-    for key in keys:
-        value = args.get(key)
-        if isinstance(value, str):
-            return value
     return None
 
 
