@@ -92,12 +92,36 @@ for agent_dir in "${AGENT_TARGETS[@]}"; do
   done
 done
 
-SKILLS_HOOK="$SKILLS_SOURCE/.git/hooks/pre-commit"
-if ! grep -qs "check-skills.sh" "$SKILLS_HOOK" 2>/dev/null; then
-  printf '#!/usr/bin/env bash\nexec "%s/agentic-engineering-standard/scripts/check-skills.sh"\n' "$SKILLS_SOURCE" > "$SKILLS_HOOK"
-  chmod +x "$SKILLS_HOOK"
-  DONE+=("installed the skills repository pre-commit check")
-fi
+CHECK_COMMAND="exec \"$SKILLS_SOURCE/agentic-engineering-standard/scripts/check-skills.sh\""
+OLD_COMMIT_HOOK=$(printf '#!/usr/bin/env bash\n%s' "$CHECK_COMMAND")
+COMMIT_HOOK=$(cat <<'HOOK'
+#!/usr/bin/env bash
+set -euo pipefail
+gate=agentic-engineering-standard/scripts/review-gate.py
+git cat-file -e "HEAD:$gate" 2>/dev/null || { echo "review-gate: this branch has no committed $gate; rebase it onto the default branch first" >&2; exit 1; }
+git show "HEAD:$gate" | python3 -I - check
+HOOK
+)
+COMMIT_HOOK="$COMMIT_HOOK"$'\n'"$CHECK_COMMAND"
+MERGE_HOOK=$(printf '#!/usr/bin/env bash\nexec "%s/.git/hooks/pre-commit"' "$SKILLS_SOURCE")
+
+install_gate_hook() {
+  local path="$SKILLS_SOURCE/.git/hooks/$1" wanted="$2" replaceable="$3" current=""
+  [ ! -e "$path" ] || current=$(cat "$path")
+  if [ "$current" = "$wanted" ]; then
+    [ -x "$path" ] || { chmod +x "$path"; DONE+=("made the skills repository $1 check executable again"); }
+    return 0
+  fi
+  if [ -n "$current" ] && [ "$current" != "$replaceable" ]; then
+    TODO+=("$path differs from the generated hook and was kept. Unless it already does, make it run these lines before any \`exec\`:" "$wanted")
+    return 0
+  fi
+  printf '%s\n' "$wanted" > "$path"
+  chmod +x "$path"
+  DONE+=("installed the skills repository $1 check with the review gate")
+}
+install_gate_hook pre-commit "$COMMIT_HOOK" "$OLD_COMMIT_HOOK"
+install_gate_hook pre-merge-commit "$MERGE_HOOK" ""
 MESSAGE_HOOK="$SKILLS_SOURCE/.git/hooks/commit-msg"
 if [ ! -e "$MESSAGE_HOOK" ]; then
   printf '#!/usr/bin/env bash\nexec bash "%s/templates/commit-msg" "$1"\n' "$ENFORCEMENT" > "$MESSAGE_HOOK"

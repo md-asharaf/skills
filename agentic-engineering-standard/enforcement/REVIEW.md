@@ -45,4 +45,4 @@ Used by the reviewer agent (a project's own, which only adds project rules, or `
 <severity> <file>:<line> <rule> — <what is wrong> — fix: <one line> — gate: <GATES.md row or "none yet">
 ```
 
-Severity is `blocker` (breaks a rule above), `risk` (likely breaks one, needs a look) or `nit`. End with `Blockers: N`. With none, end with `Clean against REVIEW.md and AGENTS.md review laws` and list the rules you could not judge from the diff.
+Severity is `blocker` (breaks a rule above), `risk` (likely breaks one, needs a look) or `nit`. End with `Blockers: N`, and for gate changes in the skills repository also `Reviewed: <id>` from `scripts/review-gate.py id`; that gate refuses a clean report that uses the word "blocker" anywhere except in the `Blockers: 0` line. With none, end with `Clean against REVIEW.md and AGENTS.md review laws` and list the rules you could not judge from the diff.
