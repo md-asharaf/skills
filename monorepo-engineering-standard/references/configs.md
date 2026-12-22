@@ -85,7 +85,7 @@ WORKDIR /app
 
 FROM base AS builder
 COPY . .
-RUN pnpm dlx turbo prune api --docker
+RUN pnpm dlx turbo@2 prune api --docker
 
 FROM base AS installer
 COPY --from=builder /app/out/json/ .
