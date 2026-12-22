@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("check-rules.py")
@@ -49,6 +50,21 @@ CASES = [
     ("go interface any bypass", "src/a.go", "package a\nfunc f(x interface{}) {}\n", ["src/a.go:2 type-bypass"]),
     ("go generic T any allowed", "src/a.go", "package a\nfunc f[T any](x T) T { return x }\n", []),
     ("rust unsafe block bypass", "src/a.rs", "fn f() { unsafe { let _ = 1; } }\n", ["src/a.rs:1 type-bypass"]),
+    ("go any parameter bypass", "src/a.go", "package a\nfunc Save(ctx Ctx, x any) error { return nil }\n", ["src/a.go:2 type-bypass"]),
+    ("go any struct field and return bypass", "src/a.go", "package a\ntype Row struct {\n\tData any\n}\nfunc Load() any { return nil }\n", ["src/a.go:3 type-bypass", "src/a.go:5 type-bypass"]),
+    ("go several generic any constraints allowed", "src/a.go", "package a\nfunc Pair[K comparable, V any, W any](k K, v V, w W) V { return v }\ntype List[T any] struct {\n\titems []T\n}\n", []),
+    ("go variadic any driver signature allowed", "src/a.go", "package a\ntype Querier interface {\n\tQuery(ctx Ctx, sql string, args ...any) (Rows, error)\n}\n", []),
+    ("kotlin not-null assertion bypass", "src/a.kt", "fun f(x: String?): Int {\n    return x!!.length\n}\n", ["src/a.kt:2 type-bypass"]),
+    ("kotlin inequality and negation allowed", "src/a.kt", "fun f(a: Boolean, b: Int): Boolean {\n    return !(!a) && b != 1 && \"wow!!\" != \"\"\n}\n", []),
+    ("kotlin suppress annotation", "src/a.kt", "@Suppress(\"UNCHECKED_CAST\")\nfun f(): Int = 1\n", ["src/a.kt:1 suppression"]),
+    ("rust expect attribute", "src/a.rs", "#[expect(dead_code)]\nfn a() {}\n", ["src/a.rs:1 suppression"]),
+    ("bundler pure and jsx pragmas allowed", "src/a.tsx", "/** @jsxImportSource @emotion/react */\nexport const a = /*#__PURE__*/ make();\nexport const b = /* @__PURE__ */ make();\n", []),
+    ("jsx pragma with extra prose rejected", "src/a.tsx", "/** @jsxImportSource react\n * explains things\n */\nexport const a = 1;\n", ["src/a.tsx:1 comment"]),
+    ("ts test inside src rejected", "src/adds.test.ts", "it('adds', () => {\n  expect(add(1, 1)).toBe(2);\n});\n", ["src/adds.test.ts:1 test-path"]),
+    ("nested __tests__ inside src rejected", "apps/web/src/__tests__/adds.ts", "it('adds', () => {\n  expect(add(1, 1)).toBe(2);\n});\n", ["apps/web/src/__tests__/adds.ts:1 test-path"]),
+    ("go adjacent test allowed", "src/add_test.go", "package a\nfunc TestAdd(t *testing.T) { if add(1, 1) != 2 { t.Fatal(\"bad\") } }\n", []),
+    ("kotlin adjacent test allowed", "app/src/test/kotlin/Add.test.kt", "fun check() {\n    expect(add(1, 1)).toBe(2)\n}\n", []),
+    ("load-test source name allowed", "src/load-test.ts", "export const users = 5;\n", []),
     ("dart dynamic bypass", "lib/a.dart", "void f(dynamic x) {}\n", ["lib/a.dart:1 type-bypass"]),
     ("python long function rejected", "src/long.py", "def big() -> int:\n" + ("    x = 1\n" * 82) + "    return 1\n", ["src/long.py:1 fn-length"]),
     ("python deep nesting rejected", "src/nest.py", "def deep(a: int) -> int:\n    if a:\n        if a:\n            if a:\n                if a:\n                    if a:\n                        return 1\n    return 0\n", ["src/nest.py:1 nesting"]),
@@ -142,11 +158,16 @@ def matches(found: list[str], expected: list[str]) -> bool:
     return len(found) == len(expected) and all(line.startswith(prefix) for line, prefix in zip(sorted(found), sorted(expected)))
 
 
+def run_all(file_sets: list[dict[str, str]]) -> list[list[str]]:
+    with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        return list(pool.map(run, file_sets))
+
+
 def main() -> int:
     failures: list[str] = []
     allow = {"scripts/checks/rules-allow.txt": "third-party/* comment\n"}
-    for name, path, body, expected in CASES:
-        found = run({path: body, **allow})
+    case_results = run_all([{path: body, **allow} for _, path, body, _ in CASES])
+    for (name, _, _, expected), found in zip(CASES, case_results):
         if not matches(found, expected):
             failures.append(f"{name}: expected {expected}, got {found}")
     memory_cases = [
@@ -163,8 +184,7 @@ def main() -> int:
         ("task open-item count", {"TASK.md": TASK_OK + "\nOpen items (2)\n", "docs/AUDIT_BACKLOG.md": "| OI-01 | FIX | d | s | w | x |\n## Counts\n- FIX: 1 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 1\n"}, ["TASK.md: open-item count 2 does not match AUDIT_BACKLOG.md count 1"]),
         ("decision heading", {"docs/DECISIONS.md": "## ADR-001: Good (2026-01-01)\n## Notes\n"}, ["docs/DECISIONS.md:2"]),
     ]
-    for name, files, expected in memory_cases:
-        found = run(files)
+    for (name, _, expected), found in zip(memory_cases, run_all([files for _, files, _ in memory_cases])):
         if not matches(found, expected):
             failures.append(f"{name}: expected {expected}, got {found}")
     rule_cases = [
@@ -233,8 +253,7 @@ def main() -> int:
             [],
         ),
     ]
-    for name, files, expected in rule_cases:
-        found = run(files)
+    for (name, _, expected), found in zip(rule_cases, run_all([files for _, files, _ in rule_cases])):
         if not matches(found, expected):
             failures.append(f"{name}: expected {expected}, got {found}")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}

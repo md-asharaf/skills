@@ -16,13 +16,13 @@ SKIP_DIRS = {"node_modules", "dist", "build", ".next", "vendor", "target", ".ven
 ALLOWED_COMMENTS = [re.compile(p) for p in (
     r"^#!", r"^///\s*<reference", r"^//go:", r"^//\s*Code generated\b", r"^#\s*-\*-.*coding",
     r"^/\*!?\s*@vite-ignore\s*\*/$", r"^--> statement-breakpoint$", r"^(?://|/\*!?|#)\s*SPDX-License-Identifier:",
-    r"^/\*!?\s*@(?:__PURE__|__NO_SIDE_EFFECTS__|jsxImportSource|vitest-environment)\b", r"^/\*\s*webpackChunkName:", r"^//\s*@vitest-environment\b",
+    r"^/\*[*!]?\s*[@#](?:__PURE__|__NO_SIDE_EFFECTS__)", r"^/\*[*!]?\s*@(?:jsxImportSource|vitest-environment)\b[^\n]*\*/$", r"^/\*\s*webpackChunkName:", r"^//\s*@vitest-environment\b",
 )]
 SCRIPT_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro"}
 REGEX_BEFORE = set("(,=:[!&|?{};+-*%~^")
 REGEX_KEYWORD_TAIL = re.compile(r"(?:^|[^\w$])(?:return|typeof|case|in|of|delete|void|throw|yield|await)$")
 SUPPRESSIONS = re.compile(
-    r"eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck|biome-ignore|\bnoqa\b|type:\s*ignore|pragma:\s*no cover|//\s*nolint|@SuppressWarnings|#\[allow\(|#!\[allow\(|@phpstan-ignore|@psalm-suppress|#pragma warning disable|\[SuppressMessage|//\s*ignore(_for_file)?:|istanbul ignore|c8 ignore|prettier-ignore|rubocop:disable|deno-lint-ignore"
+    r"eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck|biome-ignore|\bnoqa\b|type:\s*ignore|pragma:\s*no cover|//\s*nolint|@SuppressWarnings|@(?:file:)?Suppress\(|#!?\[expect\(|#\[allow\(|#!\[allow\(|@phpstan-ignore|@psalm-suppress|#pragma warning disable|\[SuppressMessage|//\s*ignore(_for_file)?:|istanbul ignore|c8 ignore|prettier-ignore|rubocop:disable|deno-lint-ignore"
 )
 TS_TYPE_BYPASS = re.compile(
     r"\bas\s+unknown\s+as\b|\bas\s+any\b|:\s*any\b|<any(?:\[\])?>|Promise<any>|Record<[^,>]+,\s*any>|\bany\[\]|(?:^|[|,(\s])&\s*any\b|\|\s*any\b|\bas\s+(?:never|Function|Object)\b|\bas\s+\{\}(?=\s*[;,)|&.\n]|$)"
@@ -33,6 +33,8 @@ TS_TOK = re.compile(
 )
 PY_TYPE_BYPASS = re.compile(r"\b(?:typing\.)?cast\s*\(|(?::\s*|->\s*|\[\s*|,\s*)(?:typing\.)?Any\b")
 GO_TYPE_BYPASS = re.compile(r"\binterface\s*\{\s*\}|(?::\s*|map\[[^\]]+\]|\[\]|\bvar\s+\w+\s+)any\b")
+GO_TYPE_PARAMS = re.compile(r"\[[^\[\]]*\]")
+GO_ANY_DECLARATION = re.compile(r"\w\s+any\s*[,)]|\)\s*\(?any\b|^\s*\w+\s+any\s*(?:\"|$)")
 RUST_TYPE_BYPASS = re.compile(r"\bunsafe\s*\{|\bunsafe\s+fn\b|\b(?:std::mem::|mem::)?transmute\b")
 DYNAMIC_TYPE_BYPASS = re.compile(r"(?<![.\w])dynamic(?:\s+[A-Za-z_]\w*|\s*[,>)])")
 DOCS_ROOT = {"README.md", "BACKLOG.md", "AUDIT_BACKLOG.md", "DECISIONS.md", "designs", "reports", "archive"}
@@ -54,11 +56,14 @@ CONTROL_OPEN = re.compile(r"\b(?:if|for|while|switch|try|catch|match|select)\b")
 CONTROL_KEYWORDS = {"if", "else", "for", "while", "switch", "catch", "with", "synchronized", "lock", "using", "return", "new", "match", "select", "typeof", "sizeof"}
 FN_MODIFIERS = {"export", "default", "public", "private", "protected", "internal", "static", "async", "override", "virtual", "final", "suspend", "inline", "pub", "function", "fn", "func", "fun"}
 DECL_NON_FN = re.compile(r"\b(?:class|interface|enum|struct|trait|impl|namespace)\b")
-OTHER_BYPASS = {".py": PY_TYPE_BYPASS, ".go": GO_TYPE_BYPASS, ".rs": RUST_TYPE_BYPASS, ".cs": DYNAMIC_TYPE_BYPASS, ".dart": DYNAMIC_TYPE_BYPASS}
+KOTLIN_TYPE_BYPASS = re.compile(r"[\w)\]\"}>]!!(?!=)")
+OTHER_BYPASS = {".py": PY_TYPE_BYPASS, ".go": GO_TYPE_BYPASS, ".rs": RUST_TYPE_BYPASS, ".kt": KOTLIN_TYPE_BYPASS, ".kts": KOTLIN_TYPE_BYPASS, ".cs": DYNAMIC_TYPE_BYPASS, ".dart": DYNAMIC_TYPE_BYPASS}
 SKIPPED_OR_NOOP_TEST = re.compile(
     r"\b(?:it|test|describe)\.(?:skip|only)\b|\b(?:xit|xdescribe|fit|fdescribe)\s*\(|@(?:unittest\.skip|pytest\.mark\.skip)\b|\bt\.Skip\s*\(|#\[ignore\]|\bassert\s+True\b|self\.assertTrue\(\s*True\s*\)|expect\(\s*(?:true|1)\s*\)\.toBe\(\s*(?:true|1)\s*\)"
 )
 TS_NEXT_BRACE = {"=>": "B", "=": "E", "extends": "T", "implements": "T", "as": "T", "satisfies": "T", "return": "E", "yield": "E", "throw": "E", "await": "E"}
+TEST_IN_SOURCE = re.compile(r"(?:^|/)src/(?:.*/)?(?:__tests__/.*|[^/]+[._](?:test|spec)\.[^/]+)$")
+ADJACENT_TEST_SUFFIXES = {".go", ".rs", ".java", ".kt", ".kts", ".scala"}
 TEST_PY_ASSERT_RE = re.compile(r"assert|raises|fail|expect", re.IGNORECASE)
 HAS_TEST_DEF_RE = re.compile(r"\b(?:it|test)\s*\(|#\[test\]|\bfunc\s+Test\w*\s*\(")
 TEST_CALL_ASSERT_RE = re.compile(r"\b(?:expect|expectTypeOf|assert\w*|should|rejects|resolves|toThrow|panic)\b|\brequire\.\w+|\bt\.(?:Error|Fatal|Fail|FailNow|Errorf|Fatalf)\b", re.IGNORECASE)
@@ -202,11 +207,7 @@ def read_staged_blob(root: Path, relative: str) -> str | None:
 
 
 def allowed(path: str, rule: str, allow: list[str]) -> bool:
-    for entry in allow:
-        tokens = entry.split()
-        if tokens and fnmatch.fnmatch(path, tokens[0]) and (len(tokens) == 1 or tokens[1] == rule):
-            return True
-    return False
+    return any(fnmatch.fnmatch(path, tokens[0]) and tokens[1:2] in ([], [rule]) for entry in allow if (tokens := entry.split()))
 
 
 def ts_script_chunks(suffix: str, text: str) -> list[tuple[int, str]]:
@@ -276,9 +277,12 @@ def check_ts_bypasses(relative: str, suffix: str, text: str, is_test: bool) -> l
     return problems
 
 
+def has_type_bypass(suffix: str, piece: str) -> bool:
+    return bool((pattern := OTHER_BYPASS.get(suffix)) and pattern.search(piece)) or (suffix == ".go" and bool(GO_ANY_DECLARATION.search(GO_TYPE_PARAMS.sub("", piece))))
+
+
 def check_file_pieces(relative: str, suffix: str, text: str, is_test: bool, allow: list[str]) -> list[str]:
     problems: list[str] = []
-    other_pat = None if is_test else OTHER_BYPASS.get(suffix)
     for line, kind, piece in split_code(text, suffix):
         stripped = piece.strip()
         if kind == "comment":
@@ -292,7 +296,7 @@ def check_file_pieces(relative: str, suffix: str, text: str, is_test: bool, allo
                 problems.append(f"{relative}:{line} {rule}: {stripped.splitlines()[0][:80]}")
         elif SUPPRESSIONS.search(piece) and not allowed(relative, "suppression", allow):
             problems.append(f"{relative}:{line} suppression: {stripped[:80]}")
-        elif suffix not in TYPESCRIPT and other_pat and other_pat.search(piece) and not allowed(relative, "type-bypass", allow):
+        elif suffix not in TYPESCRIPT and not is_test and has_type_bypass(suffix, piece) and not allowed(relative, "type-bypass", allow):
             problems.append(f"{relative}:{line} type-bypass: {stripped[:80]}")
     if suffix in TYPESCRIPT and not allowed(relative, "type-bypass", allow):
         problems.extend(check_ts_bypasses(relative, suffix, text, is_test))
@@ -562,6 +566,8 @@ def check_code(root: Path, files: list[Path], allow: list[str], staged: bool = F
             continue
         is_test = bool(re.search(r"(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.", relative))
         problems.extend(check_file_pieces(relative, suffix, text, is_test, allow))
+        if suffix not in ADJACENT_TEST_SUFFIXES and TEST_IN_SOURCE.search(relative) and not allowed(relative, "test-path", allow):
+            problems.append(f"{relative}:1 test-path: tests live under tests/, never inside src/ (process-tdd-decisions.md)")
         if is_test:
             problems.extend(check_test_quality(relative, suffix, text, allow))
         if quality_limits is None or is_test:

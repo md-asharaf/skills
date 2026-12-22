@@ -3,13 +3,40 @@ rules:
     languages: [typescript, javascript]
     severity: ERROR
     message: Avoid awaiting database queries inside loops; batch with unnest, ANY($1), or multi-row queries (backend/rules/db-set-based-queries.md).
-    patterns:
-      - pattern-inside: |
-          for (...) { ... }
-      - pattern-either:
-          - pattern: await $DB.query(...)
-          - pattern: await $DB.execute(...)
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              for (...) { ... }
           - pattern: await $REPO.$METHOD(...)
+          - metavariable-regex:
+              metavariable: $REPO
+              regex: ^(?!(this\.)?_?(clock|timer|timers|logger)$)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  while (...) { ... }
+              - pattern-inside: |
+                  do { ... } while (...);
+          - pattern-either:
+              - pattern: await $DB.query(...)
+              - pattern: await $DB.execute(...)
+              - patterns:
+                  - pattern: await $REPO.$METHOD(...)
+                  - metavariable-regex:
+                      metavariable: $REPO
+                      regex: ^((?![A-Z])[\w.]*(?i:repo|repository|repositories|store|dao|db|database|tx|trx|transaction|pool|conn|connection|prisma|knex|queryrunner|entitymanager)|(this\.)?(?i:prisma|db|tx|trx|transaction)\.\w+)$
+      - patterns:
+          - pattern-either:
+              - pattern: $ITEMS.map($CALLBACK)
+              - pattern: $ITEMS.forEach($CALLBACK)
+          - metavariable-regex:
+              metavariable: $CALLBACK
+              regex: (?s)^.*\bawait\s+((?![A-Z])[\w.]*(?i:repo|repository|repositories|store|dao|db|database|tx|trx|transaction|pool|conn|connection|prisma|knex|queryrunner|entitymanager)|(this\.)?(?i:prisma|db|tx|trx|transaction)\.\w+)\.\w+\s*[(<]
+      - patterns:
+          - pattern: "$ITEMS.map((...) => $REPO.$METHOD(...))"
+          - metavariable-regex:
+              metavariable: $REPO
+              regex: ^((?![A-Z])[\w.]*(?i:repo|repository|repositories|store|dao|db|database|tx|trx|transaction|pool|conn|connection|prisma|knex|queryrunner|entitymanager)|(this\.)?(?i:prisma|db|tx|trx|transaction)\.\w+)$
     paths:
       include:
         - "**/services/**"
@@ -24,9 +51,18 @@ rules:
     message: Never perform HTTP/network/external sender calls inside a database transaction; enqueue a job or outbox row instead (backend/rules/db-transactions-outbox.md).
     patterns:
       - pattern-inside: |
-          $TX_RUNNER.transaction(async ($TX) => { ... })
+          $TX_RUNNER.$BEGIN(async (...) => { ... })
+      - metavariable-regex:
+          metavariable: $BEGIN
+          regex: ^\$?(transaction|withTransaction|runInTransaction)$
       - pattern-either:
           - pattern: await fetch(...)
+          - pattern: await axios(...)
+          - patterns:
+              - pattern: await $CLIENT.$METHOD(...)
+              - metavariable-regex:
+                  metavariable: $CLIENT
+                  regex: (?i)^(this\.)?_?(axios|got|ky|undici|superagent|https?|stripe|twilio|resend|sendgrid|mailer|s3|sqs|sns|slack|openai|anthropic)(client|service|api)?(\.\w+)*$
           - pattern: await $HTTP.request(...)
           - pattern: await $HTTP.post(...)
           - pattern: await $HTTP.get(...)
@@ -59,7 +95,10 @@ rules:
     languages: [typescript, javascript]
     severity: ERROR
     message: Read process.env only in typed startup config loaders, never inside domain/transport/repository code (backend/rules/arch-solid-di.md).
-    pattern: process.env.$VAR
+    pattern-either:
+      - pattern: process.env.$VAR
+      - pattern: process.env[...]
+      - pattern: const {...} = process.env
     paths:
       exclude:
         - "**/config/**"
@@ -74,7 +113,11 @@ rules:
     severity: ERROR
     message: Throw a typed DomainException subclass instead of generic Error or raw string (backend/rules/api-domain-exceptions.md).
     pattern-either:
-      - pattern: throw new Error(...)
+      - patterns:
+          - pattern: throw new $ERROR(...)
+          - metavariable-regex:
+              metavariable: $ERROR
+              regex: ^((Type|Range|Syntax|Reference|Eval|URI|Aggregate|Http|HTTP|TRPC)?Error|(Http|HTTP|BadRequest|Unauthorized|Forbidden|NotFound|NotAcceptable|RequestTimeout|Conflict|Gone|PayloadTooLarge|UnsupportedMediaType|UnprocessableEntity|InternalServerError|NotImplemented|BadGateway|ServiceUnavailable|GatewayTimeout)Exception)$
       - pattern: throw "..."
     paths:
       include:
@@ -140,8 +183,8 @@ rules:
 
   - id: ui-prefer-shared-controls
     languages: [typescript, javascript]
-    severity: WARNING
-    message: Prefer shared design-system primitives (<Button>, <Input>, <Select>, <Textarea>) outside UI primitive packages (frontend/rules/ui-primitives-props.md).
+    severity: ERROR
+    message: Use shared design-system primitives (<Button>, <Input>, <Select>, <Textarea>) outside UI primitive packages (frontend/rules/ui-primitives-props.md).
     pattern-either:
       - pattern: <button ...>...</button>
       - pattern: <input ... />

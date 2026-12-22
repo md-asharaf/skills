@@ -17,8 +17,8 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Strict types / no bypasses | `check-rules.py` (`type-bypass`) + TS `strict`/`no-explicit-any`, Python `mypy --strict`/`pyright`/`ANN401`, Go `forbidigo`, Rust `#![forbid(unsafe_code)]`/clippy `pedantic`, JVM `allWarningsAsErrors`, PHPStan/Psalm max, C# `<Nullable>enable</Nullable>`, Dart `strict-casts` |
 | Complexity, size & params | `check-rules.py` (`<=80` fn lines, nesting `<=4`, `<=5` params, `<=800` file lines) + ESLint/Ruff/golangci/clippy/Detekt/Roslyn |
 | Duplication & dead code | `check-rules.py` (`duplication`: 10+ normalized lines across files), `jscpd`/`dupl`/`cpd`; `knip`/`vulture`/`unused` |
-| Test quality & paths | `check-rules.py` (`test-quality` + `--require-tests` for `tests/`, except Go `_test.go` & Rust `mod tests`) |
-| Plain names & no debug logs | `cspell` (`templates/cspell.json` `flagWords`); `no-console` / Ruff `T20` / `forbidigo` / `System.out` / `avoid_print` |
+| Test quality & paths | `check-rules.py` (`test-quality`, `test-path` for tests inside `src/`, `--require-tests`; Go, Rust and JVM adjacent tests allowed) |
+| Plain names & no debug logs | `cspell` (`templates/cspell.json` `flagWords`) for single banned words, review for phrases; `no-console` / Ruff `T20` / `forbidigo` / `System.out` / `avoid_print` |
 
 ## Backend (`backend-engineering-standard/rules/`)
 
@@ -29,7 +29,8 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | No fire-and-forget | TS `no-floating-promises` (`ignoreVoid: false`), Python Ruff `RUF006`, Go `errcheck`, Rust `unused_must_use`, JVM `FutureReturnValueIgnored`, C# `CS4014`, Dart `unawaited_futures` |
 | Transactions & N+1 (`db-*`) | `semgrep` (`ts-no-network-in-transaction`, `ts-no-await-db-in-loop`, SQL injection rules) + per-route query-count tests / `assertNumQueries` / `bullet` |
 | Lock order & constraints | Concurrency integration tests; review |
-| Outbound timeouts & SSRF (`api-*`, `sec-*`) | `semgrep` (`py-http-missing-timeout`, `go-no-default-http-client`), Go `noctx`/`bodyclose` |
+| Outbound timeouts (`api-*`) | `semgrep` (`py-http-missing-timeout`, `go-no-default-http-client`), Go `noctx`/`bodyclose` |
+| SSRF filtering (`sec-ssrf-egress`) | Integration tests for blocked ranges, redirects and DNS rebinding; review |
 | Forward-only migrations (`db-migrations-*`) | `drizzle-kit check`, `prisma migrate diff`, `alembic check`, `manage.py makemigrations --check`, `sqlx migrate info`, `squawk`, `strong_migrations` |
 | Typed errors & tenant isolation (`api-*`, `sec-*`) | `semgrep` (`ts-no-generic-error-throw-in-service`), error-contract tests, cross-customer isolation integration tests |
 | Secrets, deps & boot (`ops-*`) | `gitleaks`, `.env.example` check, `osv-scanner` / ecosystem audit, boot smoke probe, log PII redaction tests |
@@ -38,11 +39,11 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 
 | Rule | Gate |
 | :--- | :--- |
-| Shared UI primitives (`ui-primitives-props`) | `semgrep` (`ui-prefer-shared-controls` warning) + review |
+| Shared UI primitives (`ui-primitives-props`) | `semgrep` (`ui-prefer-shared-controls`) + review |
 | Five view states (`ui-five-view-states`) | Component tests covering loading, empty, error, pending, success (Testing Library / Storybook / Flutter widget tests) |
 | Design tokens (`ui-design-tokens`) | `stylelint` (`declaration-strict-value`, `color-no-hex`), Tailwind `no-arbitrary-value`, Flutter literal-value check |
 | Accessibility & `320px` layout (`ui-a11y-*`) | `eslint-plugin-jsx-a11y` / `vuejs-accessibility`, `axe-core`, `meetsGuideline`, `320px` horizontal-overflow browser check |
-| Visual proof & copy (`ui-visual-*`, `ui-plain-*`) | Playwright / Flutter golden screenshots across light/dark + mobile/desktop; `cspell` `flagWords` |
+| Visual proof & copy (`ui-visual-*`, `ui-plain-*`) | Playwright / Flutter golden screenshots across light/dark + mobile/desktop; `cspell` `flagWords` for "tenant"; review for other UI words |
 
 ## Monorepo (`monorepo-engineering-standard/rules/`)
 

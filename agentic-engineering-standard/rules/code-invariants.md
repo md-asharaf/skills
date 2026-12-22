@@ -2,7 +2,7 @@
 title: Language-Agnostic Code Invariants
 impact: CRITICAL
 sections: "§13, §13.1, §13.2, §13.3, §13.4"
-enforced_by: check-rules.py + cspell (flagWords) + language typecheckers/linters
+enforced_by: check-rules.py + cspell (flagWords, single words) + language typecheckers/linters + review (phrases)
 ---
 
 ## Language-Agnostic Code Invariants (§13)
