@@ -98,11 +98,18 @@ if ! grep -qs "check-skills.sh" "$SKILLS_HOOK" 2>/dev/null; then
   chmod +x "$SKILLS_HOOK"
   DONE+=("installed the skills repository pre-commit check")
 fi
+MESSAGE_HOOK="$SKILLS_SOURCE/.git/hooks/commit-msg"
+if [ ! -e "$MESSAGE_HOOK" ]; then
+  printf '#!/usr/bin/env bash\nexec bash "%s/templates/commit-msg" "$1"\n' "$ENFORCEMENT" > "$MESSAGE_HOOK"
+  chmod +x "$MESSAGE_HOOK"
+  DONE+=("installed the skills repository commit-msg check")
+fi
 
 if has_cli claude; then
 GLOBAL="$HOME/.claude/CLAUDE.md"
 IMPORT="@${SKILLS_SOURCE}/agentic-engineering-standard/HARD-RULES.md"
-if ! grep -qF "$IMPORT" "$GLOBAL" 2>/dev/null; then
+HOME_IMPORT="${IMPORT/#"@$HOME/"/"@~/"}"
+if ! grep -qF -e "$IMPORT" -e "$HOME_IMPORT" "$GLOBAL" 2>/dev/null; then
   mkdir -p "$(dirname "$GLOBAL")"
   printf '\n# Global rules (every project on this machine)\n\nAlways loaded: the hard rules below. Area standards load through each project'"'"'s concise directory pointers (run /project-setup in a project). Enforcement: %s/README.md.\n%s\n' "$ENFORCEMENT" "$IMPORT" >> "$GLOBAL"
   DONE+=("added the hard-rules import to $GLOBAL")

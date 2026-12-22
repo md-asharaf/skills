@@ -9,3 +9,6 @@ if [ "$count" -ne 1 ] || ! printf '%s' "$clean" | grep -Eq "$pattern"; then
   echo "Commit message must be one line: <type>: <description> (no body, no trailers)." >&2
   exit 1
 fi
+case "$clean" in "Merge "*|"Revert "*|"fixup! "*|"squash! "*) exit 0 ;; esac
+[ "${#clean}" -le 100 ] || { echo "Commit message must be 100 characters or fewer (now ${#clean})." >&2; exit 1; }
+[ "${clean%.}" = "$clean" ] || { echo "Commit message must not end with a full stop." >&2; exit 1; }
