@@ -4,18 +4,15 @@ Reference templates for pnpm + Turborepo monorepos. Adapt to your package manage
 
 ## Workspace Protocol & Catalogs (`mono-package-protocol.md`)
 
-`.npmrc`:
-```ini
-shamefully-hoist=false
-strict-peer-dependencies=true
-auto-install-peers=true
-```
-
 `pnpm-workspace.yaml`:
 ```yaml
 packages:
   - "apps/*"
   - "packages/*"
+
+shamefullyHoist: false
+strictPeerDependencies: true
+autoInstallPeers: true
 
 catalog:
   typescript: "^5.5.0"
@@ -43,20 +40,21 @@ catalog:
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**", "package.json", "tsconfig.json"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "build/**"]
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "build/**"],
+      "env": ["NODE_ENV", "API_BASE_URL"]
     },
     "typecheck": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**", "tests/**", "tsconfig*.json"]
+      "inputs": ["$TURBO_DEFAULT$"]
     },
     "lint": {
-      "dependsOn": ["^build"],
-      "inputs": ["src/**", "tests/**", "eslint.config.*", ".eslintrc*", "biome.json", "biome.jsonc"]
+      "inputs": ["$TURBO_DEFAULT$"]
     },
     "test": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**", "tests/**"]
+      "inputs": ["$TURBO_DEFAULT$"],
+      "env": ["NODE_ENV", "TEST_DATABASE_URL"]
     },
     "dev": {
       "cache": false,
@@ -65,6 +63,8 @@ catalog:
   }
 }
 ```
+
+List every variable the task reads in `env`; the names above are examples.
 
 ## Shared `tsconfig.json` (`mono-package-protocol.md`)
 
@@ -79,8 +79,15 @@ catalog:
 ## Docker Pruning (`turbo prune`, `mono-pipelines-ci.md`)
 
 ```dockerfile
-FROM node:22-alpine AS installer
+FROM node:22-alpine AS base
+RUN corepack enable
 WORKDIR /app
+
+FROM base AS builder
+COPY . .
+RUN pnpm dlx turbo prune api --docker
+
+FROM base AS installer
 COPY --from=builder /app/out/json/ .
 RUN pnpm install --frozen-lockfile
 COPY --from=builder /app/out/full/ .

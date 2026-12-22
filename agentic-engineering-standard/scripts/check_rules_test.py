@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("check-rules.py")
+SCHEMAS = Path(__file__).resolve().parents[1] / "references" / "memory-schemas.md"
 
 CASES = [
     ("clean typescript", "a.ts", "const url = 'https://x.dev//path';\nexport const n = `a // b ${url}`;\n", []),
@@ -158,6 +159,11 @@ def matches(found: list[str], expected: list[str]) -> bool:
     return len(found) == len(expected) and all(line.startswith(prefix) for line, prefix in zip(sorted(found), sorted(expected)))
 
 
+def template(heading: str) -> str:
+    section = SCHEMAS.read_text().split(f"## `{heading}`", 1)[1]
+    return section.split("```markdown\n", 1)[1].split("```", 1)[0]
+
+
 def run_all(file_sets: list[dict[str, str]]) -> list[list[str]]:
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         return list(pool.map(run, file_sets))
@@ -171,6 +177,7 @@ def main() -> int:
         if not matches(found, expected):
             failures.append(f"{name}: expected {expected}, got {found}")
     memory_cases = [
+        ("published memory templates pass", {"TASK.md": template("TASK.md"), "docs/AUDIT_BACKLOG.md": template("docs/AUDIT_BACKLOG.md")}, []),
         ("task ok", {"TASK.md": TASK_OK}, []),
         ("task too long", {"TASK.md": TASK_OK + "x\n" * 40}, ["TASK.md: 50 lines"]),
         ("task section missing", {"TASK.md": "# Active Task State\n## 1. Goal\n"}, ["TASK.md: missing", "TASK.md: missing", "TASK.md: missing"]),

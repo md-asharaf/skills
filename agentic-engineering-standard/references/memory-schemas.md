@@ -17,7 +17,7 @@ Reference templates for `TASK.md` and `docs/`. Enforced programmatically by `scr
 
 ## 3. Queued Tasks
 - <Next immediate task 1 with 1-line summary>
-- Full Backlog: docs/BACKLOG.md | Open items (0): docs/AUDIT_BACKLOG.md
+- Full Backlog: docs/BACKLOG.md | Open items (1): docs/AUDIT_BACKLOG.md
 
 ## 4. Waiting on User / Blockers
 - _None_
@@ -37,7 +37,7 @@ Allowed `Type` values (strictly 4): `FIX`, `VERIFY`, `DECIDE`, `WATCH`.
 | OI-01 | FIX | YYYY-MM-DD | Audit / Review | `path/to/file.ts:line` | Concise issue & required fix |
 
 ## Counts
-- FIX: 0 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 0
+- FIX: 1 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 1
 ```
 
 ## `docs/BACKLOG.md`
