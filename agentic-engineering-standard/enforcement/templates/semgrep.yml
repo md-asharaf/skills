@@ -128,12 +128,17 @@ rules:
   - id: ts-no-direct-provider-call
     languages: [typescript, javascript]
     severity: ERROR
-    message: Services and controllers never call provider SDKs or HTTP clients directly; enqueue a job, or use a port when the response needs the result (backend/rules/db-transactions-outbox.md).
+    message: Services and controllers never call provider SDKs or HTTP clients directly; enqueue a job, or use a port when the response needs the result (backend/rules/db-transactions-outbox.md). Add browser app folders to this rule's exclude list.
     pattern-either:
-      - pattern: fetch(...)
       - pattern: axios(...)
-      - pattern: window.fetch(...)
-      - pattern: globalThis.fetch(...)
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($URL, ...)
+              - pattern: globalThis.fetch($URL, ...)
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(?!['"`]?/(?!/))
+              constant-propagation: true
       - patterns:
           - pattern: axios.$METHOD(...)
           - metavariable-regex:
@@ -162,10 +167,14 @@ rules:
       - pattern-regex: (?i)\bUNIQUE\b[^;()]*\(\s*"?idempotency_key"?\s*\)
       - pattern-regex: (?i)"?\bidempotency_key\b"?[ \t]+(?:text|varchar|character(?:[ \t]+varying)?|char|uuid)\b[^,;\n]*\b(?:UNIQUE|PRIMARY[ \t]+KEY)\b
       - pattern-regex: \(\s*['"]idempotency_key['"]\s*(?:,\s*\{[^{}]*\})?\s*\)\s*(?:\.\w+\([^()]*\)\s*)*\.(?:unique|primaryKey)\(
+      - pattern-regex: \bunique(?:Index)?\([^()]*\)\s*\.(?:on|using)\(\s*(?:['"]\w+['"]\s*,\s*)?\w+\.idempotencyKey(?:\.(?:asc|desc)\(\))?\s*,?\s*\)
+      - pattern-regex: (?m)^[ \t]*(?:idempotencyKey|idempotency_key)[ \t]+String\b[^\n]*@(?:unique|id)\b
+      - pattern-regex: '@@(?:unique|id)\(\s*(?:fields:\s*)?\[\s*(?:idempotencyKey|idempotency_key)\s*\]'
     paths:
       include:
         - "**/*.sql"
         - "**/*.ts"
+        - "**/*.prisma"
 
   - id: ts-no-raw-fetch-of-supplied-url
     languages: [typescript, javascript]
@@ -177,7 +186,11 @@ rules:
           - pattern: axios.$METHOD($URL, ...)
       - metavariable-regex:
           metavariable: $URL
-          regex: ^([\w.]*\.)?(webhook|callback|target|source|image|avatar|feed|import|destination)_?[uU][rR][lL]$
+          regex: ^(?!(?:this\.)?(?:config|env|process\.env)[?!]?\.)([\w.?!]*\.)?(webhook|callback|target|source|image|avatar|feed|import|destination)(_?[uU][rR][lL]|[?!]?\.url)$
+      - metavariable-regex:
+          metavariable: $URL
+          regex: ^(?!['"`]?/(?!/))
+          constant-propagation: true
     paths:
       exclude:
         - "**/tests/**"

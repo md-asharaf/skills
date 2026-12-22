@@ -63,7 +63,7 @@ SKIPPED_OR_NOOP_TEST = re.compile(
 )
 TS_NEXT_BRACE = {"=>": "B", "=": "E", "extends": "T", "implements": "T", "as": "T", "satisfies": "T", "return": "E", "yield": "E", "throw": "E", "await": "E"}
 TEST_IN_SOURCE = re.compile(r"^(?!(?:.*/)?tests?/.*src/)(?:.*/)?src/(?:.*/)?(?:__tests__/.*|[^/]+[._](?:test|spec)\.[^/]+)$")
-ADJACENT_TEST_SUFFIXES, TEST_BLOCK = {".go", ".rs", ".java", ".kt", ".kts", ".scala"}, re.compile(r"(?<!\.)\b(?:it|test|describe|testWidgets)\s*[.(]|\bRSpec\.|\b(?:def|function)\s+test")
+ADJACENT_TEST_SUFFIXES, TEST_BLOCK = {".go", ".rs", ".java", ".kt", ".kts", ".scala"}, re.compile(r"(?<!\.)\b(?:it|test|describe|testWidgets)\s*[.(]|^\s*(?:it|describe|context|feature)\s+(?:[:'\"A-Z].*\b)?do\b|\bRSpec\.|\b(?:def|function)\s+test", re.MULTILINE)
 TEST_PY_ASSERT_RE = re.compile(r"assert|raises|fail|expect", re.IGNORECASE)
 HAS_TEST_DEF_RE = re.compile(r"(?<!\.)\b(?:it|test)\s*\(|#\[test\]|\bfunc\s+Test\w*\s*\(")
 TEST_CALL_ASSERT_RE = re.compile(r"\b(?:expect|expectTypeOf|assert\w*|should|rejects|resolves|toThrow|panic)\b|\brequire\.\w+|\bt\.(?:Error|Fatal|Fail|FailNow|Errorf|Fatalf)\b", re.IGNORECASE)
