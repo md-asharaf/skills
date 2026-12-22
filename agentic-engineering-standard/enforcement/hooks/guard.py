@@ -92,7 +92,7 @@ GIT_DENY = [
 ]
 
 HOOKS_PATH_READ = re.compile(
-    r"(?i)config\s+(?:--(?:local|global|system|worktree|show-origin|show-scope)\s+)*(?:--get|--get-all|get)\s+core\.hooksPath\s*(?:2>\s*/dev/null\s*)?"
+    r"(?i)config\s+(?:--(?:local|global|system|worktree|show-origin|show-scope)\s+)*(?:(?:--get|--get-all|get)\s+)?core\.hooksPath\s*(?:2>\s*/dev/null\s*)?"
 )
 
 GIT_ASK = [
@@ -180,7 +180,7 @@ def git_verdict(segments: list[str], rules: list[tuple[str, str]]) -> str | None
         if not match:
             continue
         rest = match.group("rest")
-        if HOOKS_PATH_READ.fullmatch(rest):
+        if reads_hooks_path(segment):
             continue
         stripped_rest = COMMIT_MSG_ARG.sub("", rest)
         for pattern, reason in rules:
@@ -191,7 +191,7 @@ def git_verdict(segments: list[str], rules: list[tuple[str, str]]) -> str | None
 
 def reads_hooks_path(segment: str) -> bool:
     match = GIT_COMMAND.match(strip_command_prefix(segment))
-    return match is not None and HOOKS_PATH_READ.fullmatch(match.group("rest")) is not None
+    return match is not None and HOOKS_PATH_READ.fullmatch(match.group("rest")) is not None and re.search(r"\bxargs\b", segment) is None
 
 
 def matches_protected(text: str, protected: list[str]) -> bool:

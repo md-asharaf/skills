@@ -185,6 +185,14 @@ def main() -> int:
             ("cursor shell tee denies without log", "cursor", {"conversation_id": "sh-cur", "cwd": repo, "transcript_path": str(tr), "hook_event_name": "beforeShellExecution", "command": "tee src/a.ts"}, "deny", ""),
             ("claude bash read command allowed without log", None, {"session_id": "sh-read", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "rg open src/a.ts && git status -s"}}, "allow", ""),
             ("claude bash redirect to /dev/null or /tmp allowed", None, {"session_id": "sh-tmp", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo x > /tmp/out.ts && pytest > /dev/null && echo hi > notes.txt"}}, "allow", ""),
+            ("running a script into a log is not an edit", None, {"session_id": "sh-run", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "bash scripts/run.sh > out.log 2>&1"}}, "allow", ""),
+            ("reading code into a text file is not an edit", None, {"session_id": "sh-cat", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cat src/a.ts > notes.txt"}}, "allow", ""),
+            ("redirect into quoted code file denies", None, {"session_id": "sh-quoted", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cat notes.txt > 'src/a.ts'"}}, "deny", ""),
+            ("write after cd out of the repository allowed", None, {"session_id": "sh-cd-out", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": f"cd {home} && printf x > src/a.ts"}}, "allow", ""),
+            ("write after cd to a variable outside allowed", None, {"session_id": "sh-cd-var", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": f"S={home}/probe\ncd $S\nprintf x > src/a.ts"}}, "allow", ""),
+            ("write after cd inside the repository denies", None, {"session_id": "sh-cd-in", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd src && printf x > a.ts"}}, "deny", ""),
+            ("write after a subshell cd denies", None, {"session_id": "sh-cd-sub", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": f"(cd {home} && ls) && printf x > src/a.ts"}}, "deny", ""),
+            ("write after cd to an unknown variable denies", None, {"session_id": "sh-cd-unknown", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd $UNKNOWN && printf x > src/a.ts"}}, "deny", ""),
         ]
         for s_name, s_cli, s_payload, s_expected, s_hint in shell_cases:
             s_cmd = [sys.executable, str(HOOK)]

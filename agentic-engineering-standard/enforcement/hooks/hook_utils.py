@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import json
 import os
+import posixpath
 import re
 import shlex
 import subprocess
@@ -80,9 +81,10 @@ SCRIPT_WRITE_MARKERS = [
     r"os\.(?:remove|unlink|rename|replace)",
     r"shutil\.(?:copy|copy2|copyfile|move|rmtree)",
 ]
+REDIRECT_MARKER = r"(?<![<>&0-9])>{1,2}(?!&)"
 SHELL_FILE_WRITE_MARKERS = [
     r"\b(?:sed|perl|ruby|python[23]?)\b[^|;&\n]*\s-i(?:\S*)?(?:\s|$)|--in-place",
-    r"(?<![<>&0-9])>{1,2}(?!&)",
+    REDIRECT_MARKER,
     r"\btee\b",
     r"\bmv\b",
     r"\bcp\b",
@@ -104,7 +106,10 @@ COMMIT_MSG_ARG = re.compile(r"(\s-(?:[a-zA-Z]*m|-message)(?:=|\s+))(?:'[^']*'|\"
 SHELL_WRAPPER_CMD = re.compile(
     r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:(?:/[\w./-]+/)?(?:sh|bash|zsh|dash)\b(?:\s+-[a-zA-Z]+)*\s+-[a-zA-Z]*c\s+|eval\s+)(?:'([^']*)'|\"((?:\\.|[^\"])*)\")"
 )
-REDIRECT_TOKEN = re.compile(r"(?<![<>&0-9])>{1,2}(?!&)")
+REDIRECT_TOKEN = re.compile(REDIRECT_MARKER)
+PLAIN_ASSIGNMENT = re.compile(r"\s*(?:export\s+)?(\w+)=(\S*)\s*")
+SHELL_VARIABLE = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
+SUBSHELL_CD = re.compile(r"\(\s*(?:cd|pushd)\b")
 REDIRECT_TARGET = re.compile(r"(?<![<>&0-9])(?:&>|>)>?\s*([^\s;|&<>()]+)")
 ASSIGNMENT = r"\w+=(?:\"[^\"]*\"|'[^']*'|[^\s\"'])*\s+"
 WRAPPER_VALUE_FLAGS = {
@@ -290,18 +295,43 @@ def shell_write_operands(segment: str) -> list[str]:
     return targets
 
 
+def expand_variables(text: str, variables: dict[str, str]) -> str:
+    return SHELL_VARIABLE.sub(lambda match: variables.get(match.group(1) or match.group(2), match.group(0)), text)
+
+
+def segment_write_targets(segment: str) -> list[str]:
+    markers = [marker for marker in SHELL_FILE_WRITE_MARKERS if re.search(marker, segment)]
+    if markers == [REDIRECT_MARKER]:
+        return [target.strip("'\"") for target in REDIRECT_TARGET.findall(segment)]
+    return [match.group(1) for match in SHELL_PATH_TOKEN.finditer(segment)] if markers else []
+
+
+def locate_target(target: str, directory: str, variables: dict[str, str]) -> str:
+    expanded = expand_variables(target, variables)
+    return expanded if not directory or expanded.startswith(("/", "~", "$")) else posixpath.join(directory, expanded)
+
+
 def extract_shell_write_targets(command: str) -> list[str]:
     targets: list[str] = []
+    variables: dict[str, str] = {}
+    directory = ""
+    follows_cd = SUBSHELL_CD.search(command) is None
     for segment in split_shell_segments(command):
+        if assignment := PLAIN_ASSIGNMENT.fullmatch(segment):
+            variables[assignment.group(1)] = expand_variables(assignment.group(2).strip("'\""), variables)
+        words = shell_words(segment)
+        if follows_cd and len(words) == 2 and words[0] in ("cd", "pushd"):
+            destination = os.path.expanduser(expand_variables(words[1], variables))
+            directory = directory if destination.startswith(("$", "-")) else posixpath.join(directory, destination)
+            continue
         no_msg = COMMIT_MSG_ARG.sub("", DEVNULL_REDIRECT.sub("", segment))
         if READ_SEARCH_CMD.match(segment) and not REDIRECT_TOKEN.search(no_msg):
             continue
-        if any(re.search(marker, no_msg) for marker in SHELL_FILE_WRITE_MARKERS):
-            targets.extend(m.group(1) for m in SHELL_PATH_TOKEN.finditer(no_msg))
+        targets.extend(locate_target(target, directory, variables) for target in segment_write_targets(no_msg))
     for match in HEREDOC_BLOCK.finditer(command):
         block = match.group(0)
         if any(re.search(marker, block) for marker in SCRIPT_WRITE_MARKERS):
-            targets.extend(m.group(1) for m in SHELL_PATH_TOKEN.finditer(block))
+            targets.extend(locate_target(m.group(1), directory, variables) for m in SHELL_PATH_TOKEN.finditer(block))
     return list(dict.fromkeys(targets))
 
 
