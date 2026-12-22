@@ -5,19 +5,16 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OB
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BASE="$ROOT/agentic-engineering-standard"
 
-python3 "$BASE/enforcement/hooks/guard_test.py"
-python3 "$BASE/enforcement/hooks/inspection_log_test.py"
-python3 "$BASE/enforcement/hooks/post_edit_check_test.py"
-python3 "$BASE/enforcement/hooks/session_check_test.py"
-python3 "$BASE/enforcement/hooks/stop_check_test.py"
-python3 "$BASE/enforcement/hooks/context_budget_test.py"
-python3 "$BASE/scripts/check_rules_test.py"
-python3 "$BASE/scripts/setup_project_test.py"
-python3 "$BASE/scripts/review_diff_test.py"
-python3 "$BASE/scripts/commit_msg_test.py"
-python3 "$BASE/scripts/install_machine_test.py"
-python3 "$BASE/scripts/workflow_policy_test.py"
-python3 "$BASE/evals/eval_test.py"
+run_test() {
+  local output rc=0
+  output=$(python3 "$1" 2>&1) || rc=$?
+  printf '%s: %s\n' "${1##*/}" "$output"
+  return "$rc"
+}
+export -f run_test
+jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
+[ "$jobs" -le 4 ] || jobs=4
+printf '%s\0' "$BASE"/enforcement/hooks/*_test.py "$BASE"/scripts/*_test.py "$BASE"/evals/*_test.py | xargs -0 -n 1 -P "$jobs" bash -c 'run_test "$1"' _
 python3 "$BASE/scripts/check-rules.py" --include-untracked "$ROOT"
 for script in "$BASE"/enforcement/templates/gates.sh "$BASE"/enforcement/templates/pre-commit "$BASE"/enforcement/templates/commit-msg; do bash -n "$script"; done
 for file in "$BASE"/enforcement/templates/*.json; do python3 -m json.tool "$file" >/dev/null; done

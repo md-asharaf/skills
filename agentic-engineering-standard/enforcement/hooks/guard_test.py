@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
+import contextlib
+import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest import mock
 
-GUARD = Path(__file__).with_name("guard.py")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guard
+
+GUARD = Path(__file__).resolve().with_name("guard.py")
 
 CASES = [
     ("git push origin main", "deny"),
@@ -186,13 +193,25 @@ FILE_CASES = [
 ]
 
 
+def guard_input(payload: dict | str, cli: str | None) -> tuple[list[str], str]:
+    argv = [str(GUARD)] if cli is None else [str(GUARD), f"--cli={cli}"]
+    return argv, payload if isinstance(payload, str) else json.dumps(payload)
+
+
 def run_guard(payload: dict | str, cli: str | None = None) -> tuple[int, str, str]:
-    cmd = [sys.executable, str(GUARD)]
-    if cli is not None:
-        cmd.append(f"--cli={cli}")
+    argv, text = guard_input(payload, cli)
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(sys, "argv", argv), mock.patch.object(sys, "stdin", io.StringIO(text)):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = guard.main()
+    return code, out.getvalue(), err.getvalue()
+
+
+def run_guard_process(payload: dict | str, cli: str | None = None) -> tuple[int, str, str]:
+    argv, text = guard_input(payload, cli)
     result = subprocess.run(
-        cmd,
-        input=payload if isinstance(payload, str) else json.dumps(payload),
+        [sys.executable, *argv],
+        input=text,
         capture_output=True,
         text=True,
         cwd="/",
@@ -232,9 +251,26 @@ def cursor_verdict(payload: dict) -> tuple[str, str]:
     return parsed["permission"], parsed.get("agent_message", "")
 
 
+PROCESS_PAYLOADS = [
+    {"tool_name": "Bash", "tool_input": {"command": "git push"}},
+    {"tool_name": "Bash", "tool_input": {"command": "git status"}},
+    {"tool_name": "Edit", "tool_input": {"file_path": "/x/AGENTS.md"}},
+    "not json",
+    "",
+]
+
+
 def main() -> int:
+    os.chdir("/")
     failures: list[str] = []
     total = 0
+
+    for cli in (None, "antigravity", "codex", "cursor"):
+        for payload in PROCESS_PAYLOADS:
+            total += 1
+            direct, spawned = run_guard(payload, cli), run_guard_process(payload, cli)
+            if direct != spawned:
+                failures.append(f"{cli} process result {spawned} differs from direct result {direct}: {payload!r}")
 
     for command, want in CASES:
         total += 4
