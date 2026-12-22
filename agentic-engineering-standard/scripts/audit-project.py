@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import hashlib
+import itertools
 import json
 import os
 import platform
@@ -11,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 CI_PATTERNS = (
@@ -22,6 +24,7 @@ CI_PATTERNS = (
     "azure-pipelines.yml",
     "bitbucket-pipelines.yml",
 )
+SEMGREP_RULE_ID = re.compile(r"^(?:- |  )id:[ \t]*[\"']?([\w.-]+)[\"']?$", re.MULTILINE)
 SKIP_DIRS = {"node_modules", ".skills", "dist", "build", ".next", ".turbo", "target", ".venv", "venv", "coverage", ".git"}
 CORE_MEMORY = (
     "AGENTS.md",
@@ -614,6 +617,31 @@ def cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def semgrep_rules(path: Path) -> dict[str, str]:
+    lines = [line.rstrip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    start = lines.index("rules:") + 1 if "rules:" in lines else len(lines)
+    body = itertools.takewhile(lambda line: line.startswith((" ", "-")), lines[start:])
+    rules: dict[str, str] = {}
+    for block in re.split(r"(?m)^(?=- )", textwrap.dedent("\n".join(body))):
+        if found := SEMGREP_RULE_ID.search(block):
+            rules[found[1]] = block.replace(found[0], "", 1).strip()
+    return rules
+
+
+def cmd_semgrep_drift(project_file: Path, template_file: Path) -> int:
+    try:
+        project, template = semgrep_rules(project_file), semgrep_rules(template_file)
+    except (OSError, UnicodeDecodeError) as error:
+        print(f"Optional update: scripts/checks/semgrep.yml could not be compared with the skills template ({type(error).__name__}); check that it is readable UTF-8")
+        return 0
+    missing = [rule for rule in template if rule not in project]
+    changed = [rule for rule in template if rule in project and project[rule] != template[rule]]
+    parts = [f"{label} rules: {', '.join(rules)}" for label, rules in (("missing", missing), ("changed", changed)) if rules]
+    if parts:
+        print(f"Optional update: scripts/checks/semgrep.yml differs from the skills template; {'; '.join(parts)}; merge wanted rules after reviewing the diff, never copy over project tuning")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Project setup and gate audit helpers.")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -644,6 +672,10 @@ def main() -> int:
     p_link.add_argument("--clis", default="")
     p_link.add_argument("--check", action="store_true")
 
+    p_drift = sub.add_parser("semgrep-drift")
+    p_drift.add_argument("--project", required=True)
+    p_drift.add_argument("--template", required=True)
+
     p_audit = sub.add_parser("audit")
     p_audit.add_argument("--root", default=".")
     p_audit.add_argument("--mode", choices=("setup", "check"), required=True)
@@ -667,6 +699,8 @@ def main() -> int:
         return cmd_cursor_rule(Path(args.src), Path(args.dest), args.desc)
     if args.cmd == "link-standard":
         return cmd_link_standard(args)
+    if args.cmd == "semgrep-drift":
+        return cmd_semgrep_drift(Path(args.project), Path(args.template))
     return cmd_audit(args)
 
 

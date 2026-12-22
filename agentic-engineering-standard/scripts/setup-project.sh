@@ -485,6 +485,9 @@ elif ! cmp -s "${SCRIPTS}/check-rules.py" scripts/checks/check-rules.py; then
 fi
 if [ ! -f scripts/checks/semgrep.yml ]; then
   if [ "$MODE" = "check" ]; then MISSING+=("scripts/checks/semgrep.yml (AST architecture/security rules)"); else mkdir -p scripts/checks; cp "${ENFORCEMENT}/templates/semgrep.yml" scripts/checks/semgrep.yml; CREATED+=("scripts/checks/semgrep.yml"); fi
+else
+  SEMGREP_DRIFT=$(python3 "$AUDIT_PY" semgrep-drift --project scripts/checks/semgrep.yml --template "${ENFORCEMENT}/templates/semgrep.yml")
+  [ -z "$SEMGREP_DRIFT" ] || OWNER+=("$SEMGREP_DRIFT")
 fi
 if [ "$MODE" = "setup" ]; then
   if create_from_template scripts/gates.sh "${ENFORCEMENT}/templates/gates.sh"; then

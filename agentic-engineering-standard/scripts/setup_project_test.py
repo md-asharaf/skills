@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -322,6 +323,9 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
         Path(root, ".github/workflows/verify.yml").write_text(workflow)
         if mode == "differing-rules":
             Path(root, "scripts/checks/check-rules.py").write_text("import sys\nsys.exit(0)\n")
+            semgrep_rules = Path(root, "scripts/checks/semgrep.yml")
+            kept = semgrep_rules.read_text().split("  - id: ts-no-raw-fetch-of-supplied-url\n")[0]
+            semgrep_rules.write_text(kept.replace("Never perform HTTP", "Do not perform HTTP") + "  - id: project-only-rule\n    languages: [regex]\n")
         if mode == "jenkins":
             (Path(root) / ".github" / "workflows" / "verify.yml").unlink()
             Path(root, "Jenkinsfile").write_text(
@@ -398,6 +402,41 @@ def verify_selective_cli_and_scaffold() -> list[str]:
         chk = subprocess.run(["bash", str(SCRIPT), "--check", root], capture_output=True, text=True, env=env)
         if chk.returncode != 0:
             issues.append(f"selective antigravity --check failed unexpectedly: {chk.stdout}")
+    return issues
+
+
+def verify_semgrep_drift() -> list[str]:
+    template = SCRIPT.parents[1] / "enforcement" / "templates" / "semgrep.yml"
+    rules = template.read_text(encoding="utf-8")
+    quoted = re.sub(r"(?m)^  - id: (\S+)$", r'  - id: "\1"', rules)
+    indented = rules.replace("\n  ", "\n    ")
+    commented = rules.replace("  - id: ts-no-new-collaborator", "  # project note\n\n  - id: ts-no-new-collaborator") + "\nextra:\n  key: value\n"
+    severity_first = rules.replace("  - id: ts-no-new-collaborator\n", "  - severity: INFO\n    id: ts-no-new-collaborator\n")
+    cases = [
+        ("same rules", rules.encode(), ""),
+        ("comments and a later key", commented.encode(), ""),
+        ("indentation", indented.encode(), ""),
+        ("id not first", severity_first.encode(), "; changed rules: ts-no-new-collaborator;"),
+        ("quoted ids", quoted.encode(), ""),
+        ("empty file", b"", "missing rules: ts-no-await-db-in-loop, "),
+        ("not UTF-8", b"# caf\xe9\n" + rules.encode(), "could not be compared"),
+    ]
+    issues: list[str] = []
+    with tempfile.TemporaryDirectory() as root:
+        subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
+        project = Path(root, "scripts/checks/semgrep.yml")
+        project.parent.mkdir(parents=True)
+        command = [sys.executable, str(SCRIPT.with_name("audit-project.py")), "semgrep-drift", "--project", str(project), "--template", str(template)]
+        for label, content, expected in cases:
+            project.write_bytes(content)
+            result = subprocess.run(command, capture_output=True, text=True)
+            matches = expected in result.stdout if expected else result.stdout == ""
+            if result.returncode != 0 or not matches:
+                issues.append(f"semgrep drift, {label}: {result.returncode} {result.stdout}{result.stderr[-300:]}")
+        kept = project.read_bytes()
+        result = subprocess.run(["bash", str(SCRIPT), root], capture_output=True, text=True, env=CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": root})
+        if "could not be compared" not in result.stdout or not Path(root, "scripts/gates.sh").is_file() or project.read_bytes() != kept:
+            issues.append(f"setup must finish and keep an undecodable semgrep.yml: {result.returncode} {result.stdout}{result.stderr[-300:]}")
     return issues
 
 
@@ -548,12 +587,14 @@ def main() -> int:
         ms_fut = pool.submit(created_pointers, {"pnpm-workspace.yaml": "packages:\n  - 'apps/*'\n"})
         hooks_fut = pool.submit(verify_generated_hooks)
         sel_fut = pool.submit(verify_selective_cli_and_scaffold)
+        drift_fut = pool.submit(verify_semgrep_drift)
         case_res, mode_res, (status, output), extra_res = run_parallel_batches(cases, modes)
         status_ptr, _, pointers = ptr_fut.result()
         fs_status, _, fs_pointers = fs_fut.result()
         ms_status, _, ms_pointers = ms_fut.result()
         hook_issues = hooks_fut.result()
         sel_issues = sel_fut.result()
+        drift_issues = drift_fut.result()
 
     for idx, (name, _files, expected_text, should_be_present) in enumerate(cases):
         c_status, c_output = case_res[idx]
@@ -701,8 +742,13 @@ def main() -> int:
     check(status != 0 and "CI does not run scripts/gates.sh ci" in output, f"partial split CI without runtime must fail: {output}")
     status, output = mode_res["split-ci-mismatch"]
     check(status != 0 and "CI does not run scripts/gates.sh ci" in output, f"split CI against ci-only gates.sh must fail: {output}")
+    check(not drift_issues, "; ".join(drift_issues))
     status, output = mode_res["differing-rules"]
     check(status == 0 and "Optional update: scripts/checks/check-rules.py differs from the skills copy" in output, f"differing check-rules should advise without failing check: {status} {output}")
+    semgrep_notice = next((line for line in output.splitlines() if "scripts/checks/semgrep.yml" in line), "")
+    check("missing rules: ts-no-raw-fetch-of-supplied-url" in semgrep_notice and "changed rules: ts-no-network-in-transaction;" in semgrep_notice and "never copy over project tuning" in semgrep_notice, f"differing semgrep rules should be named: {output}")
+    check("project-only-rule" not in output, f"a rule only the project has is not drift: {output}")
+    check("semgrep.yml" not in mode_res["valid"][1], f"matching semgrep rules flagged drift: {mode_res['valid'][1]}")
     status, output = mode_res["jenkins"]
     check(status == 0 and "Setup check passed" in output, f"Jenkinsfile single-line sh gates invocation expected pass: {status} {output}")
     ruby_ok_rc, ruby_ok_out = extra_res["ruby_ok"]
