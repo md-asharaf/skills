@@ -107,9 +107,14 @@ SHELL_WRAPPER_CMD = re.compile(
     r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:(?:/[\w./-]+/)?(?:sh|bash|zsh|dash)\b(?:\s+-[a-zA-Z]+)*\s+-[a-zA-Z]*c\s+|eval\s+)(?:'([^']*)'|\"((?:\\.|[^\"])*)\")"
 )
 REDIRECT_TOKEN = re.compile(REDIRECT_MARKER)
-PLAIN_ASSIGNMENT = re.compile(r"\s*(?:export\s+)?(\w+)=(\S*)\s*")
+LEADING_CD = re.compile(
+    r"\s*(?P<assignments>(?:\w+=[^\s;&|$`()<>\\'\"]+\s*(?:;|&&|\n)\s*)*)cd[ \t]+(?P<quote>['\"]?)(?P<path>[\w./~$][^\s;&|`()<>\\'\"]*)(?P=quote)[ \t]*(?:&&|;|\n)"
+)
+DIRECTORY_CHANGE = re.compile(r"\b(?:cd|pushd|popd)\b|\s(?:-C|--chdir)\b")
+BACKGROUND = re.compile(r"(?<![&<>|])&(?![&>])")
+ARGUMENT_WRITER = re.compile(r"\b(?:patch|truncate|sort|install|rsync|ln|git\s+(?:apply|checkout|restore))\b")
 SHELL_VARIABLE = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
-SUBSHELL_CD = re.compile(r"\(\s*(?:cd|pushd)\b")
+REDIRECT_SCAN = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'|\\.|(?<![<>&0-9])(?:&>|>)>?\s*((?:\"(?:\\.|[^\"\\])*\"|'[^']*'|\\.|[^\s;|&<>()\"'\\])+)")
 REDIRECT_TARGET = re.compile(r"(?<![<>&0-9])(?:&>|>)>?\s*([^\s;|&<>()]+)")
 ASSIGNMENT = r"\w+=(?:\"[^\"]*\"|'[^']*'|[^\s\"'])*\s+"
 WRAPPER_VALUE_FLAGS = {
@@ -295,44 +300,39 @@ def shell_write_operands(segment: str) -> list[str]:
     return targets
 
 
-def expand_variables(text: str, variables: dict[str, str]) -> str:
-    return SHELL_VARIABLE.sub(lambda match: variables.get(match.group(1) or match.group(2), match.group(0)), text)
+def leading_directory(command: str) -> str:
+    match = LEADING_CD.match(command)
+    if match is None or len(DIRECTORY_CHANGE.findall(command)) != 1 or BACKGROUND.search(command):
+        return ""
+    variables = dict(re.findall(r"(\w+)=([^\s;&]+)", match.group("assignments")))
+    path = SHELL_VARIABLE.sub(lambda found: variables.get(found.group(1) or found.group(2), found.group(0)), match.group("path"))
+    directory = os.path.expanduser(path)
+    is_known = os.path.isdir(directory) if os.path.isabs(directory) else ".." not in directory
+    return directory if is_known and "$" not in directory else ""
 
 
 def segment_write_targets(segment: str) -> list[str]:
     markers = [marker for marker in SHELL_FILE_WRITE_MARKERS if re.search(marker, segment)]
-    if markers == [REDIRECT_MARKER]:
-        return [target.strip("'\"") for target in REDIRECT_TARGET.findall(segment)]
+    redirected = [re.sub(r"[\"'\\]", "", target) for target in REDIRECT_SCAN.findall(segment) if target]
+    if markers == [REDIRECT_MARKER] and redirected and not ARGUMENT_WRITER.search(segment):
+        return redirected
     return [match.group(1) for match in SHELL_PATH_TOKEN.finditer(segment)] if markers else []
-
-
-def locate_target(target: str, directory: str, variables: dict[str, str]) -> str:
-    expanded = expand_variables(target, variables)
-    return expanded if not directory or expanded.startswith(("/", "~", "$")) else posixpath.join(directory, expanded)
 
 
 def extract_shell_write_targets(command: str) -> list[str]:
     targets: list[str] = []
-    variables: dict[str, str] = {}
-    directory = ""
-    follows_cd = SUBSHELL_CD.search(command) is None
     for segment in split_shell_segments(command):
-        if assignment := PLAIN_ASSIGNMENT.fullmatch(segment):
-            variables[assignment.group(1)] = expand_variables(assignment.group(2).strip("'\""), variables)
-        words = shell_words(segment)
-        if follows_cd and len(words) == 2 and words[0] in ("cd", "pushd"):
-            destination = os.path.expanduser(expand_variables(words[1], variables))
-            directory = directory if destination.startswith(("$", "-")) else posixpath.join(directory, destination)
-            continue
         no_msg = COMMIT_MSG_ARG.sub("", DEVNULL_REDIRECT.sub("", segment))
         if READ_SEARCH_CMD.match(segment) and not REDIRECT_TOKEN.search(no_msg):
             continue
-        targets.extend(locate_target(target, directory, variables) for target in segment_write_targets(no_msg))
+        targets.extend(segment_write_targets(no_msg))
     for match in HEREDOC_BLOCK.finditer(command):
         block = match.group(0)
         if any(re.search(marker, block) for marker in SCRIPT_WRITE_MARKERS):
-            targets.extend(locate_target(m.group(1), directory, variables) for m in SHELL_PATH_TOKEN.finditer(block))
-    return list(dict.fromkeys(targets))
+            targets.extend(m.group(1) for m in SHELL_PATH_TOKEN.finditer(block))
+    directory = leading_directory(command)
+    located = [target if not directory or target.startswith(("/", "~", "$")) else posixpath.join(directory, target) for target in targets]
+    return list(dict.fromkeys(located))
 
 
 def project_root(start: Path) -> Path | None:

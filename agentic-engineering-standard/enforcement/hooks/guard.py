@@ -92,8 +92,11 @@ GIT_DENY = [
 ]
 
 HOOKS_PATH_READ = re.compile(
-    r"(?i)config\s+(?:--(?:local|global|system|worktree|show-origin|show-scope)\s+)*(?:(?:--get|--get-all|get)\s+)?core\.hooksPath\s*(?:2>\s*/dev/null\s*)?"
+    r"(?i)config\s+(?:--(?:local|global|system|worktree|show-origin|show-scope)\s+)*(?P<getter>(?:--get|--get-all|get)\s+)?core\.hooksPath\s*(?:2>\s*/dev/null\s*)?"
 )
+
+COMMAND_SUBSTITUTION = re.compile(r"`|[$<>]\(")
+HOOKS_PATH_WITH_VALUE = re.compile(r"(?i)core\.hooksPath(?!\s*(?:2>\s*/dev/null\s*)?(?:$|[;&|\n]))")
 
 GIT_ASK = [
     (r"^reset\b.*--hard", "Discards work."),
@@ -174,13 +177,13 @@ def project_paths(cwd: Path | str | None) -> list[str]:
     return []
 
 
-def git_verdict(segments: list[str], rules: list[tuple[str, str]]) -> str | None:
+def git_verdict(segments: list[str], rules: list[tuple[str, str]], command: str) -> str | None:
     for segment in segments:
         match = GIT_COMMAND.match(strip_command_prefix(segment))
         if not match:
             continue
         rest = match.group("rest")
-        if reads_hooks_path(segment):
+        if reads_hooks_path(segment, command):
             continue
         stripped_rest = COMMIT_MSG_ARG.sub("", rest)
         for pattern, reason in rules:
@@ -189,9 +192,12 @@ def git_verdict(segments: list[str], rules: list[tuple[str, str]]) -> str | None
     return None
 
 
-def reads_hooks_path(segment: str) -> bool:
+def reads_hooks_path(segment: str, command: str) -> bool:
     match = GIT_COMMAND.match(strip_command_prefix(segment))
-    return match is not None and HOOKS_PATH_READ.fullmatch(match.group("rest")) is not None and re.search(r"\bxargs\b", segment) is None
+    read = HOOKS_PATH_READ.fullmatch(match.group("rest")) if match else None
+    if read is None or re.search(r"\bxargs\b", command):
+        return False
+    return read.group("getter") is not None or not (HOOKS_PATH_WITH_VALUE.search(command) or COMMAND_SUBSTITUTION.search(command))
 
 
 def matches_protected(text: str, protected: list[str]) -> bool:
@@ -238,11 +244,11 @@ def changes_protected_file(command: str, segments: list[str], protected: list[st
 
 def decide(command: str, protected: list[str], cwd: str = "") -> tuple[str, str] | None:
     segments = split_shell_segments(command)
-    reason = git_verdict(segments, GIT_DENY)
+    reason = git_verdict(segments, GIT_DENY, command)
     if reason:
         return "deny", reason
     for segment in segments:
-        if READ_SEARCH_CMD.match(segment) or reads_hooks_path(segment):
+        if READ_SEARCH_CMD.match(segment) or reads_hooks_path(segment, command):
             continue
         inspectable = COMMIT_MSG_ARG.sub("", segment)
         for pattern, reason in DENY:
@@ -250,7 +256,7 @@ def decide(command: str, protected: list[str], cwd: str = "") -> tuple[str, str]
                 return "deny", reason
     if changes_protected_file(command, segments, protected, cwd):
         return "ask", "This command may change a gate, hook, lint, CI, dependency or permission file. Only the user approves such changes."
-    reason = git_verdict(segments, GIT_ASK)
+    reason = git_verdict(segments, GIT_ASK, command)
     if reason:
         return "ask", reason
     for segment in segments:
