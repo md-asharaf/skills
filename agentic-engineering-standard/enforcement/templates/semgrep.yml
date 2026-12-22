@@ -24,19 +24,19 @@ rules:
                   - pattern: await $REPO.$METHOD(...)
                   - metavariable-regex:
                       metavariable: $REPO
-                      regex: ^((?![A-Z])[\w.]*(?i:repo|repository|repositories|store|dao|db|database|tx|trx|transaction|pool|conn|connection|prisma|knex|queryrunner|entitymanager)|(this\.)?(?i:prisma|db|tx|trx|transaction)\.\w+)$
+                      regex: ^((?![A-Z])(?:(?:[\w.]*[._])?(?:repo|repository|repositories|store|dao|db|database|tx|trx|transaction|pool|conn|connection|prisma|knex|queryRunner|queryrunner|entityManager|entitymanager)|[\w.]*[a-z0-9](?:Repo|Repository|Repositories|Store|Dao|DAO|Db|DB|Database|Tx|Trx|Transaction|Pool|Conn|Connection|Prisma|Knex|QueryRunner|EntityManager))|(this\.)?(?i:prisma|db|tx|trx|transaction)\.\w+)$
       - patterns:
           - pattern-either:
               - pattern: $ITEMS.map($CALLBACK)
               - pattern: $ITEMS.forEach($CALLBACK)
           - metavariable-regex:
               metavariable: $CALLBACK
-              regex: (?s)^.*\bawait\s+((?![A-Z])[\w.]*(?i:repo|repository|repositories|store|dao|db|database|tx|trx|transaction|pool|conn|connection|prisma|knex|queryrunner|entitymanager)|(this\.)?(?i:prisma|db|tx|trx|transaction)\.\w+)\.\w+\s*[(<]
+              regex: (?s)^.*\bawait\s+((?![A-Z])(?:(?:[\w.]*[._])?(?:repo|repository|repositories|store|dao|db|database|tx|trx|transaction|pool|conn|connection|prisma|knex|queryRunner|queryrunner|entityManager|entitymanager)|[\w.]*[a-z0-9](?:Repo|Repository|Repositories|Store|Dao|DAO|Db|DB|Database|Tx|Trx|Transaction|Pool|Conn|Connection|Prisma|Knex|QueryRunner|EntityManager))|(this\.)?(?i:prisma|db|tx|trx|transaction)\.\w+)\.\w+\s*[(<]
       - patterns:
           - pattern: "$ITEMS.map((...) => $REPO.$METHOD(...))"
           - metavariable-regex:
               metavariable: $REPO
-              regex: ^((?![A-Z])[\w.]*(?i:repo|repository|repositories|store|dao|db|database|tx|trx|transaction|pool|conn|connection|prisma|knex|queryrunner|entitymanager)|(this\.)?(?i:prisma|db|tx|trx|transaction)\.\w+)$
+              regex: ^((?![A-Z])(?:(?:[\w.]*[._])?(?:repo|repository|repositories|store|dao|db|database|tx|trx|transaction|pool|conn|connection|prisma|knex|queryRunner|queryrunner|entityManager|entitymanager)|[\w.]*[a-z0-9](?:Repo|Repository|Repositories|Store|Dao|DAO|Db|DB|Database|Tx|Trx|Transaction|Pool|Conn|Connection|Prisma|Knex|QueryRunner|EntityManager))|(this\.)?(?i:prisma|db|tx|trx|transaction)\.\w+)$
     paths:
       include:
         - "**/services/**"
@@ -124,6 +124,67 @@ rules:
         - "**/*.service.*"
         - "**/services/**"
         - "**/use-cases/**"
+
+  - id: ts-no-direct-provider-call
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Services and controllers never call provider SDKs or HTTP clients directly; enqueue a job, or use a port when the response needs the result (backend/rules/db-transactions-outbox.md).
+    pattern-either:
+      - pattern: fetch(...)
+      - pattern: axios(...)
+      - pattern: window.fetch(...)
+      - pattern: globalThis.fetch(...)
+      - patterns:
+          - pattern: axios.$METHOD(...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(request|get|delete|head|options|post|put|patch|postForm|putForm|patchForm)$
+      - patterns:
+          - pattern: new $SDK(...)
+          - metavariable-regex:
+              metavariable: $SDK
+              regex: ^(Stripe|Twilio|Resend|OpenAI|Anthropic|S3Client|SQSClient|SNSClient|SESClient|WebClient)$
+    paths:
+      include:
+        - "**/*.service.*"
+        - "**/*.controller.*"
+      exclude:
+        - "**/infrastructure/**"
+        - "**/tests/**"
+        - "**/web/**"
+        - "**/frontend/**"
+
+  - id: idempotency-key-needs-boundary
+    languages: [regex]
+    severity: ERROR
+    message: An idempotency key is unique per customer and route, e.g. (project_id, route, idempotency_key), never on its own (backend/rules/api-contracts-idempotency.md).
+    pattern-either:
+      - pattern-regex: (?i)\bUNIQUE\b[^;()]*\(\s*"?idempotency_key"?\s*\)
+      - pattern-regex: (?i)"?\bidempotency_key\b"?[ \t]+(?:text|varchar|character(?:[ \t]+varying)?|char|uuid)\b[^,;\n]*\b(?:UNIQUE|PRIMARY[ \t]+KEY)\b
+      - pattern-regex: \(\s*['"]idempotency_key['"]\s*(?:,\s*\{[^{}]*\})?\s*\)\s*(?:\.\w+\([^()]*\)\s*)*\.(?:unique|primaryKey)\(
+    paths:
+      include:
+        - "**/*.sql"
+        - "**/*.ts"
+
+  - id: ts-no-raw-fetch-of-supplied-url
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Send requests to supplied URLs only through the checked HTTP client that blocks private addresses, redirects and DNS rebinding (backend/rules/sec-ssrf-egress.md).
+    patterns:
+      - pattern-either:
+          - pattern: fetch($URL, ...)
+          - pattern: axios.$METHOD($URL, ...)
+      - metavariable-regex:
+          metavariable: $URL
+          regex: ^([\w.]*\.)?(webhook|callback|target|source|image|avatar|feed|import|destination)_?[uU][rR][lL]$
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/web/**"
+        - "**/frontend/**"
+        - "**/*.tsx"
+        - "**/*.jsx"
 
   - id: py-sql-fstring-injection
     languages: [python]

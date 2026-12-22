@@ -11,7 +11,7 @@ enforced_by: check-rules.py + cspell (flagWords, single words) + language typech
 - No `//`, `/* */`, JSDoc, or `#` comments in source or test files (only tool/license pragmas allowed by `check-rules.py`: `#!/usr/bin/env`, `/// <reference`, `//go:`, `// Code generated`, `# -*- coding`, `SPDX-License-Identifier`, `/*! @vite-ignore */`, `@__PURE__`, `@__NO_SIDE_EFFECTS__`, `@jsxImportSource`, `webpackChunkName`, `@vitest-environment`, and `--> statement-breakpoint`). Express intent through clear names and small functions.
 
 ### Absolute Type Safety (§13.2)
-- Zero `any`, `@ts-ignore`, `@ts-expect-error`, double casts (`as unknown as T`), `: Function`, `: Object`, `: {}`, or `as never` in application code (and equivalents per `GATES.md`: Python `Any`/`cast`, Go `interface{}`/`any` in domain code, Rust `unsafe`/`transmute`, Kotlin `!!`, C#/Dart `dynamic`).
+- Zero `any`, `@ts-ignore`, `@ts-expect-error`, double casts (`as unknown as T`), `: Function`, `: Object`, `: {}`, or `as never` in application code (and equivalents per `GATES.md`: Python `Any`/`cast`, Go `interface{}`/`any` in domain code (variadic `...any` required by drivers and loggers is allowed), Rust `unsafe`/`transmute`, Kotlin `!!`, C#/Dart `dynamic`).
 - Narrow unknown inputs with runtime guards/validators (e.g. Zod/Valibot or type predicates).
 - `as never` is allowed **only** in test files to stub third-party SDK types.
 

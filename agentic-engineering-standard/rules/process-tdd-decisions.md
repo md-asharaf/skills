@@ -11,7 +11,7 @@ enforced_by: check-rules.py (--require-tests) + review
 1. **Red-Green-Refactor (§10.1):** Write/update a failing test in `tests/` first and run it to confirm expected failure -> minimal code to pass -> enforce §13 invariants and re-run tests.
 2. **Regression-First Bug Fixes (§10.2):** Never edit application code for a bug fix before adding a failing reproduction test in `tests/`.
 3. **Fail Early on Edits (§10.3):** Run targeted unit tests and single-package typecheck on each modified file before moving to the next.
-4. **Test Isolation & Structure (§10.4):** Keep tests under `tests/` (`unit/`, `integration/`, `e2e/`), never inside `src/` (except Go `_test.go` / Rust inline `mod tests`). Test observable contracts, never private implementation details. Never retry flaky tests to pass. Deserialize third-party webhook/API tests from immutable sanitized payload files in `tests/fixtures/`.
+4. **Test Isolation & Structure (§10.4):** Keep tests under `tests/` (`unit/`, `integration/`, `e2e/`), never inside `src/` (except Go `_test.go`, Rust inline `mod tests`, and JVM `src/test/`). Test observable contracts, never private implementation details. Never retry flaky tests to pass. Deserialize third-party webhook/API tests from immutable sanitized payload files in `tests/fixtures/`.
 
 ### Precedence Hierarchy of Truth (§11)
 1. **Tier 1 (Highest):** Project primary specification (`SPEC.md`, OpenAPI, `ARCHITECTURE.md`).

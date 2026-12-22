@@ -22,7 +22,7 @@ enforced_by: migration drift check (drizzle-kit/prisma/alembic/sqlx) + squawk / 
 ### Forward-Only Zero-Downtime Migrations / Expand-Contract (§6.10)
 - Applied migrations are immutable — fix forward with new migrations.
 - Use Expand (nullable/default columns, `CREATE INDEX CONCURRENTLY` outside transactions, `NOT VALID` FKs) -> Dual-write/backfill -> Contract (drop obsolete columns later). Never run locking `ADD COLUMN ... NOT NULL` without default or non-concurrent index builds on large tables.
-- **Failed concurrent builds:** A failed `CREATE INDEX CONCURRENTLY` leaves an invalid index that `IF NOT EXISTS` silently accepts on retry. Before retrying, `DROP INDEX CONCURRENTLY` the leftover; after building, verify `pg_index.indisvalid` is true.
+- **Failed concurrent builds:** A failed `CREATE INDEX CONCURRENTLY` leaves an invalid index that `IF NOT EXISTS` silently accepts on retry. Before retrying, `DROP INDEX CONCURRENTLY` the leftover; after building, verify `pg_index.indisvalid` is true. If the migration linter requires `IF NOT EXISTS`, keep it and still do both checks.
 
 ### Connection Pooling (§6.11)
 - Always use a bounded connection pool (never per-request connections) and expose pool metrics (active, idle, waiting, errors).

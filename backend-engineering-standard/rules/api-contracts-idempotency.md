@@ -2,7 +2,7 @@
 title: API Envelopes, Correlation, Rate Limits, and Idempotency
 impact: HIGH
 sections: "§5.1, §5.2, §5.3, §5.4, §5.5, §5.6, §5.7"
-enforced_by: integration tests + boot smoke probe + review
+enforced_by: semgrep (idempotency-key-needs-boundary) + integration tests + boot smoke probe + review
 ---
 
 ## API Contracts, Tracing & Idempotency (§5.1–§5.7)

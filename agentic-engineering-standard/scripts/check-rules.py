@@ -33,8 +33,8 @@ TS_TOK = re.compile(
 )
 PY_TYPE_BYPASS = re.compile(r"\b(?:typing\.)?cast\s*\(|(?::\s*|->\s*|\[\s*|,\s*)(?:typing\.)?Any\b")
 GO_TYPE_BYPASS = re.compile(r"\binterface\s*\{\s*\}|(?::\s*|map\[[^\]]+\]|\[\]|\bvar\s+\w+\s+)any\b")
-GO_TYPE_PARAMS = re.compile(r"\[[^\[\]]*\]")
-GO_ANY_DECLARATION = re.compile(r"\w\s+any\s*[,)]|\)\s*\(?any\b|^\s*\w+\s+any\s*(?:\"|$)")
+GO_TYPE_PARAMS = re.compile(r"\[(?:[^\[\]]|\[[^\[\]]*\])*\]")
+GO_ANY_DECLARATION = re.compile(r"(?:\b[a-z_]|[(,]\s*[A-Z])\w*\s+any\s*[,)]|\btype\s+\w+\s+(?:=\s*)?any\b|\)\s*\(?any\b|^\s*\w+\s+any\s*(?:\"|$)")
 RUST_TYPE_BYPASS = re.compile(r"\bunsafe\s*\{|\bunsafe\s+fn\b|\b(?:std::mem::|mem::)?transmute\b")
 DYNAMIC_TYPE_BYPASS = re.compile(r"(?<![.\w])dynamic(?:\s+[A-Za-z_]\w*|\s*[,>)])")
 DOCS_ROOT = {"README.md", "BACKLOG.md", "AUDIT_BACKLOG.md", "DECISIONS.md", "designs", "reports", "archive"}
@@ -62,10 +62,10 @@ SKIPPED_OR_NOOP_TEST = re.compile(
     r"\b(?:it|test|describe)\.(?:skip|only)\b|\b(?:xit|xdescribe|fit|fdescribe)\s*\(|@(?:unittest\.skip|pytest\.mark\.skip)\b|\bt\.Skip\s*\(|#\[ignore\]|\bassert\s+True\b|self\.assertTrue\(\s*True\s*\)|expect\(\s*(?:true|1)\s*\)\.toBe\(\s*(?:true|1)\s*\)"
 )
 TS_NEXT_BRACE = {"=>": "B", "=": "E", "extends": "T", "implements": "T", "as": "T", "satisfies": "T", "return": "E", "yield": "E", "throw": "E", "await": "E"}
-TEST_IN_SOURCE = re.compile(r"(?:^|/)src/(?:.*/)?(?:__tests__/.*|[^/]+[._](?:test|spec)\.[^/]+)$")
-ADJACENT_TEST_SUFFIXES = {".go", ".rs", ".java", ".kt", ".kts", ".scala"}
+TEST_IN_SOURCE = re.compile(r"^(?!(?:.*/)?tests?/.*src/)(?:.*/)?src/(?:.*/)?(?:__tests__/.*|[^/]+[._](?:test|spec)\.[^/]+)$")
+ADJACENT_TEST_SUFFIXES, TEST_BLOCK = {".go", ".rs", ".java", ".kt", ".kts", ".scala"}, re.compile(r"(?<!\.)\b(?:it|test|describe|testWidgets)\s*[.(]|\bRSpec\.|\b(?:def|function)\s+test")
 TEST_PY_ASSERT_RE = re.compile(r"assert|raises|fail|expect", re.IGNORECASE)
-HAS_TEST_DEF_RE = re.compile(r"\b(?:it|test)\s*\(|#\[test\]|\bfunc\s+Test\w*\s*\(")
+HAS_TEST_DEF_RE = re.compile(r"(?<!\.)\b(?:it|test)\s*\(|#\[test\]|\bfunc\s+Test\w*\s*\(")
 TEST_CALL_ASSERT_RE = re.compile(r"\b(?:expect|expectTypeOf|assert\w*|should|rejects|resolves|toThrow|panic)\b|\brequire\.\w+|\bt\.(?:Error|Fatal|Fail|FailNow|Errorf|Fatalf)\b", re.IGNORECASE)
 
 
@@ -566,7 +566,7 @@ def check_code(root: Path, files: list[Path], allow: list[str], staged: bool = F
             continue
         is_test = bool(re.search(r"(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.", relative))
         problems.extend(check_file_pieces(relative, suffix, text, is_test, allow))
-        if suffix not in ADJACENT_TEST_SUFFIXES and TEST_IN_SOURCE.search(relative) and not allowed(relative, "test-path", allow):
+        if suffix not in ADJACENT_TEST_SUFFIXES and TEST_IN_SOURCE.search(relative) and TEST_BLOCK.search(text) and not allowed(relative, "test-path", allow):
             problems.append(f"{relative}:1 test-path: tests live under tests/, never inside src/ (process-tdd-decisions.md)")
         if is_test:
             problems.extend(check_test_quality(relative, suffix, text, allow))

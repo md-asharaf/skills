@@ -22,7 +22,7 @@ Every backend feature must cover:
 6. Deterministic error codes and HTTP statuses
 
 ### Test Isolation & Layout (§10.3)
-- `tests/unit/` (pure, zero DB/network), `tests/integration/` (isolated DB/schema per run, order-independent), `tests/e2e/` (HTTP black-box). Keep tests under `tests/` rather than `src/` (except Go `_test.go` / Rust inline `mod tests`).
+- `tests/unit/` (pure, zero DB/network), `tests/integration/` (isolated DB/schema per run, order-independent), `tests/e2e/` (HTTP black-box). Keep tests under `tests/` rather than `src/` (except Go `_test.go`, Rust inline `mod tests`, and JVM `src/test/`).
 
 ### Runtime Boot Smoke (§10.4)
 - Automated smoke check boots the service on an ephemeral port and probes `/health/live`, `/health/ready`, `X-Request-Id`, and unauthenticated denial before completion.

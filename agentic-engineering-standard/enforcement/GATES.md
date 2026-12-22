@@ -25,12 +25,13 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Rule | Gate |
 | :--- | :--- |
 | Layer DAG, zero cycles & file roles (`arch-*`) | `dependency-cruiser` / `eslint-plugin-boundaries` / `dpdm` (TS), `import-linter` (Py), `depguard`/`go-arch-lint` (Go), `ArchUnit` (JVM), `deptrac` (PHP), `NetArchTest` (C#), Cargo workspaces |
-| Side effects only in jobs/adapters | Forbidden-import rules in the arch linter + `semgrep` (`ts-no-new-collaborator`, `ts-no-process-env-outside-config`, `py-no-os-environ-outside-config`) |
+| Side effects only in jobs/adapters | Forbidden-import rules in the arch linter + `semgrep` (`ts-no-direct-provider-call`, `ts-no-new-collaborator`, `ts-no-process-env-outside-config`, `py-no-os-environ-outside-config`) |
 | No fire-and-forget | TS `no-floating-promises` (`ignoreVoid: false`), Python Ruff `RUF006`, Go `errcheck`, Rust `unused_must_use`, JVM `FutureReturnValueIgnored`, C# `CS4014`, Dart `unawaited_futures` |
 | Transactions & N+1 (`db-*`) | `semgrep` (`ts-no-network-in-transaction`, `ts-no-await-db-in-loop`, SQL injection rules) + per-route query-count tests / `assertNumQueries` / `bullet` |
+| Idempotency keys scoped to a customer | `semgrep` (`idempotency-key-needs-boundary`) + replay tests across two customers |
 | Lock order & constraints | Concurrency integration tests; review |
 | Outbound timeouts (`api-*`) | `semgrep` (`py-http-missing-timeout`, `go-no-default-http-client`), Go `noctx`/`bodyclose` |
-| SSRF filtering (`sec-ssrf-egress`) | Integration tests for blocked ranges, redirects and DNS rebinding; review |
+| SSRF filtering (`sec-ssrf-egress`) | `semgrep` (`ts-no-raw-fetch-of-supplied-url`); integration tests for blocked ranges, redirects and DNS rebinding; review |
 | Forward-only migrations (`db-migrations-*`) | `drizzle-kit check`, `prisma migrate diff`, `alembic check`, `manage.py makemigrations --check`, `sqlx migrate info`, `squawk`, `strong_migrations` |
 | Typed errors & tenant isolation (`api-*`, `sec-*`) | `semgrep` (`ts-no-generic-error-throw-in-service`), error-contract tests, cross-customer isolation integration tests |
 | Secrets, deps & boot (`ops-*`) | `gitleaks`, `.env.example` check, `osv-scanner` / ecosystem audit, boot smoke probe, log PII redaction tests |

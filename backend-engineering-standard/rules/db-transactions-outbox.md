@@ -2,7 +2,7 @@
 title: Short Transactions, Unit of Work, and Transactional Outbox
 impact: CRITICAL
 sections: "§6.3, §6.4, §6.5"
-enforced_by: semgrep (ts-no-network-in-transaction) + forbidden-import architecture check + review
+enforced_by: semgrep (ts-no-network-in-transaction, ts-no-direct-provider-call) + forbidden-import architecture check + review
 ---
 
 ## Transactions, Append-Only Logs & Outbox
