@@ -26,4 +26,6 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks git --redact --no-banner .
           rm -f gitleaks gitleaks.tar.gz
+      - name: Install semgrep
+        run: pipx install semgrep==1.189.0
       - run: agentic-engineering-standard/scripts/check-skills.sh

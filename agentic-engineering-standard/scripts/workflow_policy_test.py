@@ -80,6 +80,7 @@ def main() -> int:
         ("shared workflow has read-only token permissions", "permissions:\n  contents: read" in shared),
         ("shared workflow pins checkout by commit", has_full_commit_pin(shared)),
         ("shared workflow verifies Gitleaks before extracting", has_verified_archive(shared)),
+        ("shared workflow installs a pinned semgrep before the checks", re.search(r"pipx install semgrep==\d+\.\d+\.\d+\n(?:.*\n)*.*check-skills\.sh", shared) is not None),
         ("GitLab pins Gitleaks to a release", "gitleaks/gitleaks:v8.21.2" in gitlab),
         ("Bitbucket verifies Gitleaks before extracting", has_verified_archive(bitbucket)),
         ("Jenkins verifies Gitleaks before extracting", has_verified_archive(jenkins)),

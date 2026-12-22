@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -36,7 +37,7 @@ CASES = [
 def main() -> int:
     if shutil.which("semgrep") is None:
         print("NOT RUN (semgrep is not installed)")
-        return 0
+        return 1 if os.environ.get("CI") == "true" else 0
     with tempfile.TemporaryDirectory() as root:
         for _, name, body, _ in CASES:
             path = Path(root) / name
