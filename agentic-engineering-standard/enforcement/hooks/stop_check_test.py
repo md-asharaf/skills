@@ -78,6 +78,13 @@ def main() -> int:
         rc, out, _ = run_hook("antigravity", {"cwd": str(repo), "terminationReason": "NO_TOOL_CALL"})
         check(rc == 0 and json.loads(out) == {}, f"clean dirty file should allow stop, got {out!r}")
 
+        ran = Path(tmp) / "project-checker-ran"
+        (repo / "scripts" / "checks" / "check-rules.py").write_text(f"from pathlib import Path\nPath({str(ran)!r}).touch()\n", encoding="utf-8")
+        bad_py.write_text("x = 1  # dirty comment\n", encoding="utf-8")
+        rc, out, _ = run_hook("claude", {"cwd": str(repo)})
+        check(not ran.exists(), "the project's own check-rules.py must never be executed")
+        check(rc == 0 and "comment" in out, f"trusted checker must still run, got {out!r}")
+
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{checks - len(failures)}/{checks} passed")

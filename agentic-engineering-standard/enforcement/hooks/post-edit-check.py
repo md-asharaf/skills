@@ -79,7 +79,7 @@ def main() -> int:
             by_root.setdefault(root, []).append(relative.as_posix())
     problems: list[str] = []
     for root, rel_paths in by_root.items():
-        checker = find_check_rules(root, __file__)
+        checker = find_check_rules(__file__)
         if checker is not None:
             problems.extend(run_check(root, checker, rel_paths))
     return emit(cli, problems)

@@ -71,7 +71,7 @@ def main() -> int:
     changed = dirty_files(root)
     if not changed:
         return emit(cli, [])
-    checker = find_check_rules(root, __file__)
+    checker = find_check_rules(__file__)
     if checker is None:
         return emit(cli, [])
     problems = run_check_rules_inprocess(root, checker, changed)

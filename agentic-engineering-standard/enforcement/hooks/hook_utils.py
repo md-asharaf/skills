@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -104,6 +105,30 @@ SHELL_WRAPPER_CMD = re.compile(
     r"^\s*(?:(?:env|command)\s+)?(?:\w+=\S*\s+)*(?:(?:/[\w./-]+/)?(?:sh|bash|zsh|dash)\b(?:\s+-[a-zA-Z]+)*\s+-[a-zA-Z]*c\s+|eval\s+)(?:'([^']*)'|\"((?:\\.|[^\"])*)\")"
 )
 REDIRECT_TOKEN = re.compile(r"(?<![<>&0-9])>{1,2}(?!&)")
+REDIRECT_TARGET = re.compile(r"(?<![<>&0-9])(?:&>|>)>?\s*([^\s;|&<>()]+)")
+ASSIGNMENT = r"\w+=(?:\"[^\"]*\"|'[^']*'|[^\s\"'])*\s+"
+WRAPPER_VALUE_FLAGS = {
+    "sudo": "ughpCrtTUDR",
+    "doas": "uC",
+    "env": "uC",
+    "nice": "n",
+    "ionice": "cnp",
+    "stdbuf": "ioe",
+    "timeout": "sk",
+    "xargs": "InPLdaEs",
+    "exec": "a",
+}
+WRAPPER_LONG_VALUE_FLAGS = r"--(?:user|group|signal|kill-after|max-args|max-procs|unset|chdir|adjustment)\s+\S+\s+"
+WRAPPERS = "|".join(
+    [rf"{name}\s+(?:-[{flags}]\s+\S+\s+|{WRAPPER_LONG_VALUE_FLAGS}|-\S+\s+)*" for name, flags in WRAPPER_VALUE_FLAGS.items()]
+    + [r"(?:command|builtin|nohup|setsid)\s+(?:-\S+\s+)*"]
+)
+COMMAND_PREFIX = re.compile(
+    rf"\s*(?:[({{!]\s*|(?:if|then|elif|else|do|while|until|time)\s+|{ASSIGNMENT}|(?:[\w./-]*/)?(?:{WRAPPERS})(?:\d[\d.]*[smhd]?\s+)?)"
+)
+SHELL_INTERPRETER = re.compile(r"^\s*(?:[\w./-]*/)?(?:ba|z|da|k)?sh\b")
+SCRIPT_INTERPRETER = re.compile(r"^\s*(?:[\w./-]*/)?(?:python[\d.]*|node|ruby|perl|php|deno|bun)\b")
+FILE_COMMANDS = {"rm", "mv", "cp", "tee", "sed", "perl", "ln", "chmod", "truncate"}
 SHELL_PATH_TOKEN = re.compile(r"(?:^|['\"`\s=:,(\[>])([^\s'\"`;|&<>()[\]]+\.[A-Za-z0-9]{1,6})")
 
 
@@ -143,10 +168,32 @@ def extract_paren_expr(text: str, start: int) -> int:
     return j
 
 
+def strip_command_prefix(segment: str) -> str:
+    while match := COMMAND_PREFIX.match(segment):
+        segment = segment[match.end():]
+    return segment
+
+
+def heredoc_bodies(command: str, interpreter: re.Pattern[str]) -> list[str]:
+    bodies: list[str] = []
+    for match in HEREDOC_BLOCK.finditer(command):
+        before = split_shell_segments(command[: match.start()].rsplit("\n", 1)[-1])
+        after = match.group(1).split("|")[1:]
+        readers = [strip_command_prefix(part) for part in [*before[-1:], *after]]
+        if any(interpreter.match(reader) for reader in readers):
+            body = match.group(0)[len(match.group(1)) + 1:]
+            bodies.append(body.rpartition("\n")[0])
+    return bodies
+
+
+def is_background_operator(text: str, index: int) -> bool:
+    return text[index] == "&" and text[index - 1 : index] not in ("<", ">") and text[index + 1 : index + 2] != ">"
+
+
 def split_shell_segments(command: str) -> list[str]:
     cleaned = HEREDOC_BLOCK.sub(r"\1", command)
     segments: list[str] = []
-    extra_segments: list[str] = []
+    extra_segments = [part for body in heredoc_bodies(command, SHELL_INTERPRETER) for part in split_shell_segments(body)]
     current: list[str] = []
     quote: str | None = None
     i = 0
@@ -192,7 +239,7 @@ def split_shell_segments(command: str) -> list[str]:
             segments.append("".join(current))
             current.clear()
             i += 1
-        elif ch in ("|", "`"):
+        elif ch in ("|", "`") or is_background_operator(cleaned, i):
             segments.append("".join(current))
             current.clear()
         else:
@@ -204,11 +251,43 @@ def split_shell_segments(command: str) -> list[str]:
     expanded: list[str] = []
     for seg in [s for s in segments if s.strip()]:
         expanded.append(seg)
-        if not READ_SEARCH_CMD.match(seg) and (wrapper := SHELL_WRAPPER_CMD.match(seg)):
+        if not READ_SEARCH_CMD.match(seg) and (wrapper := SHELL_WRAPPER_CMD.match(strip_command_prefix(seg))):
             inner = wrapper.group(1) if wrapper.group(1) is not None else wrapper.group(2)
             if inner:
                 expanded.extend(split_shell_segments(inner))
     return expanded
+
+
+def shell_words(segment: str) -> list[str]:
+    try:
+        return shlex.split(strip_command_prefix(segment))
+    except ValueError:
+        return []
+
+
+def copy_destinations(words: list[str]) -> list[str]:
+    operands = [word for word in words[1:] if not word.startswith("-")]
+    if len(operands) < 2 or any(word.startswith(("-t", "--target-directory")) for word in words):
+        return operands + [word.partition("=")[2] for word in words if word.startswith("--target-directory=")]
+    *sources, destination = operands
+    target = Path(destination)
+    names = [Path(source).name for source in sources]
+    is_file = len(names) == 1 and target.suffix != "" and (target.suffix == Path(names[0]).suffix or target.name.startswith(names[0]))
+    if is_file and not destination.endswith("/"):
+        return [destination]
+    return [destination, *(f"{destination.rstrip('/')}/{name}" for name in names)]
+
+
+def shell_write_operands(segment: str) -> list[str]:
+    targets = [target.strip("'\"") for target in REDIRECT_TARGET.findall(segment)]
+    words = shell_words(REDIRECT_TARGET.sub("", segment))
+    name = Path(words[0]).name if words else ""
+    if name == "cp":
+        return targets + copy_destinations(words)
+    in_place = any(word.startswith(("-i", "--in-place")) for word in words)
+    if name in FILE_COMMANDS and (name not in ("sed", "perl") or in_place):
+        targets.extend(word for word in words[1:] if not word.startswith("-"))
+    return targets
 
 
 def extract_shell_write_targets(command: str) -> list[str]:
@@ -299,11 +378,9 @@ def extract_tool_targets(payload: dict[str, object]) -> tuple[str, list[str]]:
     return name, paths
 
 
-def find_check_rules(root: Path, hook_file: str) -> Path | None:
+def find_check_rules(hook_file: str) -> Path | None:
     env_skills = os.environ.get("SKILLS_SOURCE")
     candidates = [
-        root / "scripts" / "checks" / "check-rules.py",
-        root / ".skills" / "agentic-engineering-standard" / "scripts" / "check-rules.py",
         Path(hook_file).resolve().parents[2] / "scripts" / "check-rules.py",
     ]
     if env_skills:
@@ -345,7 +422,7 @@ def parse_cli_and_payload(description: str) -> tuple[str, dict[str, object]]:
     args = parser.parse_args()
     try:
         raw_payload = json.load(sys.stdin)
-    except json.JSONDecodeError:
+    except ValueError:
         raw_payload = {}
     payload = {str(k): v for k, v in raw_payload.items()} if isinstance(raw_payload, dict) else {}
     return str(args.cli), payload

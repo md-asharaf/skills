@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -14,14 +15,20 @@ from hook_utils import (
     HEREDOC_BLOCK,
     PATH_KEYS,
     READ_SEARCH_CMD,
+    SCRIPT_INTERPRETER,
+    SCRIPT_WRITE_MARKERS,
     TOOL_ACTIONS,
     WRITE_MARKERS,
     extract_cwd,
     extract_patch_paths,
     extract_tool_call,
     first_str,
+    heredoc_bodies,
     parse_cli_and_payload,
+    shell_words,
+    shell_write_operands,
     split_shell_segments,
+    strip_command_prefix,
 )
 
 PROTECTED_PATHS = [
@@ -81,16 +88,22 @@ GIT_DENY = [
     (r"^commit\b.*\s-[a-zA-Z]*n[a-zA-Z]*(\s|$)", "`git commit -n` skips hooks; hooks are never bypassed."),
     (r"^commit\b.*\s--no-verify(\s|$)", "Hooks are never bypassed."),
     (r"^filter-(branch|repo)\b", "Rewriting history needs the user."),
-    (r"^config\b.*\bcore\.hooksPath\b", "Hooks are never redirected."),
+    (r"(?i)^config\b.*\bcore\.hooksPath\b", "Hooks are never redirected."),
 ]
+
+HOOKS_PATH_READ = re.compile(
+    r"(?i)config\s+(?:--(?:local|global|system|worktree|show-origin|show-scope)\s+)*(?:--get|--get-all|get)\s+core\.hooksPath\s*(?:2>\s*/dev/null\s*)?"
+)
 
 GIT_ASK = [
     (r"^reset\b.*--hard", "Discards work."),
     (r"^rebase\b", "Rewrites history."),
-    (r"^clean\b.*\s-[a-zA-Z]*f", "Deletes untracked files."),
-    (r"^checkout\b\s+(--\s|\.\s*$)", "Discards changes."),
+    (r"^clean\b.*\s(?:-[a-zA-Z]*f|--force\b)", "Deletes untracked files."),
+    (r"^checkout\b.*\s(?:--\s+\S|\.[\s)}]*$|-f\b|--force\b)", "Discards changes."),
+    (r"^switch\b.*\s(?:--discard-changes|-f|--force)\b", "Discards changes."),
+    (r"^stash\s+(?:drop|clear)\b", "Deletes stashed work."),
     (r"^restore\b(?![^#\n]*--staged\b)|^restore\b.*(?:--worktree|-W\b)", "Discards changes."),
-    (r"^branch\b.*\s-D\b", "Deletes a branch."),
+    (r"^branch\b.*\s-D\b|^branch\b(?=.*\s(?:-d|--delete)\b)(?=.*\s(?:-f|--force)\b)", "Deletes a branch."),
 ]
 
 MIGRATIONS = (
@@ -114,13 +127,17 @@ MIGRATIONS = (
 DENY = [
     (r"(?:^|\s)--no-verify(?:\s|$)", "Hooks are never bypassed."),
     (r"(^|\s)HUSKY=0\b|\bHUSKY_SKIP|\bPRE_COMMIT_ALLOW_NO_CONFIG|\bLEFTHOOK=0\b|\bSKIP=\S+.*\b(git\s+commit|pre-commit|lefthook|husky)\b", "Hooks are never bypassed."),
-    (r"\bcore\.hooksPath\b", "Hooks are never redirected."),
+    (r"(?i)\bcore\.hooksPath\b", "Hooks are never redirected."),
     (MIGRATIONS, "Migrations and schema changes against a database are applied by the user."),
     (r"(?:^|\s)--dangerously-skip-permissions(?:\s|$)", "Permission checks are never bypassed."),
 ]
 
 ASK = [
-    (r"\brm\s+-[a-zA-Z]*r[a-zA-Z]*f|\brm\s+-[a-zA-Z]*f[a-zA-Z]*r", "Deletes files recursively."),
+    (
+        r"\brm\s+(?=(?:.*\s)?(?:-[a-zA-Z]*[rR]|--recursive\b))(?=(?:.*\s)?(?:-[a-zA-Z]*f|--force\b))"
+        r"|\bfind\b.*\s(?:-delete\b|-exec(?:dir)?\s+rm\b)",
+        "Deletes files recursively.",
+    ),
     (r"(?:^|\s)(?:(?:ba|z|da)?sh|python[23]?|node|ruby|perl)\s+(?:/tmp/|/var/tmp/|/dev/shm/)", "Runs an uninspected script from a temporary directory."),
     (r"(?:^|\s)(psql|pg_restore|dropdb|mysql|mongosh|mongo|redis-cli|sqlcmd|sqlite3(?!\s+:memory:))\b", "Runs commands against a database."),
     (
@@ -159,10 +176,12 @@ def project_paths(cwd: Path | str | None) -> list[str]:
 
 def git_verdict(segments: list[str], rules: list[tuple[str, str]]) -> str | None:
     for segment in segments:
-        match = GIT_COMMAND.match(segment)
+        match = GIT_COMMAND.match(strip_command_prefix(segment))
         if not match:
             continue
         rest = match.group("rest")
+        if HOOKS_PATH_READ.fullmatch(rest):
+            continue
         stripped_rest = COMMIT_MSG_ARG.sub("", rest)
         for pattern, reason in rules:
             if re.search(pattern, stripped_rest):
@@ -170,24 +189,67 @@ def git_verdict(segments: list[str], rules: list[tuple[str, str]]) -> str | None
     return None
 
 
-def decide(command: str, protected: list[str]) -> tuple[str, str] | None:
+def reads_hooks_path(segment: str) -> bool:
+    match = GIT_COMMAND.match(strip_command_prefix(segment))
+    return match is not None and HOOKS_PATH_READ.fullmatch(match.group("rest")) is not None
+
+
+def matches_protected(text: str, protected: list[str]) -> bool:
+    return any(re.search(path, text) for path in protected)
+
+
+def resolve_operand(directory: str, operand: str) -> str:
+    joined = posixpath.normpath(posixpath.join(directory, operand))
+    return re.sub(r"^.*\.claude/worktrees/[^/]+(?:/|$)", "", joined)
+
+
+def writes_protected(segment: str, directory: str, protected: list[str]) -> bool:
+    text = COMMIT_MSG_ARG.sub("", DEVNULL_REDIRECT.sub("", segment))
+    if not any(re.search(marker, text) for marker in WRITE_MARKERS):
+        return False
+    words = shell_words(text)
+    is_copy = bool(words) and Path(words[0]).name == "cp"
+    if not is_copy and matches_protected(text, protected):
+        return True
+    for operand in shell_write_operands(text):
+        located = operand if operand.startswith(("/", "~", "$")) else resolve_operand(directory, operand)
+        if matches_protected(operand, protected) or matches_protected(located, protected):
+            return True
+    return False
+
+
+def script_writes_protected(command: str, protected: list[str]) -> bool:
+    return any(
+        matches_protected(body, protected) and any(re.search(marker, body) for marker in SCRIPT_WRITE_MARKERS)
+        for body in heredoc_bodies(command, SCRIPT_INTERPRETER)
+    )
+
+
+def changes_protected_file(command: str, segments: list[str], protected: list[str], cwd: str) -> bool:
+    directory = cwd
+    for segment in segments:
+        words = shell_words(segment)
+        if len(words) > 1 and words[0] in ("cd", "pushd"):
+            directory = posixpath.normpath(posixpath.join(directory, words[-1]))
+        elif writes_protected(segment, directory, protected):
+            return True
+    return script_writes_protected(command, protected)
+
+
+def decide(command: str, protected: list[str], cwd: str = "") -> tuple[str, str] | None:
     segments = split_shell_segments(command)
     reason = git_verdict(segments, GIT_DENY)
     if reason:
         return "deny", reason
     for segment in segments:
-        if READ_SEARCH_CMD.match(segment):
+        if READ_SEARCH_CMD.match(segment) or reads_hooks_path(segment):
             continue
         inspectable = COMMIT_MSG_ARG.sub("", segment)
         for pattern, reason in DENY:
             if re.search(pattern, inspectable):
                 return "deny", reason
-    for segment in segments:
-        no_msg = COMMIT_MSG_ARG.sub("", DEVNULL_REDIRECT.sub("", segment))
-        if any(re.search(path, no_msg) for path in protected) and any(
-            re.search(marker, no_msg) for marker in WRITE_MARKERS
-        ):
-            return "ask", "This command may change a gate, hook, lint, CI, dependency or permission file. Only the user approves such changes."
+    if changes_protected_file(command, segments, protected, cwd):
+        return "ask", "This command may change a gate, hook, lint, CI, dependency or permission file. Only the user approves such changes."
     reason = git_verdict(segments, GIT_ASK)
     if reason:
         return "ask", reason
@@ -218,7 +280,7 @@ def evaluate_tool(payload: dict[str, object], protected: list[str]) -> tuple[str
     command = first_str(args, COMMAND_KEYS)
     if action == "shell" or (not action and command is not None):
         if command is not None:
-            verdict = decide(command, protected)
+            verdict = decide(command, protected, str(extract_cwd(payload)))
             if verdict is not None:
                 return verdict
     if action == "write" or not action:
@@ -269,6 +331,8 @@ def emit(cli: str, verdict: tuple[str, str] | None) -> int:
 
 def main() -> int:
     cli, payload = parse_cli_and_payload("Guard pre-tool hook.")
+    if not payload:
+        return emit(cli, ("ask", "The tool call could not be read, so it was not checked."))
     protected = PROTECTED_PATHS + project_paths(extract_cwd(payload))
     return emit(cli, evaluate_tool(payload, protected))
 

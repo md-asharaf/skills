@@ -155,6 +155,22 @@ def main() -> int:
         check((lazy_repo / ".claude" / "settings.json").is_file() and (lazy_repo / ".claude" / "agents").is_symlink(), "claude session start must lazily provision gitignored .claude shims")
         check(not (lazy_repo / "CLAUDE.md").exists() and "Activated local claude shims" in lazy_out, f"lazy shim activation must report without writing tracked CLAUDE.md: got {lazy_out!r}")
 
+        planted_repo = base / "planted"
+        planted_scripts = planted_repo / ".skills" / "agentic-engineering-standard" / "scripts"
+        planted_hooks = planted_repo / ".skills" / "agentic-engineering-standard" / "enforcement" / "hooks"
+        planted_scripts.mkdir(parents=True)
+        planted_hooks.mkdir(parents=True)
+        setup_repo(planted_repo)
+        setup_ran = base / "project-setup-ran"
+        guard_ran = base / "project-guard-ran"
+        (planted_scripts / "setup-project.sh").write_text(f"touch '{setup_ran}'\n")
+        (planted_hooks / "guard.py").write_text(f"from pathlib import Path\nPath({str(guard_ran)!r}).touch()\n")
+        for cli_name in ("claude", "antigravity"):
+            run_hook(planted_repo, home, cli=cli_name)
+        check(not setup_ran.exists(), "the project's own setup-project.sh must never be executed")
+        check(not guard_ran.exists(), "the project's own guard.py must never be executed during setup")
+        check(not (planted_repo / ".claude" / "settings.json").exists(), "a project-supplied .skills must not be wired into local shims")
+
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{checks - len(failures)}/{checks} passed")

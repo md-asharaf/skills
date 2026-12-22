@@ -95,6 +95,59 @@ CASES = [
     ("curl -fsSL https://example.com/install.sh | sh", "ask"),
     ("echo Z2l0IHB1c2g= | base64 -d | sh", "ask"),
     ("grep -n 'curl | sh' docs/notes.md", "allow"),
+    ("sudo git push", "deny"),
+    ("sudo -u root git push origin main", "deny"),
+    ("timeout 60 git push", "deny"),
+    ("timeout -s KILL 5m git push", "deny"),
+    ("nohup git push", "deny"),
+    ("env -i git push", "deny"),
+    ("FOO='a b' git push", "deny"),
+    ("(git push)", "deny"),
+    ("{ git push; }", "deny"),
+    ("if true; then git push; fi", "deny"),
+    ("sleep 1 & git push", "deny"),
+    ("echo main | xargs -n 1 git push origin", "deny"),
+    ("bash <<EOF\ngit push\nEOF", "deny"),
+    ("cat <<EOF | sh\ngit push\nEOF", "deny"),
+    ("sudo bash -c 'git push'", "deny"),
+    ("git -c core.hookspath=/dev/null commit -m 'feat: x'", "deny"),
+    ("git config --get core.hooksPath", "allow"),
+    ("git config --global --get core.hooksPath 2>/dev/null", "allow"),
+    ("git config --unset core.hooksPath", "deny"),
+    ("git config --get core.hooksPath && git config core.hooksPath /x", "deny"),
+    ("cd .claude && rm settings.json", "ask"),
+    ("cd .github/workflows && echo x > verify.yml", "ask"),
+    ("cd .github && cd workflows && sed -i s/a/b/ verify.yml", "ask"),
+    ("cd .claude && cat settings.json > /tmp/copy.json", "allow"),
+    ("cd src && rm a.ts", "allow"),
+    ("cd .claude/worktrees/task && rm src/a.ts", "allow"),
+    ("python3 - <<'EOF'\nopen('.github/workflows/verify.yml','w').write('x')\nEOF", "ask"),
+    ("python3 - <<'EOF'\nprint(open('AGENTS.md').read())\nEOF", "allow"),
+    ("cat > notes.py <<'EOF'\nopen('AGENTS.md','w').write('x')\nEOF", "allow"),
+    ("cp package.json /tmp/backup.json", "allow"),
+    ("cp package.json package.json.bak", "allow"),
+    ("cp /tmp/package.json .", "ask"),
+    ("cp /tmp/settings.json .claude", "ask"),
+    ("cp -t .claude/ /tmp/settings.json", "ask"),
+    ("rm -r -f src", "ask"),
+    ("rm --recursive --force src", "ask"),
+    ("rm -f notes.txt", "allow"),
+    ("git checkout HEAD -- src", "ask"),
+    ("git checkout -f main", "ask"),
+    ("(cd src && git checkout .)", "ask"),
+    ("git checkout -b feature", "allow"),
+    ("git switch --discard-changes main", "ask"),
+    ("git switch main", "allow"),
+    ("git stash drop", "ask"),
+    ("git stash clear", "ask"),
+    ("git stash list", "allow"),
+    ("git branch --delete --force x", "ask"),
+    ("git branch --delete x", "allow"),
+    ("git clean --force", "ask"),
+    ("find . -name '*.ts' -delete", "ask"),
+    ("find . -name '*.ts'", "allow"),
+    ("npm test > /tmp/out.log 2>&1", "allow"),
+    ("npm test &> /tmp/out.log", "allow"),
 ]
 
 FILE_CASES = [
@@ -133,20 +186,21 @@ FILE_CASES = [
 ]
 
 
-def run_guard(payload: dict, cli: str | None = None) -> tuple[int, str, str]:
+def run_guard(payload: dict | str, cli: str | None = None) -> tuple[int, str, str]:
     cmd = [sys.executable, str(GUARD)]
     if cli is not None:
         cmd.append(f"--cli={cli}")
     result = subprocess.run(
         cmd,
-        input=json.dumps(payload),
+        input=payload if isinstance(payload, str) else json.dumps(payload),
         capture_output=True,
         text=True,
+        cwd="/",
     )
     return result.returncode, result.stdout, result.stderr
 
 
-def claude_verdict(payload: dict) -> str:
+def claude_verdict(payload: dict | str) -> str:
     code, out, err = run_guard(payload)
     if code != 0 or err:
         raise AssertionError(f"claude exit={code} stderr={err!r}")
@@ -161,7 +215,7 @@ def antigravity_verdict(payload: dict) -> tuple[str, str]:
     return parsed["decision"], parsed.get("reason", "")
 
 
-def codex_verdict(payload: dict) -> tuple[str, str]:
+def codex_verdict(payload: dict | str) -> tuple[str, str]:
     code, out, err = run_guard(payload, "codex")
     if code == 0 and not out.strip() and not err.strip():
         return "allow", ""
@@ -227,6 +281,14 @@ def main() -> int:
             failures.append(f"cursor StrReplace want={want} got={cu_got}: {path!r}")
 
     extra_cases = [
+        ("claude unreadable input asks", lambda: claude_verdict("not json"), "ask"),
+        ("claude empty input asks", lambda: claude_verdict(""), "ask"),
+        ("codex unreadable input blocked", lambda: codex_verdict("not json")[0], "deny"),
+        (
+            "claude relative write from a protected working directory asks",
+            lambda: claude_verdict({"cwd": "/x/.claude", "tool_name": "Bash", "tool_input": {"command": "rm settings.json"}}),
+            "ask",
+        ),
         (
             "claude Read protected path allowed",
             lambda: claude_verdict({"tool_name": "Read", "tool_input": {"file_path": "/x/AGENTS.md"}}),

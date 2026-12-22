@@ -84,6 +84,12 @@ def main() -> int:
         rc, out, _ = run_hook("antigravity", {"cwd": str(unconfigured), "toolCall": {"name": "edit_file", "args": {"Path": str(plain_file)}}})
         check(rc == 0 and json.loads(out) == {}, f"unconfigured repo should skip check, got {out!r}")
 
+        ran = Path(tmp) / "project-checker-ran"
+        (repo / "scripts" / "checks" / "check-rules.py").write_text(f"from pathlib import Path\nPath({str(ran)!r}).touch()\n", encoding="utf-8")
+        rc, out, _ = run_hook("claude", {"cwd": str(repo), "tool_name": "Edit", "tool_input": {"file_path": str(bad_ts)}})
+        check(not ran.exists(), "the project's own check-rules.py must never be executed")
+        check(rc == 0 and "type-bypass" in out, f"trusted checker must still run, got {out!r}")
+
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{checks - len(failures)}/{checks} passed")

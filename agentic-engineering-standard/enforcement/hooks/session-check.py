@@ -93,6 +93,15 @@ def reference_check_rules(root: Path) -> Path | None:
     return None
 
 
+def trusted_setup_script(root: Path) -> Path | None:
+    linked = (root / ".skills").resolve()
+    for standard in (STANDARD, Path(__file__).resolve().parents[2]):
+        script = standard / "scripts" / "setup-project.sh"
+        if script.is_file() and linked == standard.parent.resolve():
+            return script
+    return None
+
+
 def ensure_cli_shims(root: Path, cli: str) -> list[str]:
     notes: list[str] = []
     if cli not in ("claude", "antigravity") or not (root / ".skills").is_dir():
@@ -100,10 +109,8 @@ def ensure_cli_shims(root: Path, cli: str) -> list[str]:
     marker = (root / ".claude" / "settings.json") if cli == "claude" else (root / ".agents" / "hooks.json")
     if marker.is_file():
         return notes
-    setup_script = root / ".skills" / "agentic-engineering-standard" / "scripts" / "setup-project.sh"
-    if not setup_script.is_file():
-        setup_script = STANDARD / "scripts" / "setup-project.sh"
-    if not setup_script.is_file():
+    setup_script = trusted_setup_script(root)
+    if setup_script is None:
         return notes
     skills_source = str((root / ".skills").resolve())
     res = subprocess.run(
