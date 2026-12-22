@@ -16,7 +16,8 @@ enforced_by: semgrep (ts-no-network-in-transaction) + forbidden-import architect
 
 ### Jobs & Transactional Outbox (§6.5)
 - Trigger external side effects (email, SMS, chat, webhooks, provider calls, cache/search sync) **only** by inserting a job or outbox record inside the same DB transaction as the state change; asynchronous workers dispatch with backoff.
-- Never fire-and-forget and never call providers directly from controllers/services.
+- **Synchronous exception:** When the response itself needs the provider's result (OAuth token exchange, presigned URL, payment authorization the caller waits for), the service calls it through a port, outside any transaction, with §5.8 timeouts and an upstream idempotency key if it changes state.
+- Never fire-and-forget, and never call provider SDKs or HTTP clients directly from controllers/services.
 
 **Incorrect:**
 ```typescript

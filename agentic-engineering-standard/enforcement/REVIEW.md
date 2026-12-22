@@ -21,7 +21,7 @@ Used by the reviewer agent (a project's own, which only adds project rules, or `
 
 ## Server code (backend standard `rules/`)
 
-- [ ] **Side effects only in jobs (`db-transactions-outbox`):** email, SMS, chat, webhooks, payment and provider calls run inside a job handler, enqueued in the same transaction as the change; never fire-and-forget, never inside a transaction, never from a controller or plain service.
+- [ ] **Side effects only in jobs (`db-transactions-outbox`):** email, SMS, chat, webhooks, payment and provider calls run inside a job handler, enqueued in the same transaction as the change; never fire-and-forget, never inside a transaction, never from a controller or plain service (except synchronous calls allowed by `db-transactions-outbox` §6.5).
 - [ ] **Each table read once per request (`db-set-based-queries`):** no second read of a row already loaded; no query inside a loop; batch work in a constant number of statements.
 - [ ] **One statement under a lock (`db-concurrency-locks`):** checks under a lock are one statement; rows locked in id order; constraints reject conflicts instead of read-then-write.
 - [ ] **Transactions (`db-transactions-outbox`):** opened through the repository unit of work; no network call inside.

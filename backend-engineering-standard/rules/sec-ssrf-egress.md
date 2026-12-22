@@ -13,4 +13,7 @@ enforced_by: redaction tests + no-console / ruff T20 / forbidigo + review
 - Emit structured metadata fields (`requestId`, boundary ID, `jobId`, `deliveryId`, `errorCode`, `err`) rather than interpolating IDs into prose log messages, so log pipelines can filter and aggregate reliably.
 
 ### SSRF DNS Egress Filtering (§9.2)
-- Resolve and validate external URLs/webhooks before opening sockets: block IPv4/IPv6 loopback (`127.0.0.0/8`, `::1`), RFC 1918 private ranges, link-local / cloud metadata (`169.254.169.254`, `fe80::/10`), and multicast/broadcast.
+- Allow only `http`/`https`. Resolve external URLs/webhooks before opening sockets and reject the request if any resolved address is blocked.
+- **Connect to the checked IP:** Open the socket to the exact address that passed (keep the original hostname for `Host` and TLS verification); a second DNS lookup lets DNS rebinding swap in a private address.
+- **Redirects:** Disable them, or repeat the full check on every hop.
+- **Blocked ranges:** unspecified (`0.0.0.0/8`, `::`), loopback (`127.0.0.0/8`, `::1`), RFC 1918 private, shared address space (`100.64.0.0/10`), IPv6 unique local (`fc00::/7`), link-local / cloud metadata (`169.254.0.0/16`, `fe80::/10`), multicast (`224.0.0.0/4`, `ff00::/8`), and reserved/broadcast (`240.0.0.0/4`). Unwrap IPv4-mapped (`::ffff:0:0/96`) and NAT64 (`64:ff9b::/96`) addresses and check the inner IPv4 address.

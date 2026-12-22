@@ -23,7 +23,7 @@ enforced_by: integration tests + boot smoke probe + review
 - Enforce explicit body, rich-text, and bulk-array caps before full parsing, rejecting oversized payloads immediately with `413 PAYLOAD_TOO_LARGE`.
 
 ### Distributed Idempotency (`Idempotency-Key`, §5.6)
-- Non-idempotent mutating `POST` endpoints (orders, charges, transfers) must support `Idempotency-Key` with atomic check-and-set in Redis/PostgreSQL: return `409` while in-flight, replay the stored response once completed, and reject key reuse with a mismatched payload. Background jobs enforce idempotency via `(jobId, targetVersion)`.
+- Non-idempotent mutating `POST` endpoints (orders, charges, transfers) must support `Idempotency-Key` with atomic check-and-set in Redis/PostgreSQL: return `409` while in-flight, replay the stored response once completed, and reject key reuse with a mismatched payload. Scope every key by verified boundary ID and route (unique on `(project_id, route, idempotency_key)`) so one customer can never collide with or receive another's stored response. Background jobs enforce idempotency via `(jobId, targetVersion)`.
 
 ### Direct Presigned Uploads (§5.7)
 - Never buffer uploaded file bytes in API memory or local disk. Flow: `presign` (validate MIME/size) -> direct client PUT to object storage -> `confirm`.

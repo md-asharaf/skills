@@ -12,7 +12,7 @@ enforced_by: review + eslint/dependency-cruiser boundaries + semgrep (ts-no-gene
 - **Repository:** Sole persistence boundary (one per aggregate root). Maps DB `snake_case` rows to `camelCase` domain models. Never decides authorization or leaks query builders.
 - **Port (`<module>.ports.ts`):** Pure interface/DI contract, zero implementation.
 - **Adapter:** Concrete port implementation in `@infra` or adapter folder.
-- **Job Handler:** Runs one queued job type: parses its versioned payload, calls domain services, and returns a result. Registered with the job registry; never contains SQL or business rules; the only place a provider call runs (through an adapter).
+- **Job Handler:** Runs one queued job type: parses its versioned payload, calls domain services, and returns a result. Registered with the job registry; never contains SQL or business rules. Provider calls run here (through an adapter), except the synchronous calls allowed by §6.5.
 - **DTO (`dto/<name>.dto.ts`):** Wire shape & input validation. **Terminates at the Controller** — never imported, accepted, or returned by services, repositories, interfaces, or utilities.
 - **Constants (`<module>.constants.ts`):** Plain literals/maps only; zero functions or schema/validator builders.
 - **Pure Util (`utils/<name>.util.ts`):** Deterministic helpers with zero DB, network, or filesystem I/O.

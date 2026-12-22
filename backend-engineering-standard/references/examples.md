@@ -57,11 +57,14 @@ await repository.transaction(async (tx) => {
 
 ```sql
 BEGIN;
-UPDATE orders SET status = 'PAID' WHERE id = 'ord_123';
-INSERT INTO audit_logs (entity_type, entity_id, action) VALUES ('order', 'ord_123', 'PAID');
-INSERT INTO outbox_events (event_name, payload) VALUES ('order.paid', '{"orderId":"ord_123"}');
+UPDATE orders SET status = 'PAID', version = version + 1
+ WHERE id = 'ord_123' AND project_id = 'prj_123' AND version = 3;
+INSERT INTO audit_logs (project_id, entity_type, entity_id, action) VALUES ('prj_123', 'order', 'ord_123', 'PAID');
+INSERT INTO outbox_events (project_id, event_name, payload) VALUES ('prj_123', 'order.paid', '{"orderId":"ord_123"}');
 COMMIT;
 ```
+
+If the `UPDATE` changes 0 rows, roll back instead of writing the audit and outbox rows.
 
 ## Partial Unique Index for Soft Deletes (`db-migrations-lifecycle.md`)
 
@@ -71,11 +74,13 @@ CREATE UNIQUE INDEX idx_users_email_active ON users(email) WHERE deleted_at IS N
 
 ## Set-Based PostgreSQL Patterns (`db-set-based-queries.md`)
 
+Every query filters by the boundary column (`project_id` here) from verified auth context (`sec-boundary-isolation.md`).
+
 Batch update with `unnest` and deterministic `ORDER BY id FOR UPDATE`:
 ```sql
 UPDATE target_table AS t
    SET status = 'ACTIVE', version = t.version + 1, updated_at = CURRENT_TIMESTAMP
-  FROM (SELECT id FROM target_table WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE) AS locked
+  FROM (SELECT id FROM target_table WHERE project_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE) AS locked
  WHERE t.id = locked.id;
 ```
 
@@ -84,11 +89,11 @@ CTE page-with-total:
 WITH __page AS MATERIALIZED (
   SELECT id, status, updated_at, row_number() OVER (ORDER BY id) AS __position
     FROM target_table
-   WHERE deleted_at IS NULL
+   WHERE project_id = $1 AND deleted_at IS NULL
    ORDER BY id
-   LIMIT $1 OFFSET $2
+   LIMIT $2 OFFSET $3
 ), __page_count AS (
-  SELECT count(*)::int AS total FROM target_table WHERE deleted_at IS NULL
+  SELECT count(*)::int AS total FROM target_table WHERE project_id = $1 AND deleted_at IS NULL
 )
 SELECT __page.id, __page.status, __page.updated_at, __page_count.total
   FROM __page_count LEFT JOIN __page ON true
@@ -100,23 +105,23 @@ Correlated JSON aggregation:
 SELECT o.*,
   COALESCE((
     SELECT json_agg(json_build_object('id', l.id, 'sku', l.sku, 'quantity', l.quantity))
-    FROM order_lines l WHERE l.order_id = o.id
+    FROM order_lines l WHERE l.order_id = o.id AND l.project_id = o.project_id
   ), '[]'::json) AS lines
-FROM orders o WHERE o.id = $1;
+FROM orders o WHERE o.project_id = $1 AND o.id = $2;
 ```
 
 Atomic before/after state capture (`UPDATE ... RETURNING`):
 ```sql
 UPDATE target_table AS t
-   SET status = $2, version = t.version + 1, updated_at = CURRENT_TIMESTAMP
-  FROM (SELECT * FROM target_table WHERE id = $1 FOR UPDATE) AS before
+   SET status = $3, version = t.version + 1, updated_at = CURRENT_TIMESTAMP
+  FROM (SELECT * FROM target_table WHERE project_id = $1 AND id = $2 FOR UPDATE) AS before
  WHERE t.id = before.id
 RETURNING t.*, row_to_json(before.*) AS __before, row_to_json(t.*) AS __after;
 ```
 
 Sparse multi-table reference check (`UNION ALL EXISTS`):
 ```sql
-SELECT 0 AS position WHERE EXISTS (SELECT 1 FROM table_a WHERE media_id = $1)
+SELECT 0 AS position WHERE EXISTS (SELECT 1 FROM table_a WHERE project_id = $1 AND media_id = $2)
 UNION ALL
-SELECT 1 AS position WHERE EXISTS (SELECT 1 FROM table_b WHERE media_id = $1);
+SELECT 1 AS position WHERE EXISTS (SELECT 1 FROM table_b WHERE project_id = $1 AND media_id = $2);
 ```
