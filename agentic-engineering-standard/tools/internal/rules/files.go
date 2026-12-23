@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -30,7 +31,7 @@ type project struct {
 }
 
 func git(root string, args ...string) (string, bool) {
-	command := exec.Command("git", args...)
+	command := exec.CommandContext(context.Background(), "git", args...)
 	command.Dir = root
 	answer, err := command.Output()
 	return string(answer), err == nil
