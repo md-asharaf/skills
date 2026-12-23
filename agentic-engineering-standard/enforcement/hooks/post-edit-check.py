@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hook_utils import READ_TOOLS, SKIP_DIRS, extract_cwd, extract_tool_targets, find_check_rules, parse_cli_and_payload, project_root, run_check_rules_inprocess
+from hook_utils import READ_TOOLS, SKIP_DIRS, extract_cwd, extract_tool_targets, find_check_rules, parse_cli_and_payload, project_level, project_root, run_check_rules_inprocess
 
 CODE_SUFFIXES = {
     ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro",
@@ -69,7 +69,7 @@ def main() -> int:
         if not target.is_file():
             continue
         root = project_root(target.parent)
-        if root is None or not ((root / ".skills").exists() or (root / "scripts" / "checks" / "check-rules.py").is_file()):
+        if root is None or not ((root / ".skills").exists() or (root / "scripts" / "checks" / "check-rules.py").is_file()) or project_level(root) != "full":
             continue
         try:
             relative = target.relative_to(root.resolve())

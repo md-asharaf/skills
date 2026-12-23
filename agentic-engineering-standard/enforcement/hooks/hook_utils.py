@@ -15,6 +15,8 @@ SKIP_DIRS = {
     "node_modules", "dist", "build", ".next", "vendor", "target", ".venv",
     "venv", "__pycache__", "coverage", ".turbo", ".git", ".skills",
 }
+PROJECT_SETTINGS = ("agent-setup.json", ".agents/setup.json")
+LEVELS = ("full", "light", "client")
 READ_TOOLS = {
     "read", "read_file", "view_file", "view_file_outline", "view_code_item",
     "glob", "grep", "find_by_name", "grep_search", "list_dir", "ls",
@@ -340,6 +342,37 @@ def project_root(start: Path) -> Path | None:
         if (candidate / ".git").exists():
             return candidate
     return None
+
+
+def main_worktree(root: Path) -> Path | None:
+    marker = root / ".git"
+    if not marker.is_file():
+        return None
+    target = Path(marker.read_text(encoding="utf-8", errors="ignore").partition("gitdir:")[2].strip())
+    folder = target if target.is_absolute() else root / target
+    if folder.parent.name != "worktrees" or folder.parent.parent.name != ".git":
+        return None
+    return folder.parents[2]
+
+
+def project_settings(root: Path) -> tuple[dict[str, object], str]:
+    places = [root / name for name in PROJECT_SETTINGS]
+    main = main_worktree(root)
+    if main is not None:
+        places.append(main / PROJECT_SETTINGS[1])
+    path = next((place for place in places if place.is_file()), None)
+    if path is None:
+        return {}, ""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}, f"{path.name} is not valid JSON"
+    return (data, "") if isinstance(data, dict) else ({}, f"{path.name} must hold a JSON object")
+
+
+def project_level(root: Path) -> str:
+    level = project_settings(root)[0].get("level", "full")
+    return level if isinstance(level, str) and level in LEVELS else "full"
 
 
 def extract_cwd(payload: dict[str, object]) -> Path:

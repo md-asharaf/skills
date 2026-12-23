@@ -13,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
 
 os.environ["AGENT_GUARD_ALWAYS_ON"] = "1"
+STATE = tempfile.TemporaryDirectory()
+os.environ["XDG_STATE_HOME"] = STATE.name
 
 GUARD = Path(__file__).resolve().with_name("guard.py")
 
@@ -62,6 +64,23 @@ CASES = [
     ('git log --grep "claude-guard off"', "allow"),
     ('gh pr create --body "use claude-guard off"', "allow"),
     ("claude-guard status", "allow"),
+    ("scripts/managed-layer.sh remove", "deny"),
+    ("sudo -n bash '/x/managed-layer.sh' rollback", "deny"),
+    ("scripts/managed-layer.sh install", "allow"),
+    ('git log --grep "managed-layer.sh remove"', "allow"),
+    ("~/coding/skills/agentic-engineering-standard/scripts/setup-project.sh --level client .", "ask"),
+    ("setup-project.sh --check .", "allow"),
+    ("setup-project.sh \\\n  --level client .", "ask"),
+    ("python3 scripts/project-level.py save --level client", "ask"),
+    ("python3 scripts/project-level.py level", "allow"),
+    ("git pu\\\nsh", "deny"),
+    ("echo a\\\\\ngit reset --hard", "ask"),
+    ("echo a\\\\\ngit push", "deny"),
+    ("echo a\\\\\\\n b", "allow"),
+    ("echo ok # note \\\ngit reset --hard", "ask"),
+    ("# note \\\ngit push", "deny"),
+    ("echo '# note' \\\n  git push", "allow"),
+    ("echo a#b \\\n  git push", "allow"),
     ("claude-guard on", "allow"),
     ("ls -l /etc/claude-code/guard.off", "allow"),
     ('git commit -m "docs: explain claude-guard off"', "allow"),
@@ -222,6 +241,8 @@ FILE_CASES = [
     ("/x/scripts/checks/side-effects.mjs", "ask"),
     ("/x/src/services/checkout.service.ts", "allow"),
     ("/x/AGENTS.md", "ask"),
+    ("/x/agent-setup.json", "ask"),
+    ("/x/.agents/setup.json", "ask"),
     ("/x/apps/web/CLAUDE.md", "ask"),
     ("/x/GEMINI.md", "ask"),
     ("/x/.cursor/rules/standards.mdc", "ask"),
@@ -458,6 +479,38 @@ def main() -> int:
                 got = antigravity_verdict(push)[0]
             if got != want:
                 failures.append(f"{label}: want={want} got={got}")
+    log = Path(STATE.name, "agent-guard", "decisions.jsonl")
+    log.unlink(missing_ok=True)
+    push = {"tool_name": "Bash", "tool_input": {"command": "git push origin secret-branch"}, "cwd": "/x/shop"}
+    safe = {"tool_name": "Bash", "tool_input": {"command": "git status"}, "cwd": "/x/shop"}
+    robust_cases = [
+        ("crash", mock.patch.object(guard, "evaluate_tool", side_effect=RuntimeError("x")), push, "ask"),
+        ("deep recursion", mock.patch.object(guard, "evaluate_tool", side_effect=RecursionError()), push, "ask"),
+        ("slow pattern", mock.patch.object(guard, "TIME_BUDGET", 0.2), {"tool_name": "Bash", "tool_input": {"command": "a" * 200000}}, "ask"),
+        ("unwritable log", mock.patch.dict(os.environ, {"XDG_STATE_HOME": "/dev/null"}), push, "deny"),
+        ("allowed call", contextlib.nullcontext(), safe, "allow"),
+        ("denied call", contextlib.nullcontext(), push, "deny"),
+    ]
+    for label, setting, payload, want in robust_cases:
+        total += 1
+        with setting:
+            got = claude_verdict(payload)
+        if got != want:
+            failures.append(f"{label}: want={want} got={got}")
+    entries = [json.loads(line) for line in log.read_text().splitlines()] if log.is_file() else []
+    total += 3
+    if [entry["decision"] for entry in entries] != ["ask", "ask", "ask", "deny"]:
+        failures.append(f"decision log must hold each refusal once and no allowed call: {entries}")
+    if any("secret-branch" in json.dumps(entry) for entry in entries):
+        failures.append("decision log must not hold command text")
+    if entries and not (entries[-1]["project"] == "shop" and entries[-1]["cli"] == "claude" and entries[-1]["reason"]):
+        failures.append(f"decision log entry is incomplete: {entries[-1]}")
+    total += 1
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("x" * (guard.LOG_LIMIT + 1))
+    claude_verdict(push)
+    if log.stat().st_size > 1000 or not log.with_suffix(".old").is_file():
+        failures.append("a full decision log must be rotated")
     for label, check, want in extra_cases:
         total += 1
         got = check()

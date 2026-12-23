@@ -35,6 +35,8 @@
       "Write(**/.cursor/**)",
       "Edit(**/.codex/**)",
       "Write(**/.codex/**)",
+      "Edit(**/agent-setup.json)",
+      "Write(**/agent-setup.json)",
       "Edit(**/AGENTS.md)",
       "Write(**/AGENTS.md)",
       "Edit(**/CLAUDE.md)",
@@ -144,5 +146,5 @@
       }
     ]
   },
-  "claudeMd": "# Owner lock (/etc/claude-code; immutable to the agent)\n\n1. Never edit, weaken, or bypass gates, hooks, lint/type rules, CI workflows, allowlists, or permission settings unless explicitly requested; show the diff first. Never push or run migrations on real databases.\n2. Write the Primary Source Inspection Log before the first code edit, review server, UI, gate, and hook diffs against agentic-engineering-standard/enforcement/REVIEW.md before commit, and claim only checks run in this session (exit 0).\n3. When you miss a rule, state it plainly and propose the check or test that would have caught it."
+  "claudeMd": "# Owner lock (/etc/claude-code; immutable to the agent)\n\nThe owner's hard rules (HARD-RULES.md) are loaded separately; these hold even where a project says otherwise:\n1. Never edit, weaken, or bypass gates, hooks, lint/type rules, CI workflows, allowlists, or permission settings unless explicitly requested; show the diff first. Never push or run migrations on real databases.\n2. When you miss a rule, state it plainly and propose the check or test that would have caught it."
 }

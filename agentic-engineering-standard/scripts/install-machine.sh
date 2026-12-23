@@ -219,10 +219,7 @@ while IFS= read -r line; do
 done <<<"$SETTINGS_OUTPUT"
 
 if [ "$MANAGED_CURRENT" -eq 0 ]; then
-  TODO+=("Install the root-owned managed layer (the agent cannot change it):")
-  TODO+=("  sudo install -d -m 755 \"$MANAGED_DIR/hooks\"")
-  TODO+=("  sudo install -m 755 \"$ENFORCEMENT/hooks/hook_utils.py\" \"$ENFORCEMENT/hooks/guard.py\" \"$ENFORCEMENT/hooks/session-check.py\" \"$ENFORCEMENT/hooks/inspection-log.py\" \"$ENFORCEMENT/hooks/post-edit-check.py\" \"$ENFORCEMENT/hooks/stop-check.py\" \"$ENFORCEMENT/hooks/context-budget.py\" \"$MANAGED_DIR/hooks/\"")
-  TODO+=("  sed \"s#/etc/claude-code#$MANAGED_DIR#g\" \"$ENFORCEMENT/managed-settings.json\" | sudo tee \"$MANAGED_DIR/managed-settings.json\" >/dev/null")
+  TODO+=("Install the root-owned managed layer (the agent cannot change it), then run this script again:" "  $SKILLS_SOURCE/agentic-engineering-standard/scripts/managed-layer.sh install")
 fi
 fi
 

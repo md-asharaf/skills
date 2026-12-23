@@ -161,9 +161,14 @@ def has_ci_secret_scan(ci_files: list[Path], gates_text: str) -> bool:
     return False
 
 
+def git_hooks_dir(root: Path) -> Path:
+    result = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-path", "hooks"], capture_output=True, text=True)
+    return root / result.stdout.strip() if result.returncode == 0 else root / ".git" / "hooks"
+
+
 def audit_git_hooks(root: Path, enforcement: str, missing: list[str]) -> None:
     managed_pre = [root / name for name in (".husky/pre-commit", "lefthook.yml", "lefthook.yaml", ".pre-commit-config.yaml") if (root / name).is_file()]
-    git_pre = root / ".git" / "hooks" / "pre-commit"
+    git_pre = git_hooks_dir(root) / "pre-commit"
     hook_candidates = managed_pre if managed_pre else ([git_pre] if git_pre.is_file() and os.access(git_pre, os.X_OK) else [])
     if hook_candidates:
         if not has_gate_invocation("staged", hook_candidates):
@@ -176,7 +181,7 @@ def audit_git_hooks(root: Path, enforcement: str, missing: list[str]) -> None:
     has_commit_msg = any("commit-msg" in read_safe(root / name) for name in ("lefthook.yml", "lefthook.yaml", ".pre-commit-config.yaml") if (root / name).is_file())
     if not has_commit_msg:
         husky_msg = root / ".husky" / "commit-msg"
-        git_msg = root / ".git" / "hooks" / "commit-msg"
+        git_msg = git_hooks_dir(root) / "commit-msg"
         msg_targets = [husky_msg] if husky_msg.is_file() else ([git_msg] if git_msg.is_file() and os.access(git_msg, os.X_OK) else [])
         for hpath in msg_targets:
             htext = read_safe(hpath)
@@ -316,9 +321,13 @@ def is_solution_tsconfig(path: Path) -> bool:
     return not re.search(r'"extends"\s*:|"strict"\s*:', text)
 
 
+FLOATING_PROMISES_ERROR = re.compile(r'(?:noFloatingPromises|no-floating-promises)"\s*:\s*(?:\[\s*|\{\s*"level"\s*:\s*)?"(?:error|deny)"')
+SAMPLE_DIRS = {"examples", "example", "fixtures", "__fixtures__", "generated"}
+
+
 def has_tsconfig_strict(root: Path) -> bool:
     pkg_dirs = workspace_package_dirs(root)
-    configs = [cfg for cfg in walk_matching(root, ("tsconfig*.json",)) if not is_solution_tsconfig(cfg)]
+    configs = [cfg for cfg in walk_matching(root, ("tsconfig*.json",)) if not is_solution_tsconfig(cfg) and not SAMPLE_DIRS & set(cfg.relative_to(root).parts)]
     return bool(configs) and all(tsconfig_chain_strict(cfg, pkg_dirs) for cfg in configs)
 
 
@@ -326,7 +335,9 @@ def audit_ecosystems(root: Path, ecosystems: str, backend_dirs: list[str], front
     eco = f",{ecosystems},"
     biome_or_ox = existing_glob(root, ("biome.json", "biome.jsonc"))
     if "typescript" in eco:
-        if not has_eslint_rule(root, r"no-floating-promises"):
+        promise_configs = existing_glob(root, ("biome.json", "biome.jsonc", "oxlintrc.json", ".oxlintrc.json"))
+        active_lines = [line for path in promise_configs for line in read_safe(path).splitlines() if not line.lstrip().startswith("//")]
+        if not (FLOATING_PROMISES_ERROR.search("\n".join(active_lines)) or has_eslint_rule(root, r"no-floating-promises")):
             missing.append("typescript: @typescript-eslint/no-floating-promises (ignoreVoid false) and no-misused-promises")
         if not (has_eslint_rule(root, r"complexity|max-depth|max-lines-per-function") or biome_or_ox):
             missing.append("typescript: complexity or function-size lint rule (complexity, max-depth, max-lines-per-function)")
@@ -424,7 +435,7 @@ def audit_memory_and_owner(root: Path, args: argparse.Namespace, missing: list[s
             if not dst.is_file() or hashlib.sha256(src.read_bytes()).digest() != hashlib.sha256(dst.read_bytes()).digest():
                 managed_stale = True
         if managed_stale:
-            owner.append(f"Install or update the managed layer (machine-wide): run {scripts}/install-machine.sh and the sudo lines it prints for {managed_dir}")
+            owner.append(f"Install or update the managed layer (machine-wide): run {scripts}/managed-layer.sh install (asks for sudo, writes {managed_dir})")
 
     home = Path.home()
     bundled_agents = sorted((Path(args.scripts).resolve().parent / "agents").glob("*.md"))

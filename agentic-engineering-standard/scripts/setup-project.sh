@@ -11,6 +11,7 @@ TARGET_DIR="."
 FORCED_BACKEND=()
 FORCED_FRONTEND=()
 FORCED_CLIS=()
+LEVEL_CHOICE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) MODE="check" ;;
@@ -18,6 +19,11 @@ while [ $# -gt 0 ]; do
     --cli)
       [ $# -ge 2 ] || { echo "missing value for --cli" >&2; exit 2; }
       FORCED_CLIS+=("$2")
+      shift
+      ;;
+    --level)
+      case "${2:-}" in full | light | client) ;; *) echo "--level must be full, light or client" >&2; exit 2 ;; esac
+      LEVEL_CHOICE="$2"
       shift
       ;;
     --backend)
@@ -50,6 +56,7 @@ if [ ! -d .git ] && ! git rev-parse --git-dir >/dev/null 2>&1; then
       args=()
       [ "$MODE" = "check" ] && args+=(--check)
       [ "$SHIMS_ONLY" -eq 1 ] && args+=(--shims-only)
+      [ -n "$LEVEL_CHOICE" ] && args+=(--level "$LEVEL_CHOICE")
       for cli_spec in ${FORCED_CLIS[@]+"${FORCED_CLIS[@]}"}; do args+=(--cli "$cli_spec"); done
       for dir in ${FORCED_BACKEND[@]+"${FORCED_BACKEND[@]}"}; do args+=(--backend "$dir"); done
       for dir in ${FORCED_FRONTEND[@]+"${FORCED_FRONTEND[@]}"}; do args+=(--frontend "$dir"); done
@@ -86,13 +93,40 @@ create_from_template() {
   CREATED+=("$path")
 }
 
-if [ ! -d .git ]; then
+create_cursor_rule() {
+  if [ -e "$1" ]; then return 0; fi
+  if [ "$MODE" = "check" ]; then MISSING+=("$1"); return 0; fi
+  python3 "$AUDIT_PY" cursor-rule --dest "$1" --desc "$2" --src "$3"
+  CREATED+=("$1")
+}
+
+if [ ! -e .git ]; then
   if [ "$MODE" = "check" ]; then MISSING+=("git repository"); else git init -q; CREATED+=("git repository"); fi
+fi
+
+if [ "$MODE" = "setup" ] && [ -n "$LEVEL_CHOICE" ]; then
+  python3 "${SCRIPTS}/project-level.py" save --level "$LEVEL_CHOICE" || exit 2
+fi
+LEVEL=$(python3 "${SCRIPTS}/project-level.py" level)
+HOOKS_DIR=""
+if [ ! -d .husky ] && [ ! -f lefthook.yml ] && [ ! -f lefthook.yaml ] && [ ! -f .pre-commit-config.yaml ]; then
+  HOOKS_DIR=$(git rev-parse --git-path hooks 2>/dev/null || true)
+  COMMON_DIR=$(git rev-parse --git-common-dir 2>/dev/null || true)
+  [ "$HOOKS_DIR" = "${COMMON_DIR}/hooks" ] || HOOKS_DIR=""
+fi
+install_hook() {
+  [ -n "$HOOKS_DIR" ] || return 0
+  if create_from_template "${HOOKS_DIR}/$1" "${ENFORCEMENT}/templates/$2"; then chmod +x "${HOOKS_DIR}/$1"; fi
+}
+IGNORE_FILE=".gitignore"
+if [ "$LEVEL" = "client" ] && git rev-parse --git-dir >/dev/null 2>&1; then
+  IGNORE_FILE=$(git rev-parse --git-path info/exclude)
+  mkdir -p "$(dirname "$IGNORE_FILE")"
 fi
 
 ensure_gitignore() {
   local entry="$1" pattern="$2" check_path="${1%/}"
-  grep -qxE "$pattern" .gitignore 2>/dev/null && return 0
+  grep -qxE "$pattern" "$IGNORE_FILE" 2>/dev/null && return 0
   if git rev-parse --git-dir >/dev/null 2>&1 && {
     git -c core.excludesFile=/dev/null check-ignore -q --no-index "$entry" 2>/dev/null \
       || git -c core.excludesFile=/dev/null check-ignore -q --no-index "$check_path" 2>/dev/null
@@ -100,16 +134,20 @@ ensure_gitignore() {
     return 0
   fi
   if [ "$MODE" = "check" ]; then
-    MISSING+=("${entry} in .gitignore")
+    MISSING+=("${entry} in ${IGNORE_FILE}")
   else
-    [ -s .gitignore ] && [ "$(tail -c1 .gitignore | wc -l)" -eq 0 ] && printf '\n' >> .gitignore
-    printf '%s\n' "$entry" >> .gitignore
-    CREATED+=("${entry} in .gitignore")
+    [ -s "$IGNORE_FILE" ] && [ "$(tail -c1 "$IGNORE_FILE" | wc -l)" -eq 0 ] && printf '\n' >> "$IGNORE_FILE"
+    printf '%s\n' "$entry" >> "$IGNORE_FILE"
+    CREATED+=("${entry} in ${IGNORE_FILE}")
   fi
 }
 
 sync_symlink() {
   local link="$1" target="$2"
+  if [ "$LEVEL" = "client" ] && git ls-files --error-unmatch -- "$link" >/dev/null 2>&1; then
+    [ "$(readlink "$link" || true)" = "$target" ] || OWNER+=("Kept the repository's own ${link}; agent links there are not set up")
+    return 0
+  fi
   if [ ! -e "$link" ] && [ ! -L "$link" ]; then
     [ "$MODE" = "check" ] && return 1
     mkdir -p "$(dirname "$link")"
@@ -226,7 +264,20 @@ while IFS=$'\t' read -r kind val; do
   esac
 done < <(python3 "$AUDIT_PY" detect --root .)
 
-if create AGENTS.md <<'EOF'; then
+if [ "$LEVEL" = "light" ]; then
+  create AGENTS.md <<'EOF' || true
+# AGENTS.md
+
+Single entry point for every agent and contributor in this small project.
+
+- Follow `.skills/agentic-engineering-standard/HARD-RULES.md`. This project has no `SPEC.md`, `TASK.md` or `docs/` unless they are added later, so skip the rules about them.
+- Review diffs against `.skills/agentic-engineering-standard/enforcement/REVIEW.md` before commit.
+
+## Commands
+- Run: <fill in>
+- Checks and tests: <fill in>
+EOF
+elif [ "$LEVEL" = "full" ] && create AGENTS.md <<'EOF'; then
 # AGENTS.md
 
 Single entry point for every agent and contributor. Read once per session, then only the atomic `rules/*.md` slices it points to.
@@ -286,7 +337,7 @@ if [ "$SHIMS_ONLY" -eq 1 ]; then
   exit 0
 fi
 
-if has_cli claude; then
+if [ "$LEVEL" != "client" ] && has_cli claude; then
   create CLAUDE.md <<'EOF' || true
 @AGENTS.md
 
@@ -307,7 +358,7 @@ GEMINI_EXTRA=""
 [ ${#FRONTEND_DIRS[@]} -gt 0 ] && GEMINI_EXTRA="${GEMINI_EXTRA}- UI code: \`.skills/frontend-engineering-standard/SKILL.md\`\n"
 [ "$IS_WORKSPACE" -eq 1 ] && GEMINI_EXTRA="${GEMINI_EXTRA}- Monorepo layout: \`.skills/monorepo-engineering-standard/SKILL.md\`\n"
 
-if has_cli antigravity; then
+if [ "$LEVEL" != "client" ] && has_cli antigravity; then
   create GEMINI.md <<EOF || true
 @AGENTS.md
 @.skills/agentic-engineering-standard/HARD-RULES.md
@@ -356,7 +407,7 @@ report_hook_drift .cursor/hooks.json cursor-hooks.json
 
 ensure_domain_pointer() {
   local path="$1" needle="$2" line="$3"
-  [ "$MODE" = "setup" ] || return 0
+  [ "$MODE" = "setup" ] && [ "$LEVEL" != "client" ] || return 0
   if [ -f "$path" ] && ! grep -Fq -- "$needle" "$path"; then
     if [ -s "$path" ] && [ "$(tail -c1 "$path" | wc -l)" -eq 0 ]; then
       printf '\n' >> "$path"
@@ -370,7 +421,7 @@ require_pointer() {
   [ -f "$1" ] && ! grep -Fq -- "$2" "$1" && MISSING+=("${1} is missing required instruction: ${2}") || true
 }
 
-require_pointer AGENTS.md "SPEC.md"
+if [ "$LEVEL" = "full" ]; then require_pointer AGENTS.md "SPEC.md"; fi
 require_pointer AGENTS.md ".skills/agentic-engineering-standard/HARD-RULES.md"
 require_pointer AGENTS.md ".skills/agentic-engineering-standard/enforcement/REVIEW.md"
 has_cli claude && require_pointer CLAUDE.md "@AGENTS.md" || true
@@ -402,6 +453,7 @@ for ptr_file in ${ACTIVE_POINTER_FILES[@]+"${ACTIVE_POINTER_FILES[@]}"}; do
   fi
 done
 
+if [ "$LEVEL" = "full" ]; then
 create TASK.md <<EOF || true
 # Active Task State
 
@@ -503,14 +555,8 @@ if [ "$MODE" = "setup" ]; then
   if [ ! -f cspell.json ] && [ ! -f .cspell.json ] && ! ls cspell.config.* >/dev/null 2>&1; then
     create_from_template cspell.json "${ENFORCEMENT}/templates/cspell.json" || true
   fi
-  if [ -d .git/hooks ] && [ ! -d .husky ] && [ ! -f lefthook.yml ] && [ ! -f lefthook.yaml ] && [ ! -f .pre-commit-config.yaml ]; then
-    if create_from_template .git/hooks/pre-commit "${ENFORCEMENT}/templates/pre-commit"; then
-      chmod +x .git/hooks/pre-commit
-    fi
-    if create_from_template .git/hooks/commit-msg "${ENFORCEMENT}/templates/commit-msg"; then
-      chmod +x .git/hooks/commit-msg
-    fi
-  fi
+  install_hook pre-commit pre-commit
+  install_hook commit-msg commit-msg
 fi
 
 for dir in docs/designs docs/reports; do
@@ -518,8 +564,12 @@ for dir in docs/designs docs/reports; do
     if [ "$MODE" = "check" ]; then MISSING+=("$dir/"); else mkdir -p "$dir"; touch "$dir/.gitkeep"; CREATED+=("$dir/"); fi
   fi
 done
+elif [ "$MODE" = "setup" ]; then
+  install_hook pre-commit pre-commit-secrets
+fi
 
 link_standard() {
+  [ "$LEVEL" != "client" ] || return 0
   local args=(link-standard --root . --dir "$1" --standard "$2" --title "$3" --clis "$CLIS_CSV")
   if [ "$MODE" = "check" ]; then args+=(--check); fi
   while IFS=$'\t' read -r kind val; do
@@ -529,13 +579,6 @@ link_standard() {
       CREATED+=("$val")
     fi
   done < <(python3 "$AUDIT_PY" "${args[@]}")
-}
-
-create_cursor_rule() {
-  if [ -e "$1" ]; then return 0; fi
-  if [ "$MODE" = "check" ]; then MISSING+=("$1"); return 0; fi
-  python3 "$AUDIT_PY" cursor-rule --dest "$1" --desc "$2" --src "$3"
-  CREATED+=("$1")
 }
 
 for dir in ${BACKEND_DIRS[@]+"${BACKEND_DIRS[@]}"}; do
@@ -578,11 +621,28 @@ while IFS=$'\t' read -r kind val; do
     local_only) LOCAL_ONLY="$val" ;;
     rule_line) printf '%s\n' "$val" ;;
     missing) MISSING+=("$val") ;;
-    owner) OWNER+=("$val") ;;
+    owner)
+      if [ "$LEVEL" != "client" ] || [[ "$val" != "On the remote"* ]]; then OWNER+=("$val"); fi
+      ;;
   esac
 done < <(python3 "$AUDIT_PY" "${AUDIT_ARGS[@]}")
 
-echo "Project setup report ($(pwd), mode: ${MODE}, clis: ${CLIS_CSV})"
+RECOMMENDED=()
+EXCEPTED=()
+SORTED=$(printf '%s\n' ${MISSING[@]+"${MISSING[@]}"} | python3 "${SCRIPTS}/project-level.py" sort)
+MISSING=()
+while IFS=$'\t' read -r need item; do
+  case "$need" in
+    required) MISSING+=("$item") ;;
+    recommended) RECOMMENDED+=("$item") ;;
+    excepted) EXCEPTED+=("$item") ;;
+  esac
+done <<<"$SORTED"
+if [ ! -f agent-setup.json ] && [ ! -f .agents/setup.json ] && [ ${#BACKEND_DIRS[@]} -eq 0 ] && [ ${#FRONTEND_DIRS[@]} -eq 0 ]; then
+  OWNER+=("No setup level is chosen, so full applies. No server or UI was found; for a script or library run setup-project.sh --level light")
+fi
+
+echo "Project setup report ($(pwd), mode: ${MODE}, level: ${LEVEL}, clis: ${CLIS_CSV})"
 echo "Detected: ${ECOSYSTEMS}; server parts: ${BACKEND_DIRS[*]:-none}; UI parts: ${FRONTEND_DIRS[*]:-none}"
 echo
 echo "Created (${#CREATED[@]}):"
@@ -590,6 +650,12 @@ for item in "${CREATED[@]}"; do echo "  + ${item}"; done
 echo
 echo "Still missing (${#MISSING[@]}):"
 for item in "${MISSING[@]}"; do echo "  - ${item}"; done
+echo
+echo "Recommended (${#RECOMMENDED[@]}):"
+for item in ${RECOMMENDED[@]+"${RECOMMENDED[@]}"}; do echo "  ~ ${item}"; done
+echo
+echo "Allowed exceptions (${#EXCEPTED[@]}):"
+for item in ${EXCEPTED[@]+"${EXCEPTED[@]}"}; do echo "  = ${item}"; done
 echo
 echo "Owner actions (${#OWNER[@]}):"
 for item in "${OWNER[@]}"; do echo "  ! ${item}"; done

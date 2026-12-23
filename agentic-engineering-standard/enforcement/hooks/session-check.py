@@ -8,9 +8,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hook_utils import extract_cwd, parse_cli_and_payload, project_root
+from hook_utils import extract_cwd, parse_cli_and_payload, project_level, project_root
 
-REQUIRED = [".skills", "TASK.md", "AGENTS.md", "docs/AUDIT_BACKLOG.md"]
+REQUIRED = {
+    "full": [".skills", "TASK.md", "AGENTS.md", "docs/AUDIT_BACKLOG.md"],
+    "light": [".skills", "AGENTS.md"],
+    "client": [".skills"],
+}
 SETUP_SIGNALS = (".skills", "TASK.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "docs/AUDIT_BACKLOG.md", ".agents", ".claude", ".cursor")
 MEMORY_FILES = (
     "TASK.md",
@@ -48,7 +52,7 @@ def machine_drift(cli: str) -> list[str]:
         if stale:
             notes.append(
                 f"The owner's managed layer in {MANAGED} is out of date ({', '.join(stale)}). Tell the owner to run "
-                f"{STANDARD / 'scripts' / 'install-machine.sh'} and the sudo lines it prints."
+                f"{STANDARD / 'scripts' / 'managed-layer.sh'} install."
             )
     ahead = subprocess.run(["git", "-C", str(SKILLS), "rev-list", "--count", "@{u}..HEAD"], capture_output=True, text=True)
     if ahead.returncode == 0 and ahead.stdout.strip() not in ("", "0"):
@@ -174,7 +178,8 @@ def main() -> int:
         notes.append("guard.py is switched off in every project by the owner; `claude-guard on` turns it back on.")
     root = project_root(extract_cwd(payload))
     if root is not None and root != SKILLS and any((root / sig).exists() for sig in SETUP_SIGNALS):
-        missing = [name for name in REQUIRED if not (root / name).exists()]
+        level = project_level(root)
+        missing = [name for name in REQUIRED[level] if not (root / name).exists()]
         if missing:
             notes.append(
                 f"This project ({root}) is not set up with the owner's standards: missing {', '.join(missing)}. "
@@ -184,9 +189,10 @@ def main() -> int:
             )
         else:
             notes.extend(project_drift(root, cli))
-            notes.append(
-                "Session start: read TASK.md first and check docs/AUDIT_BACKLOG.md, docs/BACKLOG.md, and docs/DECISIONS.md before starting work."
-            )
+            if level == "full":
+                notes.append(
+                    "Session start: read TASK.md first and check docs/AUDIT_BACKLOG.md, docs/BACKLOG.md, and docs/DECISIONS.md before starting work."
+                )
     return emit(cli, notes)
 
 

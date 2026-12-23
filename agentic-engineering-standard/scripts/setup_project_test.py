@@ -254,7 +254,10 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
             )
         Path(root, "scripts/gates.sh").write_text(gate)
         Path(root, "scripts/gates.sh").chmod(0o755)
-        Path(root, ".husky").mkdir(exist_ok=True)
+        Path(root, ".husky/_").mkdir(parents=True, exist_ok=True)
+        Path(root, ".husky/_/pre-commit").write_text("#!/bin/sh\n")
+        Path(root, ".husky/_/pre-commit").chmod(0o755)
+        subprocess.run(["git", "config", "core.hooksPath", ".husky/_"], cwd=root, env=CLEAN_ENV, check=True)
         if mode == "inert":
             hook = "#!/bin/sh\nexit 0\n"
         elif mode == "decoy":
@@ -683,7 +686,7 @@ def main() -> int:
     check("pre-commit hook does not run scripts/gates.sh staged" in output, "decoy hook command: expected setup check failure")
     check("CI does not run scripts/gates.sh ci" in output and "CI does not run gitleaks git" in output, "decoy CI commands: expected setup check failure")
     status, output = mode_res["missing-cspell-gate"]
-    check(status != 0 and "scripts/gates.sh does not run cspell" in output, f"missing cspell in gates.sh must fail: {output}")
+    check(status == 0 and "scripts/gates.sh does not run cspell" in output.partition("Recommended (")[2], f"missing cspell in gates.sh must be a recommendation: {output}")
     status, output = mode_res["empty-gates"]
     check(status != 0 and "scripts/gates.sh does not run any test or toolchain gate" in output, f"empty gates.sh without tests/lint must fail: {output}")
     status, output = extra_res["mypy"]

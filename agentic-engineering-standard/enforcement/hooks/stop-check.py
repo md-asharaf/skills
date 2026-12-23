@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hook_utils import SKIP_DIRS, extract_cwd, find_check_rules, parse_cli_and_payload, project_root, run_check_rules_inprocess
+from hook_utils import SKIP_DIRS, extract_cwd, find_check_rules, parse_cli_and_payload, project_level, project_root, run_check_rules_inprocess
 
 STOP_SKIP_REASONS = {
     "USER_CANCELED",
@@ -66,7 +66,7 @@ def main() -> int:
     if isinstance(term_reason, str) and term_reason in STOP_SKIP_REASONS:
         return emit(cli, [])
     root = project_root(extract_cwd(payload))
-    if root is None or not ((root / ".skills").exists() or (root / "scripts" / "checks" / "check-rules.py").is_file()):
+    if root is None or not ((root / ".skills").exists() or (root / "scripts" / "checks" / "check-rules.py").is_file()) or project_level(root) != "full":
         return emit(cli, [])
     changed = dirty_files(root)
     if not changed:

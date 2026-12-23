@@ -2,6 +2,8 @@
 
 Full standards live in `.skills/` (or `$SKILLS_SOURCE`, default `~/coding/skills`): read matching `rules/*.md` files under `agentic-engineering-standard`, `backend-engineering-standard`, `frontend-engineering-standard`, and `monorepo-engineering-standard` before editing. Enforcement: `.skills/agentic-engineering-standard/enforcement/README.md`.
 
+**Setup level:** `agent-setup.json` (or the local `.agents/setup.json`) sets `full` (default), `light` or `client`. In `light` and `client` projects skip the rules about `TASK.md`, `SPEC.md` and `docs/`; in `client` projects also follow the repository's own style, commit format and checks. The inspection log, the review before commit and rules 4, 6, 7 and 10 always apply.
+
 1. **Session start:** Read `TASK.md` first (`<= 40` lines). Route new requests to `TASK.md` or `docs/BACKLOG.md`, defects to `docs/AUDIT_BACKLOG.md`, choices to `docs/DECISIONS.md`, and universal stack-agnostic rules to `$SKILLS_SOURCE` after confirmation (`rules/process-git-memory.md`).
 2. **Inspect before editing:** Read `SPEC.md`, the matching area `rules/*.md`, and an existing repository pattern before coding. Write the Primary Source Inspection Log in chat before the first code edit (`rules/process-inspection-verification.md`).
 3. **Precedence:** `SPEC.md` > `AGENTS.md` / `.skills/` > existing code. Legacy code violating higher tiers is a defect to fix, never a pattern to copy (`rules/process-tdd-decisions.md`).

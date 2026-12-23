@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import posixpath
 import re
+import signal
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -33,6 +36,8 @@ from hook_utils import (
 )
 
 SWITCH = Path("/Library/Application Support/ClaudeCode" if sys.platform == "darwin" else "/etc/claude-code") / "guard.off"
+TIME_BUDGET = 5.0
+LOG_LIMIT = 1_000_000
 
 PROTECTED_PATHS = [
     r"/etc/claude-code",
@@ -40,6 +45,7 @@ PROTECTED_PATHS = [
     r"managed-settings\.json",
     r"agentic-engineering-standard/(?:enforcement|scripts|rules|agents)/",
     r"HARD-RULES\.md",
+    r"(^|/)agent-setup\.json$",
     r"(^|/)\.agents/",
     r"(^|/)\.claude/",
     r"(^|/)\.codex/",
@@ -115,8 +121,11 @@ GIT_ASK = [
 GUARD_OFF = (
     r"^(?:[^'\"]|'[^']*'|\"[^\"]*\")*(?<![^\s({!])(?:(?P<quote>['\"])[^'\"]*claude-guard(?:\.sh)?(?P=quote)|[^\s'\"]*claude-guard(?:\.sh)?)\s+['\"]?off\b"
     r"|\b(?:touch|tee|cp|mv|ln|install|truncate|dd|mkdir|rsync)\b.*\bguard\.off(?=['\"\s;)]|$)"
-    r"|>\s*['\"]?[^\s'\"]*\bguard\.off(?=['\"\s;)]|$)"
+    r"|>\s*['\"]?[^\s'\">]*\bguard\.off(?=['\"\s;)]|$)"
 )
+
+LAYER_REMOVED = r"^(?:[^'\"]|'[^']*'|\"[^\"]*\")*(?<![^\s({!])(?:(?P<quote>['\"])[^'\"]*managed-layer\.sh(?P=quote)|[^\s'\"]*managed-layer\.sh)\s+['\"]?(?:remove|rollback)\b"
+LEVEL_CHOSEN = r"^(?:[^'\"]|'[^']*'|\"[^\"]*\")*(?<![^\s({!])(?:(?P<quote>['\"])[^'\"]*(?:setup-project\.sh|project-level\.py)(?P=quote)|[^\s'\"]*(?:setup-project\.sh|project-level\.py))\s(?:.*\s)?['\"]?--level\b"
 
 MIGRATIONS = (
     r"drizzle-kit\s+(migrate|push|drop)"
@@ -141,11 +150,13 @@ DENY = [
     (r"(^|\s)HUSKY=0\b|\bHUSKY_SKIP|\bPRE_COMMIT_ALLOW_NO_CONFIG|\bLEFTHOOK=0\b|\bSKIP=\S+.*\b(git\s+commit|pre-commit|lefthook|husky)\b", "Hooks are never bypassed."),
     (r"(?i)\bcore\.hooksPath\b", "Hooks are never redirected."),
     (GUARD_OFF, "Only the user turns the guard off. Ask the user to run `claude-guard off`."),
+    (LAYER_REMOVED, "Only the user removes or restores the global hooks."),
     (MIGRATIONS, "Migrations and schema changes against a database are applied by the user."),
     (r"(?:^|\s)--dangerously-skip-permissions(?:\s|$)", "Permission checks are never bypassed."),
 ]
 
 ASK = [
+    (LEVEL_CHOSEN, "Chooses how strict this project's setup is."),
     (
         r"\brm\s+(?=(?:.*\s)?(?:-[a-zA-Z]*[rR]|--recursive\b))(?=(?:.*\s)?(?:-[a-zA-Z]*f|--force\b))"
         r"|\bfind\b.*\s(?:-delete\b|-exec(?:dir)?\s+rm\b)",
@@ -166,6 +177,8 @@ ASK = [
 ]
 
 PIPE_TO_SHELL = re.compile(r"(?:\b(?:curl|wget|base64)\b[^;\n&|]*|[^;\n&|]*\|\s*base64\b[^;\n&|]*)\|\s*(?:env\s+)?(?:/[\w./-]+/)?(?:ba|z|da)?sh\b")
+QUOTED_TEXT = re.compile(r"'[^']*'|\"[^\"]*\"")
+SHELL_COMMENT = re.compile(r"(?<![^\s;|&()])#")
 PIPELINE_SPLIT = re.compile(r"(?:&&|\|\||[;\n])")
 
 
@@ -252,7 +265,24 @@ def changes_protected_file(command: str, segments: list[str], protected: list[st
     return script_writes_protected(command, protected)
 
 
+def join_continued_lines(command: str) -> str:
+    joined: list[str] = []
+    pending = ""
+    for line in command.split("\n"):
+        text = pending + line
+        continued = (len(line) - len(line.rstrip("\\"))) % 2 == 1
+        if continued:
+            text = text[:-1]
+        if continued and not SHELL_COMMENT.search(QUOTED_TEXT.sub("x", text)):
+            pending = text
+            continue
+        joined.append(text)
+        pending = ""
+    return "\n".join([*joined, pending] if pending else joined)
+
+
 def decide(command: str, protected: list[str], cwd: str = "") -> tuple[str, str] | None:
+    command = join_continued_lines(command)
     segments = split_shell_segments(command)
     reason = git_verdict(segments, GIT_DENY, command)
     if reason:
@@ -349,14 +379,46 @@ def switched_off() -> bool:
     return os.environ.get("AGENT_GUARD_ALWAYS_ON") != "1" and SWITCH.is_file()
 
 
+def stop_slow_check(signum: int, frame: object) -> None:
+    raise TimeoutError
+
+
+def judge(payload: dict[str, object]) -> tuple[str, str] | None:
+    if not payload:
+        return "ask", "The tool call could not be read, so it was not checked."
+    previous = signal.signal(signal.SIGALRM, stop_slow_check)
+    signal.setitimer(signal.ITIMER_REAL, TIME_BUDGET)
+    try:
+        return evaluate_tool(payload, PROTECTED_PATHS + project_paths(extract_cwd(payload)))
+    except TimeoutError:
+        return "ask", "The command took too long to check, so it was not checked."
+    except Exception as error:
+        return "ask", f"The guard failed ({type(error).__name__}), so the call was not checked."
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def record_decision(cli: str, payload: dict[str, object], verdict: tuple[str, str]) -> None:
+    folder = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "agent-guard"
+    log = folder / "decisions.jsonl"
+    entry = {"time": int(time.time()), "cli": cli, "project": extract_cwd(payload).name, "decision": verdict[0], "reason": verdict[1]}
+    with contextlib.suppress(Exception):
+        folder.mkdir(parents=True, exist_ok=True)
+        if log.is_file() and log.stat().st_size > LOG_LIMIT:
+            log.replace(log.with_suffix(".old"))
+        with log.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(entry) + "\n")
+
+
 def main() -> int:
     cli, payload = parse_cli_and_payload("Guard pre-tool hook.")
     if switched_off():
         return emit(cli, None)
-    if not payload:
-        return emit(cli, ("ask", "The tool call could not be read, so it was not checked."))
-    protected = PROTECTED_PATHS + project_paths(extract_cwd(payload))
-    return emit(cli, evaluate_tool(payload, protected))
+    verdict = judge(payload)
+    if verdict is not None:
+        record_decision(cli, payload, verdict)
+    return emit(cli, verdict)
 
 
 if __name__ == "__main__":
