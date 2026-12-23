@@ -129,7 +129,6 @@ def verify_declared_checks(base: Path) -> None:
     check("pre-commit hook does not run `make check`" in missing and "CI does not run `make check`" in missing, f"a declared command must really run: {output}")
 
 
-CI_SCAN = "steps:\n  - run: gitleaks git --redact .\n  - run: make check\n"
 HOOK_SCAN = "gitleaks git --staged --redact .\nmake check\n"
 EXPECTED_NAMES = {
     "secret-scan": ["scripts/gates.sh staged mode does not run gitleaks"],

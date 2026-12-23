@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import json
 import os
-import re
 import runpy
 import subprocess
 import sys
@@ -99,7 +98,7 @@ def verify_generated_hooks() -> list[str]:
         agy_sess = agy_cfg["SessionStart"][0]["command"]
         for payload, want in [
             ({"cwd": root, "toolCall": {"name": "run_command", "args": {"CommandLine": "git push"}}}, "deny"),
-            ({"cwd": root, "toolCall": {"name": "edit_file", "args": {"Path": f"{root}/.agents/hooks.json"}}}, "ask"),
+            ({"cwd": root, "toolCall": {"name": "edit_file", "args": {"Path": f"{root}/.husky/pre-commit"}}}, "ask"),
             ({"cwd": root, "toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}}, "allow"),
         ]:
             res = subprocess.run(["/bin/sh", "-c", agy_pre], cwd=Path(root, ".agents"), input=json.dumps(payload), capture_output=True, text=True, env=environment, check=True)
@@ -141,7 +140,7 @@ def verify_generated_hooks() -> list[str]:
         cursor_sess = cursor_cfg["sessionStart"][0]["command"]
         if "Shell" in str(cursor_cfg["preToolUse"][0].get("matcher", "")):
             issues.append("cursor preToolUse matcher must not duplicate Shell handled by beforeShellExecution")
-        cu_res = subprocess.run(["/bin/sh", "-c", cursor_pre], cwd=root, input=json.dumps({"hook_event_name": "preToolUse", "tool_name": "Write", "tool_input": {"file_path": f"{root}/scripts/gates.sh"}, "workspace_roots": [root]}), capture_output=True, text=True, env=environment, check=True)
+        cu_res = subprocess.run(["/bin/sh", "-c", cursor_pre], cwd=root, input=json.dumps({"hook_event_name": "preToolUse", "tool_name": "Write", "tool_input": {"file_path": f"{root}/.husky/pre-commit"}, "workspace_roots": [root]}), capture_output=True, text=True, env=environment, check=True)
         if json.loads(cu_res.stdout)["permission"] != "ask":
             issues.append("generated cursor preToolUse did not ask on protected file write")
         cu_sh_res = subprocess.run(["/bin/sh", "-c", cursor_shell], cwd=root, input=json.dumps({"hook_event_name": "beforeShellExecution", "command": "git push", "workspace_roots": [root]}), capture_output=True, text=True, env=environment, check=True)

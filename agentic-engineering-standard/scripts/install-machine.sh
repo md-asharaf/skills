@@ -158,6 +158,7 @@ if sed "s#/etc/claude-code#$MANAGED_DIR#g" "$ENFORCEMENT/managed-settings.json" 
   && cmp -s "$ENFORCEMENT/hooks/inspection-log.py" "$MANAGED_DIR/hooks/inspection-log.py" 2>/dev/null \
   && cmp -s "$ENFORCEMENT/hooks/post-edit-check.py" "$MANAGED_DIR/hooks/post-edit-check.py" 2>/dev/null \
   && cmp -s "$ENFORCEMENT/hooks/stop-check.py" "$MANAGED_DIR/hooks/stop-check.py" 2>/dev/null \
+  && cmp -s "$ENFORCEMENT/hooks/rule-changes.py" "$MANAGED_DIR/hooks/rule-changes.py" 2>/dev/null \
   && cmp -s "$ENFORCEMENT/hooks/context-budget.py" "$MANAGED_DIR/hooks/context-budget.py" 2>/dev/null; then
   MANAGED_CURRENT=1
 fi
@@ -179,6 +180,7 @@ hook_cmds = {
     str(enforcement / "hooks/session-check.py"),
     str(enforcement / "hooks/post-edit-check.py"),
     str(enforcement / "hooks/stop-check.py"),
+    str(enforcement / "hooks/rule-changes.py"),
 }
 if managed_active:
     for event in ("PreToolUse", "PostToolUse", "Stop", "SessionStart"):
@@ -202,6 +204,8 @@ else:
     ensure("PreToolUse", {"matcher": "Bash|Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": str(enforcement / "hooks/inspection-log.py"), "timeout": 10}]})
     ensure("PostToolUse", {"matcher": "Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": str(enforcement / "hooks/post-edit-check.py"), "timeout": 10}]})
     ensure("Stop", {"hooks": [{"type": "command", "command": str(enforcement / "hooks/stop-check.py"), "timeout": 10}]})
+    ensure("PostToolUse", {"matcher": "Bash", "hooks": [{"type": "command", "command": str(enforcement / "hooks/rule-changes.py"), "timeout": 10}]})
+    ensure("Stop", {"hooks": [{"type": "command", "command": str(enforcement / "hooks/rule-changes.py"), "timeout": 10}]})
     ensure("SessionStart", {"hooks": [{"type": "command", "command": str(enforcement / "hooks/session-check.py"), "timeout": 10}]})
 risky = re.compile(r"\bpush\b|filter-branch|filter-repo|git rebase|git reset|--no-verify|(npm|pnpm|yarn) (install|add) \*")
 flagged = [rule for rule in perms.get("allow", []) if risky.search(rule)]

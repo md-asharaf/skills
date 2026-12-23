@@ -28,7 +28,7 @@ MEMORY_FILES = (
 SKILLS = Path(os.environ["SKILLS_SOURCE"]) if os.environ.get("SKILLS_SOURCE") else Path.home() / "coding" / "skills"
 STANDARD = SKILLS / "agentic-engineering-standard"
 MANAGED = Path("/Library/Application Support/ClaudeCode") if sys.platform == "darwin" else Path("/etc/claude-code")
-HOOKS = ["hook_utils.py", "guard.py", "session-check.py", "inspection-log.py", "post-edit-check.py", "stop-check.py", "context-budget.py"]
+HOOKS = ["hook_utils.py", "guard.py", "session-check.py", "inspection-log.py", "post-edit-check.py", "stop-check.py", "rule-changes.py", "context-budget.py"]
 TASK_LIMIT = 40
 
 

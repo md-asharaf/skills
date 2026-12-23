@@ -11,80 +11,10 @@
     "ask": [
       "Edit(**/.husky/**)",
       "Write(**/.husky/**)",
-      "Edit(**/eslint.config.*)",
-      "Write(**/eslint.config.*)",
-      "Edit(**/eslint-config*)",
-      "Write(**/eslint-config*)",
-      "Edit(**/biome.json)",
-      "Write(**/biome.json)",
-      "Edit(**/biome.jsonc)",
-      "Write(**/biome.jsonc)",
-      "Edit(**/.github/workflows/**)",
-      "Write(**/.github/workflows/**)",
-      "Edit(**/scripts/verify*)",
-      "Write(**/scripts/verify*)",
-      "Edit(**/scripts/verify/**)",
-      "Write(**/scripts/verify/**)",
       "Edit(**/.claude/settings.json)",
       "Write(**/.claude/settings.json)",
       "Edit(**/.claude/settings.local.json)",
-      "Write(**/.claude/settings.local.json)",
-      "Edit(**/.agents/**)",
-      "Write(**/.agents/**)",
-      "Edit(**/.cursor/**)",
-      "Write(**/.cursor/**)",
-      "Edit(**/.codex/**)",
-      "Write(**/.codex/**)",
-      "Edit(**/agent-setup.json)",
-      "Write(**/agent-setup.json)",
-      "Edit(**/AGENTS.md)",
-      "Write(**/AGENTS.md)",
-      "Edit(**/CLAUDE.md)",
-      "Write(**/CLAUDE.md)",
-      "Edit(**/GEMINI.md)",
-      "Write(**/GEMINI.md)",
-      "Edit(**/HARD-RULES.md)",
-      "Write(**/HARD-RULES.md)",
-      "Edit(**/agentic-engineering-standard/enforcement/**)",
-      "Write(**/agentic-engineering-standard/enforcement/**)",
-      "Edit(**/agentic-engineering-standard/rules/**)",
-      "Write(**/agentic-engineering-standard/rules/**)",
-      "Edit(**/agentic-engineering-standard/scripts/**)",
-      "Write(**/agentic-engineering-standard/scripts/**)",
-      "Edit(**/agentic-engineering-standard/agents/**)",
-      "Write(**/agentic-engineering-standard/agents/**)",
-      "Edit(**/scripts/gates.sh)",
-      "Write(**/scripts/gates.sh)",
-      "Edit(**/scripts/checks/**)",
-      "Write(**/scripts/checks/**)",
-      "Edit(**/.claude/agents/**)",
-      "Write(**/.claude/agents/**)",
-      "Edit(**/vitest.config.*)",
-      "Write(**/vitest.config.*)",
-      "Edit(**/jest.config.*)",
-      "Write(**/jest.config.*)",
-      "Edit(**/playwright.config.*)",
-      "Write(**/playwright.config.*)",
-      "Edit(**/pytest.ini)",
-      "Write(**/pytest.ini)",
-      "Edit(**/mypy.ini)",
-      "Write(**/mypy.ini)",
-      "Edit(**/.golangci.yml)",
-      "Write(**/.golangci.yml)",
-      "Edit(**/cspell.json)",
-      "Write(**/cspell.json)",
-      "Edit(**/.cspell.json)",
-      "Write(**/.cspell.json)",
-      "Edit(**/semgrep.yml)",
-      "Write(**/semgrep.yml)",
-      "Edit(**/semgrep.yaml)",
-      "Write(**/semgrep.yaml)",
-      "Edit(**/.semgrep.yml)",
-      "Write(**/.semgrep.yml)",
-      "Edit(**/package.json)",
-      "Edit(**/pyproject.toml)",
-      "Edit(**/go.mod)",
-      "Edit(**/Cargo.toml)"
+      "Write(**/.claude/settings.local.json)"
     ],
     "disableBypassPermissionsMode": "disable"
   },
@@ -121,6 +51,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/etc/claude-code/hooks/rule-changes.py",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [
@@ -129,6 +69,15 @@
           {
             "type": "command",
             "command": "/etc/claude-code/hooks/stop-check.py",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/etc/claude-code/hooks/rule-changes.py",
             "timeout": 10
           }
         ]

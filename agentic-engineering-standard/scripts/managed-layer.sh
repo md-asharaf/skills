@@ -57,7 +57,7 @@ swap_in_next() {
 build_new() {
   local hook
   mkdir "$STAGE/hooks"
-  for hook in hook_utils guard session-check inspection-log post-edit-check stop-check context-budget; do
+  for hook in hook_utils guard session-check inspection-log post-edit-check stop-check rule-changes context-budget; do
     cp "$ENFORCEMENT/hooks/$hook.py" "$STAGE/hooks/"
   done
   sed "s#/etc/claude-code#$TARGET#g" "$ENFORCEMENT/managed-settings.json" > "$STAGE/managed-settings.json"

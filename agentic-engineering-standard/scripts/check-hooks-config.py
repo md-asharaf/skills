@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-GLOBAL_CLAUDE_HOOKS = ("guard.py", "inspection-log.py", "post-edit-check.py", "stop-check.py", "session-check.py")
+GLOBAL_CLAUDE_HOOKS = ("guard.py", "inspection-log.py", "post-edit-check.py", "stop-check.py", "rule-changes.py", "session-check.py")
 GLOBAL_HOOK_FOLDERS = ("enforcement", "claude-code", "ClaudeCode")
 REPEATED = "owner\t"
 

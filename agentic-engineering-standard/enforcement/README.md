@@ -4,9 +4,9 @@ Rules only hold when enforced outside the model's choice. Install all five layer
 
 | Layer | Who Controls It | What It Stops |
 | :--- | :--- | :--- |
-| 1. Managed settings (`/etc/claude-code` or `/Library/Application Support/ClaudeCode`) | Owner (`sudo`) | Pushing, `--no-verify`, DB migrations, bypass mode; asks before gate/config edits; injects concise owner rules |
-| 2. Directory pointers & glob rules (`AGENTS.md`, `CLAUDE.md`, `.agents/rules/`, `.cursor/rules/`) | Owner (protected by layer 1) | Editing server/UI/DB code without matching rules in context |
-| 3. Project gates (`scripts/gates.sh` + pre-commit/commit-msg + `PostToolUse`/`Stop` hooks) | Owner (protected by layer 1) | Detectable rule breaks (syntax, types, complexity, duplication, test quality, AST/Semgrep, secrets, jargon) |
+| 1. Managed settings (`/etc/claude-code` or `/Library/Application Support/ClaudeCode`) | Owner (`sudo`) | Pushing, `--no-verify`, DB migrations, bypass mode; asks before edits to git hooks and Claude permission files; injects concise owner rules |
+| 2. Directory pointers & glob rules (`AGENTS.md`, `CLAUDE.md`, `.agents/rules/`, `.cursor/rules/`) | Owner (Claude lists changes to them) | Editing server/UI/DB code without matching rules in context |
+| 3. Project gates (`scripts/gates.sh` + pre-commit/commit-msg + `PostToolUse`/`Stop` hooks) | Owner (Claude lists changes to them) | Detectable rule breaks (syntax, types, complexity, duplication, test quality, AST/Semgrep, secrets, jargon) |
 | 4. Remote CI (`ci/verify.yml` etc.) | Owner | Anything bypassing local hooks, run on a clean runner the agent cannot touch |
 | 5. Review & verification (`review-diff.py` / `standards-reviewer` / `runtime-qa-verifier` + owner push review via `REVIEW.md`) | Owner | Design/judgment flaws (wrong pattern, N+1 joins, missing view states, weak naming) and unverified runtime/boundary behavior |
 
@@ -18,7 +18,7 @@ Rules only hold when enforced outside the model's choice. Install all five layer
 ~/coding/skills/agentic-engineering-standard/scripts/install-machine.sh
 ```
 
-Then run `scripts/managed-layer.sh install` (it asks for `sudo`) and `install-machine.sh` once more, so `/etc/claude-code` (or `/Library/Application Support/ClaudeCode`) gets `managed-settings.json` and all 7 hook files (`hook_utils.py`, `guard.py`, `session-check.py`, `inspection-log.py`, `post-edit-check.py`, `stop-check.py`, `context-budget.py`). `install-machine.sh` auto-detects installed CLIs (or accepts `--cli claude,antigravity,...` / `--cli all`), saves the choice to `~/.config/agentic-standards/clis`, and links/configures only those CLIs cleanly.
+Then run `scripts/managed-layer.sh install` (it asks for `sudo`) and `install-machine.sh` once more, so `/etc/claude-code` (or `/Library/Application Support/ClaudeCode`) gets `managed-settings.json` and all 8 hook files (`hook_utils.py`, `guard.py`, `session-check.py`, `inspection-log.py`, `post-edit-check.py`, `stop-check.py`, `rule-changes.py`, `context-budget.py`). `install-machine.sh` auto-detects installed CLIs (or accepts `--cli claude,antigravity,...` / `--cli all`), saves the choice to `~/.config/agentic-standards/clis`, and links/configures only those CLIs cleanly.
 
 `managed-layer.sh rollback` restores the version before the last install and `managed-layer.sh remove` takes the global hooks out.
 
@@ -58,7 +58,7 @@ A new rule needs a real mistake it would have caught, a test, and one place that
 ## Hook Responsibilities
 
 * **`session-check.py` (`SessionStart`):** Lazily activates missing gitignored local CLI shims (`--shims-only`) when an already-configured repo whose `.skills` links to the owner's clone opens in Claude or Antigravity (a project-supplied `.skills` is never executed), and detects missing `/project-setup` files, managed-layer staleness (Claude), unpushed skills commits, broken `.agents/skills` / `.claude/agents` bridges, untracked/gitignored memory files, and `TASK.md > 40` lines.
-* **`guard.py` (`PreToolUse`):** Denies `git push`, `--no-verify`, `git commit -n`, `HUSKY=0`, `core.hooksPath`, history rewrites, DB migration runs, and bypass mode; asks before editing gate/hook/lint/CI/dependency/agent config files, executing `/tmp/` scripts or `curl|sh`, `git reset --hard`/`rebase`/`clean -f`, recursive `rm`, `find -delete`, discarding checkouts, `git stash drop`/`clear`, DB CLI runs, or adding dependencies. Sees through command wrappers (`sudo`, `timeout`, `xargs`), subshells, background jobs, `cd`, and heredocs fed to an interpreter; asks when the tool call cannot be read.
+* **`guard.py` (`PreToolUse`):** Denies `git push`, `--no-verify`, `git commit -n`, `HUSKY=0`, `core.hooksPath`, history rewrites, DB migration runs, and bypass mode; asks before editing git hooks, `.claude/settings*.json` or `/etc/claude-code`, `curl|sh`, `git reset --hard`/`rebase`/`clean -f`, recursive `rm`, `find -delete`, discarding checkouts, `git stash drop`/`clear`, DB CLI runs, or adding dependencies. Sees through command wrappers (`sudo`, `timeout`, `xargs`), subshells, background jobs, `cd`, and heredocs fed to an interpreter; asks when the tool call cannot be read.
 * **Guard switch:** `claude-guard on|off|status` turns `guard.py` on or off for every project and CLI on this machine. The switch is the root-owned file `/etc/claude-code/guard.off`, so the `sudo` password is the real lock; `guard.py` also refuses the plain commands that turn it off. Session start says when it is off. Permission deny rules and the other hooks stay on. `AGENT_GUARD_ALWAYS_ON=1` ignores the switch and can only make the guard stricter; tests and the setup check use it.
 * **A hook that crashes or times out lets the command run** (checked in Claude Code on 2026-12-23), so `guard.py` answers `ask` itself after 5 seconds or on any error.
 * **`claude-guard test`** offers forbidden commands to the guard hooks installed for Claude, Cursor and Antigravity and fails when one is not refused; the commands never run. **`claude-guard report`** counts what `guard.py` refused, from `~/.local/state/agent-guard/`; the log holds the reason and project name, never the command.
@@ -67,6 +67,7 @@ A new rule needs a real mistake it would have caught, a test, and one place that
 * **`post-edit-check.py` (`PostToolUse`):** Runs `check-rules.py` in-process immediately after each code/memory edit so comments, suppressions, type bypasses, complexity, and empty/skipped tests fail right on the edit.
 * **`context-budget.py` (`PreInvocation`):** Emits a one-time reset notice per compaction cycle when a session transcript grows past threshold so quality does not decay in long turns.
 * **Trusted checker only:** `post-edit-check.py` and `stop-check.py` run `check-rules.py` from the owner's skills clone, never the project's copy; `scripts/checks/rules-allow.txt` is still read as data.
+* **`rule-changes.py` (`PostToolUse` on `git commit`, `Stop`; Claude only):** Lists changed rule files that are not pushed yet (lint, type, test, CI, hook, dependency and agent files), with rules turned off and packages added or removed. It covers tracked and untracked files but not ignored ones, never blocks or asks, and shows the same list once until the next push. Without a remote it covers the last commit. It replaces prompts the owner always approved, so the owner reads the list before pushing.
 * **`stop-check.py` (`Stop`):** Runs `check-rules.py` in-process across uncommitted dirty files so the agent cannot exit a turn with unresolved defects.
 
 ## Pointers, Gates, CI & Review
@@ -79,7 +80,8 @@ A new rule needs a real mistake it would have caught, a test, and one place that
 ## Known Limits
 
 * `review-gate.py` proves that a clean report was recorded for each file's change, not who wrote it, nor that files approved separately were reviewed together. A merge that combines two reviewed changes to one file needs a review of the result. Git runs no commit hook for cherry-pick, revert, rebase or fast-forward merges, CI cannot see the records, and a link to a file outside the reviewed folders hides later edits to that file. Review `git diff origin/<default-branch>..HEAD` and `.git/gate-reviews/` before pushing.
-* `guard.py` matches command text statically; indirect scripts written outside protected dirs are caught at `Layer 3` (`pre-commit`) and `Layer 4` (CI).
+* Edits to rule files run without a prompt, so an agent can loosen a rule; the review, `rule-changes.py` and the owner's read before pushing are what catch it. Other CLIs have no such list. A file already listed is not announced again when it changes further.
+* `guard.py` matches command text statically, and scripts run without being inspected; what they change is caught at `Layer 3` (`pre-commit`) and `Layer 4` (CI).
 * Root-owned `/etc/claude-code/managed-settings.json` locks Claude Code globally; Antigravity `.agents/hooks.json` workspace hooks fail open on error/timeout, and Antigravity `.agents/` auto-discovers rules, skills, plugins, hooks, and MCP configs rather than `.agents/agents/*.md` (pass `.skills/agentic-engineering-standard/agents/<role>.md` via `define_subagent`/`invoke_subagent`); Codex has native `AGENTS.md` + `.codex/skills` (plus `--cli=codex` hook adapters for custom wrappers).
 * `inspection-log.py` reminds once per compaction boundary to avoid lockouts when transcript flushes lag.
 * In auto-approval modes, `ask` prompts may be handled by the mode's classifier; use default approval mode when modifying gate files.

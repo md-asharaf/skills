@@ -40,6 +40,7 @@ MANAGED_HOOKS = (
     "inspection-log.py",
     "post-edit-check.py",
     "stop-check.py",
+    "rule-changes.py",
     "context-budget.py",
 )
 MIGRATION_DIRS = ("migrations", "drizzle", "alembic", "prisma/migrations", "apps/api/drizzle", "apps/api/migrations")

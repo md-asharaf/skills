@@ -62,6 +62,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Single-line Conventional Commits | `commit-msg` hook (`templates/commit-msg` / `commitlint`) |
 | Memory schemas & pointer token budgets | `check-rules.py` (`TASK.md <=40`, `AGENTS.md <=12KB` / `32KiB` chain, `GEMINI.md <=24KB`, `CLAUDE.md <=40KB`, Antigravity `<=18k` tokens, `docs/` schemas) |
 | Inspection log, instant edit check & stop gate | `hooks/inspection-log.py`, `hooks/post-edit-check.py`, `hooks/stop-check.py`, `hooks/context-budget.py` |
+| Changed rule files listed before a push | `hooks/rule-changes.py` |
 | Setup level and exceptions | `scripts/project-level.py` (`agent-setup.json`), shown by `setup-project.sh --check` |
 | Only new problems in existing code | `scripts/rule_exceptions.py` (`scripts/checks/known-problems.json`) |
 | Installed guards really refuse | `scripts/protection-check.py` (`claude-guard test`) |
