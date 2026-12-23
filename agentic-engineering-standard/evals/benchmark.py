@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -672,12 +673,16 @@ def main() -> int:
 
     selected = [t for t in TASKS if t.name in args.tasks]
     results: list[dict[str, object]] = []
-    for cli in args.cli:
-        if not args.dry_run and shutil.which(cli) is None:
+    if args.dry_run:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            cases = [(cli, task) for cli in args.cli for task in selected]
+            results = list(pool.map(lambda case: run_task(*case, args.timeout, args.model, True), cases))
+    for cli in [] if args.dry_run else args.cli:
+        if shutil.which(cli) is None:
             results.append({"cli": cli, "task": "all", "error": f"{cli} not found on PATH", "score": 0.0, "passed": 0, "total": 1})
             continue
         for task in selected:
-            results.append(run_task(cli, task, args.timeout, args.model, args.dry_run))
+            results.append(run_task(cli, task, args.timeout, args.model, False))
 
     report = {"dry_run": args.dry_run, "results": results}
     if not args.dry_run:

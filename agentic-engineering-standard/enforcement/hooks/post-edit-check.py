@@ -6,14 +6,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hook_utils import READ_TOOLS, SKIP_DIRS, extract_cwd, extract_tool_targets, find_check_rules, parse_cli_and_payload, project_level, project_root, run_check_rules_inprocess
+from hook_utils import CODE_SUFFIXES, READ_TOOLS, SKIP_DIRS, extract_cwd, extract_tool_targets, find_check_rules, parse_cli_and_payload, project_level, project_root, run_check_rules_inprocess
 
-CODE_SUFFIXES = {
-    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro",
-    ".py", ".ipynb", ".go", ".rs", ".java", ".kt", ".kts", ".scala", ".php", ".cs", ".fs",
-    ".dart", ".rb", ".swift", ".m", ".c", ".h", ".cc", ".cpp", ".hpp", ".ex", ".exs",
-    ".sql", ".sh", ".bash", ".zsh", ".css", ".scss", ".sass", ".less", ".html",
-}
 AGENT_NAMES = {"AGENTS.md", "CLAUDE.md", "GEMINI.md"}
 
 

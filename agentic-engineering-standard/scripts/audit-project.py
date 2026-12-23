@@ -376,7 +376,10 @@ def audit_ecosystems(root: Path, ecosystems: str, backend_dirs: list[str], front
         )
         if not ui_lint:
             missing.append("frontend: accessibility or token lint (eslint-plugin-jsx-a11y, vuejs-accessibility, stylelint, or meetsGuideline)")
-        if not any(re.search(r"playwright|cypress|@testing-library|vitest|jest|storybook|flutter_test|golden", read_safe(f)) for f in walk_matching(root, ("package.json", "pubspec.yaml", "*.config.*"))):
+        if not any(
+            re.search(r"playwright|cypress|@testing-library|vitest|jest|storybook|flutter_test|golden", read_safe(f))
+            for f in walk_matching(root, ("package.json", "pubspec.yaml", "*.config.*"))
+        ):
             missing.append("frontend: UI state, accessibility, or viewport test runner (Playwright, Testing Library, Storybook, or Flutter golden)")
     if "rust" in eco and not any(re.search(r"unused_must_use|clippy|\[lints", read_safe(f)) for f in walk_matching(root, ("Cargo.toml", "clippy.toml", "config.toml", "*.rs"))):
         missing.append("rust: clippy with -D warnings and deny(unused_must_use)")
@@ -541,7 +544,13 @@ def detect_installed_clis() -> list[str]:
     home = Path.home()
     found: list[str] = []
     checks = (
-        ("antigravity", shutil.which("agy") is not None or shutil.which("gemini") is not None or (home / ".gemini" / "antigravity-cli").exists() or (home / ".gemini" / "config").exists()),
+        (
+            "antigravity",
+            shutil.which("agy") is not None
+            or shutil.which("gemini") is not None
+            or (home / ".gemini" / "antigravity-cli").exists()
+            or (home / ".gemini" / "config").exists(),
+        ),
         ("claude", shutil.which("claude") is not None or (home / ".claude").exists()),
         ("cursor", shutil.which("cursor") is not None or shutil.which("cursor-agent") is not None or (home / ".cursor").exists()),
         ("codex", shutil.which("codex") is not None or (home / ".codex").exists()),

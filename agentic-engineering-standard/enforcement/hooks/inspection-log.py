@@ -9,23 +9,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hook_utils import (
+    CODE_SUFFIXES,
     COMMAND_KEYS,
     READ_TOOLS,
     TOOL_ACTIONS,
+    emit_permission,
     extract_cwd,
     extract_shell_write_targets,
     extract_tool_call,
     extract_tool_targets,
     first_str,
+    is_boundary,
     parse_cli_and_payload,
 )
 
-CODE_SUFFIXES = {
-    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro",
-    ".py", ".ipynb", ".go", ".rs", ".java", ".kt", ".kts", ".scala", ".php", ".cs", ".fs",
-    ".dart", ".rb", ".swift", ".m", ".c", ".h", ".cc", ".cpp", ".hpp", ".ex", ".exs",
-    ".sql", ".sh", ".bash", ".zsh", ".css", ".scss", ".sass", ".less", ".html",
-}
 LOG_HEADING = re.compile(r"inspection\s+log", re.IGNORECASE)
 FILE_REFERENCE = re.compile(r"[\w.-]+/[\w./-]*\.\w{1,6}\b|`[\w./-]+\.\w{1,6}`")
 MARKER_CACHE = Path.home() / ".cache" / "agentic-inspection-log"
@@ -64,13 +61,6 @@ def build_reason(targets: list[str]) -> str:
 
 def inside_repository(path: Path) -> bool:
     return any((candidate / ".git").exists() for candidate in [path, *path.parents])
-
-
-def is_boundary(entry: dict[str, object]) -> bool:
-    return (entry.get("type") == "system" and entry.get("subtype") == "compact_boundary") or entry.get("type") in (
-        "COMPACTION",
-        "COMPACT_BOUNDARY",
-    )
 
 
 def assistant_texts(entry: dict[str, object]) -> list[str]:
@@ -166,33 +156,7 @@ def first_reminder(cli: str, session: str, boundaries: int, area_key: str) -> bo
 
 
 def emit(cli: str, deny: bool, reason: str = REASON) -> int:
-    if not deny:
-        if cli == "antigravity":
-            print(json.dumps({"decision": "allow"}))
-        elif cli == "cursor":
-            print(json.dumps({"permission": "allow"}))
-        return 0
-    if cli == "claude":
-        print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PreToolUse",
-                        "permissionDecision": "deny",
-                        "permissionDecisionReason": reason,
-                    }
-                }
-            )
-        )
-        return 0
-    if cli == "antigravity":
-        print(json.dumps({"decision": "deny", "reason": reason}))
-        return 0
-    if cli == "cursor":
-        print(json.dumps({"permission": "deny", "user_message": reason, "agent_message": reason}))
-        return 0
-    print(reason, file=sys.stderr)
-    return 2
+    return emit_permission(cli, "deny" if deny else None, reason)
 
 
 def resolve_code_targets(payload: dict[str, object], cwd: Path) -> list[str]:

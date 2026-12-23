@@ -112,7 +112,7 @@ def code_exceptions(root: Path, reasons: dict[str, str]) -> list[tuple[str, str]
     checker = root / "scripts/checks/check-rules.py"
     if named and checker.is_file() and not ("rule_exceptions" in AUDIT.read_safe(checker) and checker.with_name("rule_exceptions.py").is_file()):
         source = Path(__file__).resolve().parent
-        result.append((RECOMMENDED, f"scripts/checks/check-rules.py ignores the exceptions at commit: copy check-rules.py and rule_exceptions.py from {source}"))
+        result.append((RECOMMENDED, f"scripts/checks/check-rules.py ignores the exceptions at commit: copy check-rules.py, memory_rules.py and rule_exceptions.py from {source}"))
     return result
 
 

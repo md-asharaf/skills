@@ -556,8 +556,8 @@ if [ ! -f scripts/checks/check-rules.py ]; then
     MISSING+=("scripts/checks/check-rules.py (language-independent rule check)")
   else
     mkdir -p scripts/checks
-    cp "${SCRIPTS}/check-rules.py" "${SCRIPTS}/rule_exceptions.py" scripts/checks/
-    CREATED+=("scripts/checks/check-rules.py" "scripts/checks/rule_exceptions.py")
+    cp "${SCRIPTS}/check-rules.py" "${SCRIPTS}/memory_rules.py" "${SCRIPTS}/rule_exceptions.py" scripts/checks/
+    CREATED+=("scripts/checks/check-rules.py" "scripts/checks/memory_rules.py" "scripts/checks/rule_exceptions.py")
     KNOWN=""
     if [ -n "$LEVEL_QUESTION" ] && [ ! -f scripts/checks/known-problems.json ]; then
       KNOWN=$(python3 scripts/checks/check-rules.py --include-untracked --record-known .)

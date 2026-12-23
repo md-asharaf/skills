@@ -158,6 +158,115 @@ def verify_generated_hooks() -> list[str]:
     return issues
 
 
+def gate_script(mode: str) -> str:
+    gate = ""
+    if mode in ("valid", "staged-only-secret", "differing-rules", "split-ci-mismatch", "jenkins", "missing-cspell-gate", "empty-gates"):
+        cspell_cmd = "" if mode == "missing-cspell-gate" else "    npx cspell --no-progress .\n"
+        test_cmd = "" if mode == "empty-gates" else "    npm test\n"
+        gate = (
+            "#!/usr/bin/env bash\n"
+            "case \"${1:-staged}\" in\n"
+            "  staged)\n"
+            "    gitleaks git --staged\n"
+            "    python3 scripts/checks/check-rules.py --staged\n"
+            f"{cspell_cmd}"
+            f"{test_cmd}"
+            "    ;;\n"
+            "  ci)\n"
+            "    python3 scripts/checks/check-rules.py\n"
+            f"{cspell_cmd}"
+            f"{test_cmd}"
+            "    ;;\n"
+            "  *) exit 2 ;;\n"
+            "esac\n"
+        )
+    elif mode == "run-bounded":
+        gate = (
+            "#!/usr/bin/env bash\n"
+            "case \"${1:-staged}\" in\n"
+            "  staged)\n"
+            "    run_bounded gitleaks gitleaks git --staged --redact --no-banner .\n"
+            "    run_bounded rules python3 scripts/checks/check-rules.py --staged --require-tests\n"
+            "    npx cspell --no-progress .\n"
+            "    npm test\n"
+            "    ;;\n"
+            "  ci)\n"
+            "    python3 scripts/checks/check-rules.py\n"
+            "    npx cspell --no-progress .\n"
+            "    npm test\n"
+            "    ;;\n"
+            "  *) exit 2 ;;\n"
+            "esac\n"
+        )
+    elif mode in ("split-ci", "split-ci-partial"):
+        gate = (
+            "#!/usr/bin/env bash\n"
+            "case \"${1:-staged}\" in\n"
+            "  staged)\n"
+            "    gitleaks git --staged\n"
+            "    python3 scripts/checks/check-rules.py --staged\n"
+            "    npx cspell --no-progress .\n"
+            "    ;;\n"
+            "  static)\n"
+            "    gitleaks git --redact --no-banner .\n"
+            "    python3 scripts/checks/check-rules.py\n"
+            "    npx cspell --no-progress .\n"
+            "    ;;\n"
+            "  runtime)\n"
+            "    npm test\n"
+            "    ;;\n"
+            "  *) exit 2 ;;\n"
+            "esac\n"
+        )
+    elif mode == "decoy":
+        gate = (
+            "#!/usr/bin/env bash\n"
+            "case \"${1:-staged}\" in\n"
+            "  staged)\n"
+            "    echo 'gitleaks git --staged'\n"
+            "    echo 'python3 scripts/checks/check-rules.py'\n"
+            "    ;;\n"
+            "  ci)\n"
+            "    echo 'python3 scripts/checks/check-rules.py'\n"
+            "    ;;\n"
+            "  *) exit 2 ;;\n"
+            "esac\n"
+        )
+    return gate
+
+
+def write_workflow(mode: str, root: str) -> None:
+    if mode == "inert":
+        workflow = "gitleaks\n"
+    elif mode == "decoy":
+        workflow = (
+            "name: verify\njobs:\n  verify:\n    steps:\n"
+            "      - run: echo 'gitleaks git'\n"
+            "      - run: echo 'scripts/gates.sh ci'\n"
+        )
+    elif mode == "staged-only-secret":
+        workflow = "name: verify\njobs:\n  verify:\n    steps:\n      - run: ./scripts/gates.sh ci\n"
+    elif mode == "split-ci":
+        workflow = (
+            "name: verify\njobs:\n  static:\n    steps:\n      - run: ./scripts/gates.sh static\n"
+            "  runtime:\n    steps:\n      - run: ./scripts/gates.sh runtime\n"
+        )
+    elif mode == "split-ci-partial":
+        workflow = "name: verify\njobs:\n  static:\n    steps:\n      - run: ./scripts/gates.sh static\n"
+    elif mode == "split-ci-mismatch":
+        workflow = (
+            "name: verify\njobs:\n  static:\n    steps:\n      - run: ./scripts/gates.sh static\n"
+            "  runtime:\n    steps:\n      - run: ./scripts/gates.sh runtime\n"
+        )
+    else:
+        workflow = (
+        "name: verify\njobs:\n  verify:\n    steps:\n"
+        "      - run: gitleaks git --redact --no-banner .\n"
+        "      - run: ./scripts/gates.sh ci\n"
+        )
+    Path(root, ".github/workflows/verify.yml").write_text(workflow)
+
+
 def configured_setup_check(mode: str) -> tuple[int, str]:
     with tempfile.TemporaryDirectory() as root:
         subprocess.run(["git", "init", "-q"], cwd=root, env=CLEAN_ENV, check=True)
@@ -178,79 +287,7 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
             check=True,
         )
         Path(root, "scripts").mkdir(exist_ok=True)
-        gate = ""
-        if mode in ("valid", "staged-only-secret", "differing-rules", "split-ci-mismatch", "jenkins", "missing-cspell-gate", "empty-gates"):
-            cspell_cmd = "" if mode == "missing-cspell-gate" else "    npx cspell --no-progress .\n"
-            test_cmd = "" if mode == "empty-gates" else "    npm test\n"
-            gate = (
-                "#!/usr/bin/env bash\n"
-                "case \"${1:-staged}\" in\n"
-                "  staged)\n"
-                "    gitleaks git --staged\n"
-                "    python3 scripts/checks/check-rules.py --staged\n"
-                f"{cspell_cmd}"
-                f"{test_cmd}"
-                "    ;;\n"
-                "  ci)\n"
-                "    python3 scripts/checks/check-rules.py\n"
-                f"{cspell_cmd}"
-                f"{test_cmd}"
-                "    ;;\n"
-                "  *) exit 2 ;;\n"
-                "esac\n"
-            )
-        elif mode == "run-bounded":
-            gate = (
-                "#!/usr/bin/env bash\n"
-                "case \"${1:-staged}\" in\n"
-                "  staged)\n"
-                "    run_bounded gitleaks gitleaks git --staged --redact --no-banner .\n"
-                "    run_bounded rules python3 scripts/checks/check-rules.py --staged --require-tests\n"
-                "    npx cspell --no-progress .\n"
-                "    npm test\n"
-                "    ;;\n"
-                "  ci)\n"
-                "    python3 scripts/checks/check-rules.py\n"
-                "    npx cspell --no-progress .\n"
-                "    npm test\n"
-                "    ;;\n"
-                "  *) exit 2 ;;\n"
-                "esac\n"
-            )
-        elif mode in ("split-ci", "split-ci-partial"):
-            gate = (
-                "#!/usr/bin/env bash\n"
-                "case \"${1:-staged}\" in\n"
-                "  staged)\n"
-                "    gitleaks git --staged\n"
-                "    python3 scripts/checks/check-rules.py --staged\n"
-                "    npx cspell --no-progress .\n"
-                "    ;;\n"
-                "  static)\n"
-                "    gitleaks git --redact --no-banner .\n"
-                "    python3 scripts/checks/check-rules.py\n"
-                "    npx cspell --no-progress .\n"
-                "    ;;\n"
-                "  runtime)\n"
-                "    npm test\n"
-                "    ;;\n"
-                "  *) exit 2 ;;\n"
-                "esac\n"
-            )
-        elif mode == "decoy":
-            gate = (
-                "#!/usr/bin/env bash\n"
-                "case \"${1:-staged}\" in\n"
-                "  staged)\n"
-                "    echo 'gitleaks git --staged'\n"
-                "    echo 'python3 scripts/checks/check-rules.py'\n"
-                "    ;;\n"
-                "  ci)\n"
-                "    echo 'python3 scripts/checks/check-rules.py'\n"
-                "    ;;\n"
-                "  *) exit 2 ;;\n"
-                "esac\n"
-            )
+        gate = gate_script(mode)
         Path(root, "scripts/gates.sh").write_text(gate)
         Path(root, "scripts/gates.sh").chmod(0o755)
         Path(root, ".husky/_").mkdir(parents=True, exist_ok=True)
@@ -266,35 +303,7 @@ def configured_setup_check(mode: str) -> tuple[int, str]:
         Path(root, ".husky/pre-commit").write_text(hook)
         Path(root, ".husky/commit-msg").write_text("#!/bin/sh\nexit 0\n" if mode == "inert" else '#!/bin/sh\nexec npx --no -- commitlint --edit "$1"\n')
         Path(root, ".github/workflows").mkdir(parents=True, exist_ok=True)
-        if mode == "inert":
-            workflow = "gitleaks\n"
-        elif mode == "decoy":
-            workflow = (
-                "name: verify\njobs:\n  verify:\n    steps:\n"
-                "      - run: echo 'gitleaks git'\n"
-                "      - run: echo 'scripts/gates.sh ci'\n"
-            )
-        elif mode == "staged-only-secret":
-            workflow = "name: verify\njobs:\n  verify:\n    steps:\n      - run: ./scripts/gates.sh ci\n"
-        elif mode == "split-ci":
-            workflow = (
-                "name: verify\njobs:\n  static:\n    steps:\n      - run: ./scripts/gates.sh static\n"
-                "  runtime:\n    steps:\n      - run: ./scripts/gates.sh runtime\n"
-            )
-        elif mode == "split-ci-partial":
-            workflow = "name: verify\njobs:\n  static:\n    steps:\n      - run: ./scripts/gates.sh static\n"
-        elif mode == "split-ci-mismatch":
-            workflow = (
-                "name: verify\njobs:\n  static:\n    steps:\n      - run: ./scripts/gates.sh static\n"
-                "  runtime:\n    steps:\n      - run: ./scripts/gates.sh runtime\n"
-            )
-        else:
-            workflow = (
-            "name: verify\njobs:\n  verify:\n    steps:\n"
-            "      - run: gitleaks git --redact --no-banner .\n"
-            "      - run: ./scripts/gates.sh ci\n"
-            )
-        Path(root, ".github/workflows/verify.yml").write_text(workflow)
+        write_workflow(mode, root)
         if mode == "differing-rules":
             Path(root, "scripts/checks/check-rules.py").write_text("import sys\nsys.exit(0)\n")
             semgrep_rules = Path(root, "scripts/checks/semgrep.yml")
@@ -406,134 +415,116 @@ def run_parallel_batches(cases: list[tuple[str, dict[str, str], str, bool]], mod
         extra_res = {k: fut.result() for k, fut in extra_futs.items()}
     return case_res, mode_res, all_res, extra_res
 
+STACK_CASES = [
+    (
+        "detects a single CI file",
+        {".github/workflows/verify.yml": "name: Verify\n"},
+        "CI that runs the gates",
+        False,
+    ),
+    (
+        "rejects cspell config without flagWords",
+        {"cspell.json": "{}\n"},
+        "cspell configuration is missing flagWords",
+        True,
+    ),
+    (
+        "detects a supported app profile",
+        {
+            "apps/api/package.json": '{"dependencies":{"@nestjs/core":"1","typescript":"1"}}\n',
+            "apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n',
+        },
+        "server parts: apps/api",
+        True,
+    ),
+    (
+        "allows a non-web TS library without backend or frontend bloat",
+        {"package.json": '{"dependencies":{"zod":"1","typescript":"1"}}\n'},
+        "unverified application profile",
+        False,
+    ),
+    (
+        "checks Ruby without rubocop",
+        {"Gemfile": "source 'https://rubygems.org'\n"},
+        "ruby: rubocop",
+        True,
+    ),
+    (
+        "checks Swift without swiftlint",
+        {"Package.swift": "let package = Package(name: \"Example\")\n"},
+        "swift: SwiftLint",
+        True,
+    ),
+    (
+        "detects a Python backend",
+        {"requirements.txt": "fastapi\n", "mypy.ini": "[mypy]\nstrict = True\n"},
+        "Detected: python; server parts: .",
+        True,
+    ),
+    (
+        "detects a Go backend",
+        {"go.mod": "module example\nrequire github.com/gin-gonic/gin v1.10.0\n", ".golangci.yml": "linters:\n"},
+        "Detected: go; server parts: .",
+        True,
+    ),
+    (
+        "detects a Rust backend",
+        {"Cargo.toml": "[package]\nname = \"example\"\n[dependencies]\naxum = \"0.7\"\n"},
+        "Detected: rust; server parts: .",
+        True,
+    ),
+    (
+        "detects a JVM backend",
+        {"pom.xml": "<project><artifactId>spring-boot-starter-web</artifactId></project>\n"},
+        "Detected: jvm; server parts: .",
+        True,
+    ),
+    (
+        "detects a .NET backend",
+        {"api.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />\n", "Directory.Build.props": "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n"},
+        "Detected: dotnet; server parts: .",
+        True,
+    ),
+    (
+        "detects a PHP backend",
+        {"composer.json": "{\"require\":{\"laravel/framework\":\"^11.0\"}}\n", "phpstan.neon": "parameters:\n"},
+        "Detected: php; server parts: .",
+        True,
+    ),
+    (
+        "detects a Flutter frontend",
+        {"pubspec.yaml": "dependencies:\n  flutter:\n", "analysis_options.yaml": "analyzer:\n  language:\n    strict-casts: true\n"},
+        "Detected: dart; server parts: none; UI parts: .",
+        True,
+    ),
+]
+CONTROL_MODES = [
+    "inert",
+    "staged-only-secret",
+    "decoy",
+    "missing-cspell-gate",
+    "empty-gates",
+    "valid",
+    "run-bounded",
+    "split-ci",
+    "split-ci-partial",
+    "split-ci-mismatch",
+    "differing-rules",
+    "jenkins",
+]
+failures: list[str] = []
+checks = 0
 
-def main() -> int:
-    cases = [
-        (
-            "detects a single CI file",
-            {".github/workflows/verify.yml": "name: Verify\n"},
-            "CI that runs the gates",
-            False,
-        ),
-        (
-            "rejects cspell config without flagWords",
-            {"cspell.json": "{}\n"},
-            "cspell configuration is missing flagWords",
-            True,
-        ),
-        (
-            "detects a supported app profile",
-            {
-                "apps/api/package.json": '{"dependencies":{"@nestjs/core":"1","typescript":"1"}}\n',
-                "apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n',
-            },
-            "server parts: apps/api",
-            True,
-        ),
-        (
-            "allows a non-web TS library without backend or frontend bloat",
-            {"package.json": '{"dependencies":{"zod":"1","typescript":"1"}}\n'},
-            "unverified application profile",
-            False,
-        ),
-        (
-            "checks Ruby without rubocop",
-            {"Gemfile": "source 'https://rubygems.org'\n"},
-            "ruby: rubocop",
-            True,
-        ),
-        (
-            "checks Swift without swiftlint",
-            {"Package.swift": "let package = Package(name: \"Example\")\n"},
-            "swift: SwiftLint",
-            True,
-        ),
-        (
-            "detects a Python backend",
-            {"requirements.txt": "fastapi\n", "mypy.ini": "[mypy]\nstrict = True\n"},
-            "Detected: python; server parts: .",
-            True,
-        ),
-        (
-            "detects a Go backend",
-            {"go.mod": "module example\nrequire github.com/gin-gonic/gin v1.10.0\n", ".golangci.yml": "linters:\n"},
-            "Detected: go; server parts: .",
-            True,
-        ),
-        (
-            "detects a Rust backend",
-            {"Cargo.toml": "[package]\nname = \"example\"\n[dependencies]\naxum = \"0.7\"\n"},
-            "Detected: rust; server parts: .",
-            True,
-        ),
-        (
-            "detects a JVM backend",
-            {"pom.xml": "<project><artifactId>spring-boot-starter-web</artifactId></project>\n"},
-            "Detected: jvm; server parts: .",
-            True,
-        ),
-        (
-            "detects a .NET backend",
-            {"api.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\" />\n", "Directory.Build.props": "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>\n"},
-            "Detected: dotnet; server parts: .",
-            True,
-        ),
-        (
-            "detects a PHP backend",
-            {"composer.json": "{\"require\":{\"laravel/framework\":\"^11.0\"}}\n", "phpstan.neon": "parameters:\n"},
-            "Detected: php; server parts: .",
-            True,
-        ),
-        (
-            "detects a Flutter frontend",
-            {"pubspec.yaml": "dependencies:\n  flutter:\n", "analysis_options.yaml": "analyzer:\n  language:\n    strict-casts: true\n"},
-            "Detected: dart; server parts: none; UI parts: .",
-            True,
-        ),
-    ]
-    failures: list[str] = []
-    checks = 0
 
-    def check(cond: bool, msg: str) -> None:
-        nonlocal checks
-        checks += 1
-        if not cond:
-            failures.append(msg)
+def check(cond: bool, msg: str) -> None:
+    global checks
+    checks += 1
+    if not cond:
+        failures.append(msg)
 
-    modes = [
-        "inert",
-        "staged-only-secret",
-        "decoy",
-        "missing-cspell-gate",
-        "empty-gates",
-        "valid",
-        "run-bounded",
-        "split-ci",
-        "split-ci-partial",
-        "split-ci-mismatch",
-        "differing-rules",
-        "jenkins",
-    ]
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        ptr_fut = pool.submit(created_pointers)
-        fs_fut = pool.submit(
-            created_pointers,
-            {
-                "apps/api/package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n',
-                "apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n',
-            },
-        )
-        ms_fut = pool.submit(created_pointers, {"pnpm-workspace.yaml": "packages:\n  - 'apps/*'\n"})
-        hooks_fut = pool.submit(verify_generated_hooks)
-        sel_fut = pool.submit(verify_selective_cli_and_scaffold)
-        case_res, mode_res, (status, output), extra_res = run_parallel_batches(cases, modes)
-        status_ptr, _, pointers = ptr_fut.result()
-        fs_status, _, fs_pointers = fs_fut.result()
-        ms_status, _, ms_pointers = ms_fut.result()
-        hook_issues = hooks_fut.result()
-        sel_issues = sel_fut.result()
 
-    for idx, (name, _files, expected_text, should_be_present) in enumerate(cases):
+def verify_first_report(case_res: dict[int, tuple[int, str]], status: int, output: str, extra_res: dict[str, tuple[int, str]]) -> None:
+    for idx, (name, _files, expected_text, should_be_present) in enumerate(STACK_CASES):
         c_status, c_output = case_res[idx]
         check(c_status != 0 and (expected_text in c_output) == should_be_present, f"{name}: exit {c_status}, expected presence {should_be_present} for '{expected_text}'")
     check(status != 0 and "setup check failed" in output.lower(), f"missing controls: expected a failing check, got exit {status}")
@@ -542,6 +533,9 @@ def main() -> int:
         check(path in output, f"missing pointer: expected {path} in the setup report")
     _, output = extra_res["local_only"]
     check("cross-device continuity is unverified" in output, "local-only files: expected an explicit unverified sharing warning")
+
+
+def verify_pointers(status_ptr: int, pointers: dict, fs_status: int, fs_pointers: dict) -> None:
     status = status_ptr
     check(status == 0, f"pointer creation: expected setup mode to complete, got exit {status}")
     check("HARD-RULES.md" in pointers["AGENTS.md"] and "enforcement/REVIEW.md" in pointers["AGENTS.md"], "AGENTS pointer: expected standard and review links")
@@ -578,6 +572,9 @@ def main() -> int:
     check(pointers["cursor_skills_target"] == "../.agents/skills", f"cursor skills bridge: got {pointers['cursor_skills_target']!r}")
     for ignored in (".skills", ".agents/", ".claude/", ".codex/", ".cursor/", ".github/copilot-instructions.md"):
         check(ignored in pointers[".gitignore"].splitlines(), f"gitignore missing {ignored}")
+
+
+def verify_generated_hook_files(pointers: dict) -> None:
     check(bool(pointers[".agents/hooks.json"]), "antigravity hooks: .agents/hooks.json was not created")
     if pointers[".agents/hooks.json"]:
         agy_hooks = json.loads(pointers[".agents/hooks.json"])
@@ -609,6 +606,9 @@ def main() -> int:
     bad_agy_hooks = json.dumps({"agentic-engineering-standard": {"SessionStart": [{"hooks": [{"type": "command", "command": "x"}]}]}})
     status, output = run({".agents/hooks.json": bad_agy_hooks})
     check(status != 0 and ".agents/hooks.json" in output, "invalid antigravity SessionStart wrapper should fail setup check")
+
+
+def verify_repeated_hooks() -> None:
     repeated = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/stop-check.py --cli=claude"}]}]}}
     managed = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "/etc/claude-code/hooks/stop-check.py"}]}]}}
     for name, body in ((".claude/settings.json", repeated), (".claude/settings.json", managed), (".claude/settings.local.json", repeated)):
@@ -626,6 +626,9 @@ def main() -> int:
     stale["hooks"]["sessionStart"][0]["timeout"] = 99
     _, output = run({".cursor/hooks.json": json.dumps(stale)})
     check("Optional update: .cursor/hooks.json differs" in output, "an outdated cursor hook copy must be reported")
+
+
+def verify_incomplete_pointers() -> None:
     incomplete_pointers = [
         ("GEMINI.md", "@AGENTS.md\n", "HARD-RULES.md", {}),
         (".github/copilot-instructions.md", "AGENTS.md\n", "HARD-RULES.md", {}),
@@ -636,6 +639,9 @@ def main() -> int:
     for path, body, expected, extra_files in incomplete_pointers:
         status, output = run({path: body, **extra_files})
         check(status != 0 and path in output and expected in output, f"existing incomplete pointer: {path} should report missing {expected}")
+
+
+def verify_broken_controls(mode_res: dict[str, tuple[int, str]]) -> None:
     status, output = mode_res["inert"]
     check(status != 0 and "pre-commit hook does not run scripts/gates.sh staged" in output, "inert pre-commit hook: expected setup check failure")
     check("commit-msg hook is inert" in output, "inert commit-msg hook: expected setup check failure")
@@ -651,6 +657,9 @@ def main() -> int:
     check(status == 0 and "scripts/gates.sh does not run cspell" in output.partition("Recommended (")[2], f"missing cspell in gates.sh must be a recommendation: {output}")
     status, output = mode_res["empty-gates"]
     check(status != 0 and "scripts/gates.sh does not run any test or toolchain gate" in output, f"empty gates.sh without tests/lint must fail: {output}")
+
+
+def verify_language_gaps(extra_res: dict[str, tuple[int, str]]) -> None:
     status, output = extra_res["mypy"]
     check(status != 0 and "python: mypy/pyright config must enable strict mode" in output, f"non-strict mypy.ini must fail: {output}")
     status, output = extra_res["ts_missing"]
@@ -667,6 +676,9 @@ def main() -> int:
     check(status != 0 and "frontend: accessibility or token lint" in output and "frontend: UI state, accessibility, or viewport test runner" in output, f"frontend without a11y/token/UI tests must fail: {output}")
     status, output = extra_res["mig_missing"]
     check(status != 0 and "migrations: drift or destructive-DDL check" in output, f"migrations without drift check must fail: {output}")
+
+
+def verify_working_controls(mode_res: dict[str, tuple[int, str]], ms_status: int, ms_pointers: dict) -> None:
     status, output = mode_res["valid"]
     check(status == 0 and "Setup check passed" in output, f"configured gates: expected setup check success, got exit {status}")
     status, output = mode_res["run-bounded"]
@@ -683,15 +695,20 @@ def main() -> int:
     check("semgrep.yml" not in mode_res["valid"][1], f"matching semgrep rules flagged drift: {mode_res['valid'][1]}")
     status, output = mode_res["jenkins"]
     check(status == 0 and "Setup check passed" in output, f"Jenkinsfile single-line sh gates invocation expected pass: {status} {output}")
-    ruby_ok_rc, ruby_ok_out = extra_res["ruby_ok"]
+
+
+def verify_other_languages(extra_res: dict[str, tuple[int, str]]) -> None:
+    _, ruby_ok_out = extra_res["ruby_ok"]
     check("ruby: rubocop" not in ruby_ok_out and "unverified" not in ruby_ok_out, f"configured Ruby CLI must not fail: {ruby_ok_out}")
-    swift_ok_rc, swift_ok_out = extra_res["swift_ok"]
+    _, swift_ok_out = extra_res["swift_ok"]
     check("swift: SwiftLint" not in swift_ok_out and "unverified" not in swift_ok_out, f"configured Swift CLI must not fail: {swift_ok_out}")
-    _ = (ruby_ok_rc, swift_ok_rc)
     _, parent_ignored_out = extra_res["parent_ign"]
     for bridge in (".agents/skills/", ".claude/skills", ".codex/skills", ".cursor/skills"):
         check(f"{bridge} in .gitignore" not in parent_ignored_out, f"parent directory ignore must satisfy {bridge}: {parent_ignored_out}")
     check("cross-device continuity is unverified" not in parent_ignored_out, f"ignored vendor shims must not fire memory warning: {parent_ignored_out}")
+
+
+def verify_detection() -> None:
     profile_cases = [
         ("Rust UI", {"Cargo.toml": "[dependencies]\nyew = \"1\"\n"}, {"frontend"}, {"rust"}),
         ("Android Gradle UI", {"build.gradle.kts": "plugins { id(\"com.android.application\") }"}, {"frontend"}, {"jvm"}),
@@ -735,10 +752,9 @@ def main() -> int:
         )
         parsed = json.loads(detected.stdout)
         check(parsed["parts"] == [{"dir": ".", "roles": ["backend"]}] and parsed["ecosystems"] == ["go"], f"ignored subfolder detection: expected Go backend only, got {parsed}")
-    checks += len(hook_issues) if hook_issues else 1
-    failures.extend(hook_issues)
-    checks += len(sel_issues) if sel_issues else 1
-    failures.extend(sel_issues)
+
+
+def verify_broken_guard_folder() -> None:
     with tempfile.TemporaryDirectory() as no_skills_root:
         subprocess.run(["git", "init", "-q"], cwd=no_skills_root, env=CLEAN_ENV, check=True)
         subprocess.run(["bash", str(SCRIPT), "--level", "full", "--cli", "all", no_skills_root], capture_output=True, text=True, env=CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": no_skills_root}, check=True)
@@ -754,6 +770,44 @@ def main() -> int:
         (broken_guard_dir / "guard.py").write_text("print('{\"decision\":\"allow\"}')\n")
         probe_res = subprocess.run(["bash", str(SCRIPT), "--check", no_skills_root], capture_output=True, text=True, env=CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": no_skills_root})
         check(probe_res.returncode != 0 and "hook smoke probe failed" in probe_res.stdout, f"broken guard.py must fail setup smoke probe: {probe_res.stdout!r}")
+
+
+def main() -> int:
+    global checks
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        ptr_fut = pool.submit(created_pointers)
+        fs_fut = pool.submit(
+            created_pointers,
+            {
+                "apps/api/package.json": '{"dependencies":{"express":"1","typescript":"1"}}\n',
+                "apps/web/package.json": '{"dependencies":{"next":"1","typescript":"1"}}\n',
+            },
+        )
+        ms_fut = pool.submit(created_pointers, {"pnpm-workspace.yaml": "packages:\n  - 'apps/*'\n"})
+        hooks_fut = pool.submit(verify_generated_hooks)
+        sel_fut = pool.submit(verify_selective_cli_and_scaffold)
+        case_res, mode_res, (status, output), extra_res = run_parallel_batches(STACK_CASES, CONTROL_MODES)
+        status_ptr, _, pointers = ptr_fut.result()
+        fs_status, _, fs_pointers = fs_fut.result()
+        ms_status, _, ms_pointers = ms_fut.result()
+        hook_issues = hooks_fut.result()
+        sel_issues = sel_fut.result()
+
+    verify_first_report(case_res, status, output, extra_res)
+    verify_pointers(status_ptr, pointers, fs_status, fs_pointers)
+    verify_generated_hook_files(pointers)
+    verify_repeated_hooks()
+    verify_incomplete_pointers()
+    verify_broken_controls(mode_res)
+    verify_language_gaps(extra_res)
+    verify_working_controls(mode_res, ms_status, ms_pointers)
+    verify_other_languages(extra_res)
+    verify_detection()
+    checks += len(hook_issues) if hook_issues else 1
+    failures.extend(hook_issues)
+    checks += len(sel_issues) if sel_issues else 1
+    failures.extend(sel_issues)
+    verify_broken_guard_folder()
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{checks - len(failures)}/{checks} passed")

@@ -179,101 +179,91 @@ def run_all(file_sets: list[dict[str, str]]) -> list[list[str]]:
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         return list(pool.map(run, file_sets))
 
+MEMORY_CASES = [
+    ("published memory templates pass", {"TASK.md": template("TASK.md"), "docs/AUDIT_BACKLOG.md": template("docs/AUDIT_BACKLOG.md")}, []),
+    ("task ok", {"TASK.md": TASK_OK}, []),
+    ("task too long", {"TASK.md": TASK_OK + "x\n" * 40}, ["TASK.md: 50 lines"]),
+    ("task section missing", {"TASK.md": "# Active Task State\n## 1. Goal\n"}, ["TASK.md: missing", "TASK.md: missing", "TASK.md: missing"]),
+    ("loose docs file", {"docs/notes.md": "x"}, ["docs/notes.md"]),
+    ("archive name", {"docs/archive/done.md": "x"}, ["docs/archive/done.md"]),
+    ("audit type", {"docs/AUDIT_BACKLOG.md": "| OI-01 | risk | d | s | w | x |\n## Counts\n- FIX: 0 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 0\n"}, ["docs/AUDIT_BACKLOG.md:1"]),
+    ("audit counts", {"docs/AUDIT_BACKLOG.md": "| OI-01 | FIX | d | s | w | x |\n## Counts\n- FIX: 0 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 0\n"}, ["docs/AUDIT_BACKLOG.md: Counts do not match"]),
+    ("audit counts match", {"docs/AUDIT_BACKLOG.md": "| OI-01 | FIX | d | s | w | x |\n## Counts\n- FIX: 1 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 1\n"}, []),
+    ("audit compact ids match", {"docs/AUDIT_BACKLOG.md": "| O2 | FIX | d | s | w | x |\n| C06 | WATCH | d | s | w | x |\n## Counts\n- FIX: 1 | VERIFY: 0 | DECIDE: 0 | WATCH: 1 | Total: 2\n"}, []),
+    ("docs allowlist", {"docs/openapi.yaml": "openapi: 3.1.0\n", "scripts/checks/rules-allow.txt": "docs/openapi.yaml docs\n"}, []),
+    ("task open-item count", {"TASK.md": TASK_OK + "\nOpen items (2)\n", "docs/AUDIT_BACKLOG.md": "| OI-01 | FIX | d | s | w | x |\n## Counts\n- FIX: 1 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 1\n"}, ["TASK.md: open-item count 2 does not match AUDIT_BACKLOG.md count 1"]),
+    ("decision heading", {"docs/DECISIONS.md": "## ADR-001: Good (2026-01-01)\n## Notes\n"}, ["docs/DECISIONS.md:2"]),
+]
+RULE_CASES = [
+    ("agent file over byte limit", {"AGENTS.md": "a" * 12500}, ["AGENTS.md: 12500 bytes"]),
+    ("oversized inline skill import", {"GEMINI.md": "@.skills/backend-engineering-standard/SKILL.md\n"}, ["GEMINI.md:1 oversized-inline-import"]),
+    ("gemini expanded over 24k", {"AGENTS.md": "a" * 12000, "CLAUDE.md": "b" * 12000, "GEMINI.md": "@AGENTS.md\n@CLAUDE.md\n" + ("c" * 200)}, ["GEMINI.md: expanded size"]),
+    (
+        "codex cumulative chain over 32k",
+        {
+            "AGENTS.md": "a" * 11500,
+            "apps/AGENTS.md": "b" * 11500,
+            "apps/api/AGENTS.md": "c" * 11500,
+        },
+        ["apps/api/AGENTS.md: cumulative AGENTS.md chain"],
+    ),
+    (".agents rule over byte limit", {".agents/rules/custom.md": "a" * 12500}, [".agents/rules/custom.md: 12500 bytes"]),
+    (
+        "antigravity deduplicates @AGENTS.md under 20k tokens",
+        {"AGENTS.md": "rule " * 500, "GEMINI.md": "@AGENTS.md\n" + ("note " * 200)},
+        [],
+    ),
+    (
+        "antigravity aggregate rules over 18k safe workspace budget",
+        {
+            "AGENTS.md": "x " * 4000,
+            "apps/api/AGENTS.md": "x " * 4000,
+            "apps/web/AGENTS.md": "x " * 4000,
+            ".agents/rules/r1.md": "x " * 3500,
+            ".agents/rules/r2.md": "x " * 3500,
+        },
+        ["Antigravity aggregate rules"],
+    ),
+    (
+        "antigravity camelCase token check passes at 15k",
+        {
+            "AGENTS.md": "camelCaseToken " * 750,
+            "apps/api/AGENTS.md": "camelCaseToken " * 750,
+            "apps/web/AGENTS.md": "camelCaseToken " * 750,
+            ".agents/rules/r1.md": "camelCaseToken " * 750,
+        },
+        [],
+    ),
+    ("allowlist comment lines ignored", {"third-party/a.ts": "// kept\n", "scripts/checks/rules-allow.txt": "# allow third party\nthird-party/*  comment  reason\n"}, []),
+    ("gemini raw 20k allowed under 24k", {"GEMINI.md": "a" * 20000}, []),
+    ("hyphenated report allowed", {"docs/reports/2026_12_perf-audit.md": "# Report\n"}, []),
+    ("adr missing date rejected", {"docs/DECISIONS.md": "## ADR-002: Missing Date\n"}, ["docs/DECISIONS.md:1"]),
+    (
+        "antigravity excludes glob-triggered rules from always-on budget",
+        {
+            "AGENTS.md": "x " * 4000,
+            "apps/api/AGENTS.md": "x " * 4000,
+            "apps/web/AGENTS.md": "x " * 4000,
+            ".agents/rules/r1.md": "x " * 3500,
+            ".agents/rules/ts.md": "---\ntrigger: glob\nglobs: **/*.ts\n---\n" + ("x " * 4000),
+        },
+        [],
+    ),
+    (
+        "multiline imports barrel exports and string constant arrays not flagged as duplication",
+        {
+            "src/a.ts": "import {\n" + "".join(f"  Sym{i},\n" for i in range(12)) + "} from './mod';\nexport const A = [\n" + "".join(f"  'k{i}',\n" for i in range(12)) + "] as const;\nexport const uA = Sym0;\n",
+            "src/b.ts": "import {\n" + "".join(f"  Sym{i},\n" for i in range(12)) + "} from './mod';\nexport const B = [\n" + "".join(f"  'm{i}',\n" for i in range(12)) + "] as const;\nexport const uB = Sym0;\n",
+            "src/m1/index.ts": "".join(f"export * from './f{i}';\n" for i in range(12)),
+            "src/m2/index.ts": "".join(f"export * from './g{i}';\n" for i in range(12)),
+        },
+        [],
+    ),
+]
+failures: list[str] = []
 
-def main() -> int:
-    failures: list[str] = []
-    allow = {"scripts/checks/rules-allow.txt": "third-party/* comment\n"}
-    case_results = run_all([{path: body, **allow} for _, path, body, _ in CASES])
-    for (name, _, _, expected), found in zip(CASES, case_results):
-        if not matches(found, expected):
-            failures.append(f"{name}: expected {expected}, got {found}")
-    memory_cases = [
-        ("published memory templates pass", {"TASK.md": template("TASK.md"), "docs/AUDIT_BACKLOG.md": template("docs/AUDIT_BACKLOG.md")}, []),
-        ("task ok", {"TASK.md": TASK_OK}, []),
-        ("task too long", {"TASK.md": TASK_OK + "x\n" * 40}, ["TASK.md: 50 lines"]),
-        ("task section missing", {"TASK.md": "# Active Task State\n## 1. Goal\n"}, ["TASK.md: missing", "TASK.md: missing", "TASK.md: missing"]),
-        ("loose docs file", {"docs/notes.md": "x"}, ["docs/notes.md"]),
-        ("archive name", {"docs/archive/done.md": "x"}, ["docs/archive/done.md"]),
-        ("audit type", {"docs/AUDIT_BACKLOG.md": "| OI-01 | risk | d | s | w | x |\n## Counts\n- FIX: 0 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 0\n"}, ["docs/AUDIT_BACKLOG.md:1"]),
-        ("audit counts", {"docs/AUDIT_BACKLOG.md": "| OI-01 | FIX | d | s | w | x |\n## Counts\n- FIX: 0 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 0\n"}, ["docs/AUDIT_BACKLOG.md: Counts do not match"]),
-        ("audit counts match", {"docs/AUDIT_BACKLOG.md": "| OI-01 | FIX | d | s | w | x |\n## Counts\n- FIX: 1 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 1\n"}, []),
-        ("audit compact ids match", {"docs/AUDIT_BACKLOG.md": "| O2 | FIX | d | s | w | x |\n| C06 | WATCH | d | s | w | x |\n## Counts\n- FIX: 1 | VERIFY: 0 | DECIDE: 0 | WATCH: 1 | Total: 2\n"}, []),
-        ("docs allowlist", {"docs/openapi.yaml": "openapi: 3.1.0\n", "scripts/checks/rules-allow.txt": "docs/openapi.yaml docs\n"}, []),
-        ("task open-item count", {"TASK.md": TASK_OK + "\nOpen items (2)\n", "docs/AUDIT_BACKLOG.md": "| OI-01 | FIX | d | s | w | x |\n## Counts\n- FIX: 1 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 1\n"}, ["TASK.md: open-item count 2 does not match AUDIT_BACKLOG.md count 1"]),
-        ("decision heading", {"docs/DECISIONS.md": "## ADR-001: Good (2026-01-01)\n## Notes\n"}, ["docs/DECISIONS.md:2"]),
-    ]
-    for (name, _, expected), found in zip(memory_cases, run_all([files for _, files, _ in memory_cases])):
-        if not matches(found, expected):
-            failures.append(f"{name}: expected {expected}, got {found}")
-    rule_cases = [
-        ("agent file over byte limit", {"AGENTS.md": "a" * 12500}, ["AGENTS.md: 12500 bytes"]),
-        ("oversized inline skill import", {"GEMINI.md": "@.skills/backend-engineering-standard/SKILL.md\n"}, ["GEMINI.md:1 oversized-inline-import"]),
-        ("gemini expanded over 24k", {"AGENTS.md": "a" * 12000, "CLAUDE.md": "b" * 12000, "GEMINI.md": "@AGENTS.md\n@CLAUDE.md\n" + ("c" * 200)}, ["GEMINI.md: expanded size"]),
-        (
-            "codex cumulative chain over 32k",
-            {
-                "AGENTS.md": "a" * 11500,
-                "apps/AGENTS.md": "b" * 11500,
-                "apps/api/AGENTS.md": "c" * 11500,
-            },
-            ["apps/api/AGENTS.md: cumulative AGENTS.md chain"],
-        ),
-        (".agents rule over byte limit", {".agents/rules/custom.md": "a" * 12500}, [".agents/rules/custom.md: 12500 bytes"]),
-        (
-            "antigravity deduplicates @AGENTS.md under 20k tokens",
-            {"AGENTS.md": "rule " * 500, "GEMINI.md": "@AGENTS.md\n" + ("note " * 200)},
-            [],
-        ),
-        (
-            "antigravity aggregate rules over 18k safe workspace budget",
-            {
-                "AGENTS.md": "x " * 4000,
-                "apps/api/AGENTS.md": "x " * 4000,
-                "apps/web/AGENTS.md": "x " * 4000,
-                ".agents/rules/r1.md": "x " * 3500,
-                ".agents/rules/r2.md": "x " * 3500,
-            },
-            ["Antigravity aggregate rules"],
-        ),
-        (
-            "antigravity camelCase token check passes at 15k",
-            {
-                "AGENTS.md": "camelCaseToken " * 750,
-                "apps/api/AGENTS.md": "camelCaseToken " * 750,
-                "apps/web/AGENTS.md": "camelCaseToken " * 750,
-                ".agents/rules/r1.md": "camelCaseToken " * 750,
-            },
-            [],
-        ),
-        ("allowlist comment lines ignored", {"third-party/a.ts": "// kept\n", "scripts/checks/rules-allow.txt": "# allow third party\nthird-party/*  comment  reason\n"}, []),
-        ("gemini raw 20k allowed under 24k", {"GEMINI.md": "a" * 20000}, []),
-        ("hyphenated report allowed", {"docs/reports/2026_12_perf-audit.md": "# Report\n"}, []),
-        ("adr missing date rejected", {"docs/DECISIONS.md": "## ADR-002: Missing Date\n"}, ["docs/DECISIONS.md:1"]),
-        (
-            "antigravity excludes glob-triggered rules from always-on budget",
-            {
-                "AGENTS.md": "x " * 4000,
-                "apps/api/AGENTS.md": "x " * 4000,
-                "apps/web/AGENTS.md": "x " * 4000,
-                ".agents/rules/r1.md": "x " * 3500,
-                ".agents/rules/ts.md": "---\ntrigger: glob\nglobs: **/*.ts\n---\n" + ("x " * 4000),
-            },
-            [],
-        ),
-        (
-            "multiline imports barrel exports and string constant arrays not flagged as duplication",
-            {
-                "src/a.ts": "import {\n" + "".join(f"  Sym{i},\n" for i in range(12)) + "} from './mod';\nexport const A = [\n" + "".join(f"  'k{i}',\n" for i in range(12)) + "] as const;\nexport const uA = Sym0;\n",
-                "src/b.ts": "import {\n" + "".join(f"  Sym{i},\n" for i in range(12)) + "} from './mod';\nexport const B = [\n" + "".join(f"  'm{i}',\n" for i in range(12)) + "] as const;\nexport const uB = Sym0;\n",
-                "src/m1/index.ts": "".join(f"export * from './f{i}';\n" for i in range(12)),
-                "src/m2/index.ts": "".join(f"export * from './g{i}';\n" for i in range(12)),
-            },
-            [],
-        ),
-    ]
-    for (name, _, expected), found in zip(rule_cases, run_all([files for _, files, _ in rule_cases])):
-        if not matches(found, expected):
-            failures.append(f"{name}: expected {expected}, got {found}")
+
+def verify_diff_tests() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     with tempfile.TemporaryDirectory() as diff_root:
         subprocess.run(["git", "init", "-q"], cwd=diff_root, env=env, check=True)
@@ -289,6 +279,10 @@ def main() -> int:
         diff_pass = subprocess.run([sys.executable, str(SCRIPT), "--staged", "--require-tests", diff_root], env=env, capture_output=True, text=True)
         if diff_pass.returncode != 0:
             failures.append(f"require-tests with test expected pass, got {diff_pass.stdout!r}")
+    return env
+
+
+def verify_duplicates(env: dict[str, str]) -> None:
     dup_block = "\n".join(f"x{i} = compute({i})" for i in range(12)) + "\n"
     dup_found = run({"src/a.py": dup_block, "src/b.py": dup_block})
     if not any("duplication:" in item for item in dup_found):
@@ -309,7 +303,23 @@ def main() -> int:
         file_dup = subprocess.run([sys.executable, str(SCRIPT), "--file", "src/b.py", dup_root], env=env, capture_output=True, text=True)
         if file_dup.returncode != 0:
             failures.append(f"--file explicit path check failed on clean src/b.py: rc={file_dup.returncode} out={file_dup.stdout!r}")
-    total = len(CASES) + len(memory_cases) + len(rule_cases) + 5
+
+
+def main() -> int:
+    allow = {"scripts/checks/rules-allow.txt": "third-party/* comment\n"}
+    case_results = run_all([{path: body, **allow} for _, path, body, _ in CASES])
+    for (name, _, _, expected), found in zip(CASES, case_results):
+        if not matches(found, expected):
+            failures.append(f"{name}: expected {expected}, got {found}")
+    for (name, _, expected), found in zip(MEMORY_CASES, run_all([files for _, files, _ in MEMORY_CASES])):
+        if not matches(found, expected):
+            failures.append(f"{name}: expected {expected}, got {found}")
+    for (name, _, expected), found in zip(RULE_CASES, run_all([files for _, files, _ in RULE_CASES])):
+        if not matches(found, expected):
+            failures.append(f"{name}: expected {expected}, got {found}")
+    env = verify_diff_tests()
+    verify_duplicates(env)
+    total = len(CASES) + len(MEMORY_CASES) + len(RULE_CASES) + 5
     for failure in failures:
         print(f"FAIL {failure}")
     print(f"{total - len(failures)}/{total} passed")

@@ -14,6 +14,7 @@ LEVELS = ("full", "light", "client")
 SETTINGS = ("level", "checks", "exceptions")
 SETTINGS_FILE = "agent-setup.json"
 KNOWN_FILE = "scripts/checks/known-problems.json"
+SKIP_DIRS = {"node_modules", "dist", "build", ".next", "vendor", "target", ".venv", "venv", "__pycache__", "coverage", ".turbo", ".git", ".skills"}
 PROBLEM = re.compile(r"^(?P<path>.+?):\d+ (?P<rule>[a-z-]+): ")
 PARTNER = "duplication-partner"
 DUPLICATE_OF = re.compile(r" code lines duplicate (?P<path>.+):\d+$")

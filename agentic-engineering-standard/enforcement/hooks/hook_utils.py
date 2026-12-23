@@ -75,6 +75,12 @@ TOOL_ACTIONS = {
     "list_dir": "read",
     "ls": "read",
 }
+CODE_SUFFIXES = {
+    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro",
+    ".py", ".ipynb", ".go", ".rs", ".java", ".kt", ".kts", ".scala", ".php", ".cs", ".fs",
+    ".dart", ".rb", ".swift", ".m", ".c", ".h", ".cc", ".cpp", ".hpp", ".ex", ".exs",
+    ".sql", ".sh", ".bash", ".zsh", ".css", ".scss", ".sass", ".less", ".html",
+}
 COMMAND_KEYS = ("command", "CommandLine", "cmd", "command_line")
 SCRIPT_WRITE_MARKERS = [
     r"open\([^)]*['\"][wa]",
@@ -478,6 +484,32 @@ def run_check_rules_inprocess(root: Path, checker: Path, rel_paths: list[str]) -
     if run_docs:
         problems.extend(module.check_docs(root, allow))
     return problems
+
+
+def is_boundary(entry: dict[str, object]) -> bool:
+    return (entry.get("type") == "system" and entry.get("subtype") == "compact_boundary") or entry.get("type") in (
+        "COMPACTION",
+        "COMPACT_BOUNDARY",
+    )
+
+
+def emit_permission(cli: str, decision: str | None, reason: str, plain_reason: str = "") -> int:
+    if decision is None:
+        if cli == "antigravity":
+            print(json.dumps({"decision": "allow"}))
+        elif cli == "cursor":
+            print(json.dumps({"permission": "allow"}))
+        return 0
+    answers = {
+        "claude": {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision, "permissionDecisionReason": reason}},
+        "antigravity": {"decision": decision, "reason": reason},
+        "cursor": {"permission": decision, "user_message": reason, "agent_message": reason},
+    }
+    if cli in answers:
+        print(json.dumps(answers[cli]))
+        return 0
+    print(plain_reason or reason, file=sys.stderr)
+    return 2
 
 
 def parse_cli_and_payload(description: str) -> tuple[str, dict[str, object]]:

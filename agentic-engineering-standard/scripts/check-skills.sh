@@ -42,9 +42,16 @@ jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
 [ "$jobs" -le 8 ] || jobs=8
 [ ${#TESTS[@]} -eq 0 ] || printf '%s\0' "${TESTS[@]}" | xargs -0 -n 1 -P "$jobs" bash -c 'run_test "$1"' _
 python3 "$BASE/scripts/check-rules.py" --include-untracked "$ROOT"
-for script in "$BASE"/enforcement/templates/gates.sh "$BASE"/enforcement/templates/pre-commit "$BASE"/enforcement/templates/commit-msg "$BASE"/enforcement/templates/pre-commit-secrets; do bash -n "$script"; done
+for script in "$BASE"/enforcement/templates/gates.sh "$BASE"/enforcement/templates/pre-commit "$BASE"/enforcement/templates/commit-msg "$BASE"/enforcement/templates/pre-commit-secrets; do
+  bash -n "$script"
+done
 for file in "$BASE"/enforcement/templates/*.json; do python3 -m json.tool "$file" >/dev/null; done
-for agent in "$BASE"/agents/*.md; do head -1 "$agent" | grep -qx -- "---" && grep -q "^name: " "$agent" && grep -q "^description: " "$agent" && grep -q "^tools: " "$agent" || { echo "agent frontmatter missing: $agent"; exit 1; }; done
+for agent in "$BASE"/agents/*.md; do
+  head -1 "$agent" | grep -qx -- "---" && grep -q "^name: " "$agent" && grep -q "^description: " "$agent" && grep -q "^tools: " "$agent" || {
+    echo "agent frontmatter missing: $agent"
+    exit 1
+  }
+done
 for script in "$BASE"/scripts/*.sh; do bash -n "$script"; done
 for script in "$BASE"/scripts/*.py "$BASE"/enforcement/hooks/*.py "$BASE"/evals/*.py; do python3 -m py_compile "$script"; done
 python3 -m json.tool "$BASE/enforcement/managed-settings.json" >/dev/null

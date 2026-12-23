@@ -25,6 +25,7 @@ from hook_utils import (
     SCRIPT_INTERPRETER,
     SCRIPT_WRITE_MARKERS,
     TOOL_ACTIONS,
+    emit_permission,
     WRITE_MARKERS,
     extract_cwd,
     extract_patch_paths,
@@ -322,35 +323,8 @@ def evaluate_tool(payload: dict[str, object], protected: list[str]) -> tuple[str
 
 
 def emit(cli: str, verdict: tuple[str, str] | None) -> int:
-    if verdict is None:
-        if cli == "antigravity":
-            print(json.dumps({"decision": "allow"}))
-        elif cli == "cursor":
-            print(json.dumps({"permission": "allow"}))
-        return 0
-    decision, reason = verdict
-    if cli == "claude":
-        print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PreToolUse",
-                        "permissionDecision": decision,
-                        "permissionDecisionReason": f"Guard: {reason}",
-                    }
-                }
-            )
-        )
-        return 0
-    if cli == "antigravity":
-        print(json.dumps({"decision": decision, "reason": f"Guard: {reason}"}))
-        return 0
-    if cli == "cursor":
-        message = f"Guard: {reason}"
-        print(json.dumps({"permission": decision, "user_message": message, "agent_message": message}))
-        return 0
-    print(f"Guard ({decision}): {reason}", file=sys.stderr)
-    return 2
+    decision, reason = verdict or (None, "")
+    return emit_permission(cli, decision, f"Guard: {reason}", f"Guard ({decision}): {reason}")
 
 
 def switched_off() -> bool:

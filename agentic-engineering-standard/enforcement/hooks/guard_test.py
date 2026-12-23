@@ -382,12 +382,12 @@ PROCESS_PAYLOADS = [
     "",
 ]
 
+failures: list[str] = []
+total = 0
 
-def main() -> int:
-    os.chdir("/")
-    failures: list[str] = []
-    total = 0
 
+def verify_direct_calls() -> None:
+    global total
     for cli in (None, "antigravity", "codex", "cursor"):
         for payload in PROCESS_PAYLOADS:
             total += 1
@@ -395,6 +395,9 @@ def main() -> int:
             if direct != spawned:
                 failures.append(f"{cli} process result {spawned} differs from direct result {direct}: {payload!r}")
 
+
+def verify_commands() -> None:
+    global total
     for command, want in CASES:
         total += 4
         c_got = claude_verdict({"tool_name": "Bash", "tool_input": {"command": command}})
@@ -416,6 +419,9 @@ def main() -> int:
         if cu_got != want or (want != "allow" and not cu_reason.startswith("Guard:")):
             failures.append(f"cursor beforeShellExecution want={want} got={cu_got}: {command!r}")
 
+
+def verify_files() -> None:
+    global total
     for path, want in FILE_CASES:
         total += 5
         c_got = claude_verdict({"tool_name": "Edit", "tool_input": {"file_path": path}})
@@ -439,6 +445,8 @@ def main() -> int:
         if cu_got != want:
             failures.append(f"cursor StrReplace want={want} got={cu_got}: {path!r}")
 
+
+def special_cases() -> list:
     extra_cases = [
         ("claude unreadable input asks", lambda: claude_verdict("not json"), "ask"),
         ("claude empty input asks", lambda: claude_verdict(""), "ask"),
@@ -509,6 +517,11 @@ def main() -> int:
             "deny",
         ),
     ]
+    return extra_cases
+
+
+def verify_switch() -> None:
+    global total
     with tempfile.TemporaryDirectory() as tmp:
         switch = Path(tmp, "guard.off")
         push = {"toolCall": {"name": "run_command", "args": {"CommandLine": "git push"}}}
@@ -529,6 +542,10 @@ def main() -> int:
                 got = antigravity_verdict(push)[0]
             if got != want:
                 failures.append(f"{label}: want={want} got={got}")
+
+
+def verify_failures_and_log() -> None:
+    global total
     log = Path(STATE.name, "agent-guard", "decisions.jsonl")
     log.unlink(missing_ok=True)
     push = {"tool_name": "Bash", "tool_input": {"command": "git push origin secret-branch"}, "cwd": "/x/shop"}
@@ -561,6 +578,19 @@ def main() -> int:
     claude_verdict(push)
     if log.stat().st_size > 1000 or not log.with_suffix(".old").is_file():
         failures.append("a full decision log must be rotated")
+
+
+def main() -> int:
+    global total
+    os.chdir("/")
+
+    verify_direct_calls()
+    verify_commands()
+
+    verify_files()
+    extra_cases = special_cases()
+    verify_switch()
+    verify_failures_and_log()
     for label, check, want in extra_cases:
         total += 1
         got = check()

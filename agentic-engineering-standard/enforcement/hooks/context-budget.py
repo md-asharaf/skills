@@ -7,18 +7,13 @@ import re
 import sys
 from pathlib import Path
 
+from hook_utils import is_boundary
+
 DEFAULT_MAX_BYTES = 250000
 MESSAGE = (
     "Context budget notice: this session transcript is large. Finish the active milestone, "
     "commit with explicit paths, update TASK.md and docs/archive, and start a fresh session (/compact or /clear)."
 )
-
-
-def is_boundary(entry: dict[str, object]) -> bool:
-    return (entry.get("type") == "system" and entry.get("subtype") == "compact_boundary") or entry.get("type") in (
-        "COMPACTION",
-        "COMPACT_BOUNDARY",
-    )
 
 
 def active_transcript_metrics(transcript: Path) -> tuple[int, int]:

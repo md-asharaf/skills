@@ -115,29 +115,112 @@ def run(
                 decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"] if result.stdout.strip() else "allow"
         return decision
 
+MULTI_CASES = [
+    ("antigravity planner missing log", [agy_planner("Starting.", LOG)], None, "src/a.ts", 1, "antigravity", False, False, "deny"),
+    ("antigravity planner retry allowed", [agy_planner("Starting.")], None, "src/a.ts", 2, "antigravity", False, False, "allow"),
+    ("antigravity planner log present", [agy_planner(LOG)], None, "src/a.ts", 1, "antigravity", False, False, "allow"),
+    ("antigravity full transcript fallback", [agy_planner("truncated...")], [agy_planner(LOG)], "src/a.ts", 1, "antigravity", False, False, "allow"),
+    ("antigravity relative path resolves against cwd", [agy_planner("Starting.")], None, "src/a.ts", 1, "antigravity", True, False, "deny"),
+    ("cursor strreplace missing log", [assistant("Starting.")], None, "src/a.ts", 1, "cursor", False, False, "deny"),
+    ("cursor strreplace log present", [assistant(LOG)], None, "src/a.ts", 1, "cursor", False, False, "allow"),
+    ("cursor without transcript reminds once", [], None, "src/a.ts", 1, "cursor", False, True, "deny"),
+    ("cursor without transcript allows retry", [], None, "src/a.ts", 2, "cursor", False, True, "allow"),
+    ("codex missing log exits 2", [assistant("Starting.")], None, "src/a.ts", 1, "codex", False, False, "deny"),
+    ("codex log present exits 0", [{"type": "item.completed", "item": {"type": "agent_message", "text": LOG}}], None, "src/a.ts", 1, "codex", False, False, "allow"),
+    ("notebook edit without log denies", [assistant("Starting.")], None, "nb/eda.ipynb", 1, None, False, False, "deny"),
+    ("codex without transcript reminds once then allows", [], None, "src/a.ts", 2, "codex", False, True, "allow"),
+]
+failures = []
+
+
+def verify_area_hints(repo: Path, tr: Path, home: Path) -> None:
+    res = subprocess.run(
+        [sys.executable, str(HOOK), "--cli=antigravity"],
+        input=json.dumps({"conversationId": "area-be", "cwd": repo, "transcriptPath": str(tr), "toolCall": {"name": "edit_file", "args": {"Path": f"{repo}/apps/api/orders.repository.ts"}}}),
+        capture_output=True,
+        text=True,
+        env={**os.environ, "HOME": home},
+    )
+    reason = json.loads(res.stdout).get("reason", "")
+    if "backend-engineering-standard" not in reason:
+        failures.append(("backend target hints backend standard", "backend-engineering-standard", reason))
+    res_fe = subprocess.run(
+        [sys.executable, str(HOOK), "--cli=antigravity"],
+        input=json.dumps({"conversationId": "area-fe", "cwd": repo, "transcriptPath": str(tr), "toolCall": {"name": "edit_file", "args": {"Path": f"{repo}/apps/web/OrderCard.tsx"}}}),
+        capture_output=True,
+        text=True,
+        env={**os.environ, "HOME": home},
+    )
+    reason_fe = json.loads(res_fe.stdout).get("reason", "")
+    if "frontend-engineering-standard" not in reason_fe:
+        failures.append(("frontend target hints frontend standard", "frontend-engineering-standard", reason_fe))
+    tr_be_only = Path(repo) / "tr_be.jsonl"
+    tr_be_only.write_text(json.dumps(agy_planner("### Primary Source Inspection Log\n- Read: `.skills/backend-engineering-standard/rules/db-set-based-queries.md`\n- Pattern: `apps/api/orders.repository.ts`")) + "\n")
+    res_switch = subprocess.run(
+        [sys.executable, str(HOOK), "--cli=antigravity"],
+        input=json.dumps({"conversationId": "area-switch", "cwd": repo, "transcriptPath": str(tr_be_only), "toolCall": {"name": "edit_file", "args": {"Path": f"{repo}/apps/web/NewCard.tsx"}}}),
+        capture_output=True,
+        text=True,
+        env={**os.environ, "HOME": home},
+    )
+    dec_switch = json.loads(res_switch.stdout)
+    if dec_switch.get("decision") != "deny" or "frontend-engineering-standard" not in dec_switch.get("reason", ""):
+        failures.append(("switching from backend log to frontend target must re-prompt frontend standard", "deny frontend-engineering-standard", str(dec_switch)))
+
+
+def build_shell_cases(repo: Path, tr: Path, home: Path) -> list:
+    shell_cases = [
+        ("claude bash sed -i denies without log", None, {"session_id": "sh-sed", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "sed -i 's/a/b/' src/a.ts"}}, "deny", ""),
+        ("claude bash python open w denies and hints backend", None, {"session_id": "sh-py", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "python3 -c \"open('apps/api/orders.ts','w').write('x')\""}}, "deny", "backend-engineering-standard"),
+        ("claude bash heredoc redirect denies and hints frontend", None, {"session_id": "sh-heredoc", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cat <<'EOF' > apps/web/Card.tsx\nexport {};\nEOF"}}, "deny", "frontend-engineering-standard"),
+        ("antigravity run_command redirect denies without log", "antigravity", {"conversationId": "sh-agy", "cwd": repo, "transcriptPath": str(tr), "toolCall": {"name": "run_command", "args": {"CommandLine": "printf 'x' > src/a.ts"}}}, "deny", ""),
+        ("cursor shell tee denies without log", "cursor", {"conversation_id": "sh-cur", "cwd": repo, "transcript_path": str(tr), "hook_event_name": "beforeShellExecution", "command": "tee src/a.ts"}, "deny", ""),
+        ("claude bash read command allowed without log", None, {"session_id": "sh-read", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "rg open src/a.ts && git status -s"}}, "allow", ""),
+        ("claude bash redirect to /dev/null or /tmp allowed", None, {"session_id": "sh-tmp", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo x > /tmp/out.ts && pytest > /dev/null && echo hi > notes.txt"}}, "allow", ""),
+        ("running a script into a log is not an edit", None, {"session_id": "sh-run", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "bash scripts/run.sh > out.log 2>&1"}}, "allow", ""),
+        ("reading code into a text file is not an edit", None, {"session_id": "sh-cat", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cat src/a.ts > notes.txt"}}, "allow", ""),
+        ("redirect into quoted code file denies", None, {"session_id": "sh-quoted", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cat notes.txt > 'src/a.ts'"}}, "deny", ""),
+        ("write after cd out of the repository allowed", None, {"session_id": "sh-cd-out", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": f"cd {home} && printf x > src/a.ts"}}, "allow", ""),
+        ("write after cd to a variable outside allowed", None, {"session_id": "sh-cd-var", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": f"S={home}\ncd $S\nprintf x > src/a.ts"}}, "allow", ""),
+        ("write after cd inside the repository denies", None, {"session_id": "sh-cd-in", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd src && printf x > a.ts"}}, "deny", ""),
+        ("write after a subshell cd denies", None, {"session_id": "sh-cd-sub", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": f"(cd {home} && ls) && printf x > src/a.ts"}}, "deny", ""),
+        ("write after cd to an unknown variable denies", None, {"session_id": "sh-cd-unknown", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd $UNKNOWN && printf x > src/a.ts"}}, "deny", ""),
+        ("code write still seen 1", None, {"session_id": "seen-1", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "ROOT=$(git rev-parse --show-toplevel); echo x > $ROOT/scripts/a.py"}}, "deny", ""),
+        ("code write still seen 2", None, {"session_id": "seen-2", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp; ls; cd -; echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen 3", None, {"session_id": "seen-3", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "pushd /tmp; popd; echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen 4", None, {"session_id": "seen-4", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp && ls && cd \"$OLDPWD\" && echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen 5", None, {"session_id": "seen-5", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp; cd $(git rev-parse --show-toplevel); echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen 6", None, {"session_id": "seen-6", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "bash -c 'cd /tmp'; echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen 7", None, {"session_id": "seen-7", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "x=`cd /tmp; pwd`; echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen 8", None, {"session_id": "seen-8", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "(true; cd /tmp); echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen 9", None, {"session_id": "seen-9", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "false && cd /tmp; echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen 10", None, {"session_id": "seen-10", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp | true; echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen 11", None, {"session_id": "seen-11", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp & echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen 12", None, {"session_id": "seen-12", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "python3 - <<'PY'\nopen('scripts/a.py','w').write('x')\nPY\ncd /tmp"}}, "deny", ""),
+        ("code write still seen 13", None, {"session_id": "seen-13", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo x > \"app/(shop)/page.tsx\""}}, "deny", ""),
+        ("code write still seen 14", None, {"session_id": "seen-14", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo x > \"my dir/a.py\""}}, "deny", ""),
+        ("code write still seen 15", None, {"session_id": "seen-15", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo x > src/my\\ file.py"}}, "deny", ""),
+        ("code write still seen again 1", None, {"session_id": "again-1", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo \">\" > src/a.py \"tail\""}}, "deny", ""),
+        ("code write still seen again 2", None, {"session_id": "again-2", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo \"<br>\" > src/a.tsx \"x\""}}, "deny", ""),
+        ("code write still seen again 3", None, {"session_id": "again-3", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "node -e \"a=>1\" > src/a.js \"x\""}}, "deny", ""),
+        ("code write still seen again 4", None, {"session_id": "again-4", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp && sleep 1 & echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen again 5", None, {"session_id": "again-5", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp && ls &\nsed -i s/a/b/ src/a.py"}}, "deny", ""),
+        ("code write still seen again 6", None, {"session_id": "again-6", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /nonexistent-dir; echo x > src/a.py"}}, "deny", ""),
+        ("code write still seen again 7", None, {"session_id": "again-7", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp && env -C /repo sed -i s/a/b/ src/a.py"}}, "deny", ""),
+        ("code write still seen again 8", None, {"session_id": "again-8", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "patch src/a.py < f.diff > /tmp/log"}}, "deny", ""),
+        ("code write still seen again 9", None, {"session_id": "again-9", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "sort -o src/a.py data > /tmp/log"}}, "deny", ""),
+        ("code write still seen again 10", None, {"session_id": "again-10", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "su -c \"echo x > src/a.py\""}}, "deny", ""),
+        ("markup echoed outside the repository allowed", None, {"session_id": "markup", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo \"<div>\" > \"/tmp/x.tsx\""}}, "allow", ""),
+    ]
+    return shell_cases
+
 
 def main() -> int:
-    failures = []
     for name, entries, path, expected in CASES:
         actual = run(entries, path, 2) if expected == "allow-on-retry" else run(entries, path)
         if actual != expected.removesuffix("-on-retry"):
             failures.append((name, expected, actual))
-    multi_cases = [
-        ("antigravity planner missing log", [agy_planner("Starting.", LOG)], None, "src/a.ts", 1, "antigravity", False, False, "deny"),
-        ("antigravity planner retry allowed", [agy_planner("Starting.")], None, "src/a.ts", 2, "antigravity", False, False, "allow"),
-        ("antigravity planner log present", [agy_planner(LOG)], None, "src/a.ts", 1, "antigravity", False, False, "allow"),
-        ("antigravity full transcript fallback", [agy_planner("truncated...")], [agy_planner(LOG)], "src/a.ts", 1, "antigravity", False, False, "allow"),
-        ("antigravity relative path resolves against cwd", [agy_planner("Starting.")], None, "src/a.ts", 1, "antigravity", True, False, "deny"),
-        ("cursor strreplace missing log", [assistant("Starting.")], None, "src/a.ts", 1, "cursor", False, False, "deny"),
-        ("cursor strreplace log present", [assistant(LOG)], None, "src/a.ts", 1, "cursor", False, False, "allow"),
-        ("cursor without transcript reminds once", [], None, "src/a.ts", 1, "cursor", False, True, "deny"),
-        ("cursor without transcript allows retry", [], None, "src/a.ts", 2, "cursor", False, True, "allow"),
-        ("codex missing log exits 2", [assistant("Starting.")], None, "src/a.ts", 1, "codex", False, False, "deny"),
-        ("codex log present exits 0", [{"type": "item.completed", "item": {"type": "agent_message", "text": LOG}}], None, "src/a.ts", 1, "codex", False, False, "allow"),
-        ("notebook edit without log denies", [assistant("Starting.")], None, "nb/eda.ipynb", 1, None, False, False, "deny"),
-        ("codex without transcript reminds once then allows", [], None, "src/a.ts", 2, "codex", False, True, "allow"),
-    ]
-    for name, entries, full_entries, path, attempts, cli, rel_flag, omit_flag, expected in multi_cases:
+    for name, entries, full_entries, path, attempts, cli, rel_flag, omit_flag, expected in MULTI_CASES:
         actual = run(entries, path, attempts, cli=cli, full_entries=full_entries, relative_target=rel_flag, omit_transcript=omit_flag)
         if actual != expected:
             failures.append((name, expected, actual))
@@ -145,81 +228,8 @@ def main() -> int:
         (Path(repo) / ".git").mkdir()
         tr = Path(repo) / "transcript.jsonl"
         tr.write_text('{"source":"MODEL","type":"PLANNER_RESPONSE","content":"ok"}\n')
-        res = subprocess.run(
-            [sys.executable, str(HOOK), "--cli=antigravity"],
-            input=json.dumps({"conversationId": "area-be", "cwd": repo, "transcriptPath": str(tr), "toolCall": {"name": "edit_file", "args": {"Path": f"{repo}/apps/api/orders.repository.ts"}}}),
-            capture_output=True,
-            text=True,
-            env={**os.environ, "HOME": home},
-        )
-        reason = json.loads(res.stdout).get("reason", "")
-        if "backend-engineering-standard" not in reason:
-            failures.append(("backend target hints backend standard", "backend-engineering-standard", reason))
-        res_fe = subprocess.run(
-            [sys.executable, str(HOOK), "--cli=antigravity"],
-            input=json.dumps({"conversationId": "area-fe", "cwd": repo, "transcriptPath": str(tr), "toolCall": {"name": "edit_file", "args": {"Path": f"{repo}/apps/web/OrderCard.tsx"}}}),
-            capture_output=True,
-            text=True,
-            env={**os.environ, "HOME": home},
-        )
-        reason_fe = json.loads(res_fe.stdout).get("reason", "")
-        if "frontend-engineering-standard" not in reason_fe:
-            failures.append(("frontend target hints frontend standard", "frontend-engineering-standard", reason_fe))
-        tr_be_only = Path(repo) / "tr_be.jsonl"
-        tr_be_only.write_text(json.dumps(agy_planner("### Primary Source Inspection Log\n- Read: `.skills/backend-engineering-standard/rules/db-set-based-queries.md`\n- Pattern: `apps/api/orders.repository.ts`")) + "\n")
-        res_switch = subprocess.run(
-            [sys.executable, str(HOOK), "--cli=antigravity"],
-            input=json.dumps({"conversationId": "area-switch", "cwd": repo, "transcriptPath": str(tr_be_only), "toolCall": {"name": "edit_file", "args": {"Path": f"{repo}/apps/web/NewCard.tsx"}}}),
-            capture_output=True,
-            text=True,
-            env={**os.environ, "HOME": home},
-        )
-        dec_switch = json.loads(res_switch.stdout)
-        if dec_switch.get("decision") != "deny" or "frontend-engineering-standard" not in dec_switch.get("reason", ""):
-            failures.append(("switching from backend log to frontend target must re-prompt frontend standard", "deny frontend-engineering-standard", str(dec_switch)))
-        shell_cases = [
-            ("claude bash sed -i denies without log", None, {"session_id": "sh-sed", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "sed -i 's/a/b/' src/a.ts"}}, "deny", ""),
-            ("claude bash python open w denies and hints backend", None, {"session_id": "sh-py", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "python3 -c \"open('apps/api/orders.ts','w').write('x')\""}}, "deny", "backend-engineering-standard"),
-            ("claude bash heredoc redirect denies and hints frontend", None, {"session_id": "sh-heredoc", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cat <<'EOF' > apps/web/Card.tsx\nexport {};\nEOF"}}, "deny", "frontend-engineering-standard"),
-            ("antigravity run_command redirect denies without log", "antigravity", {"conversationId": "sh-agy", "cwd": repo, "transcriptPath": str(tr), "toolCall": {"name": "run_command", "args": {"CommandLine": "printf 'x' > src/a.ts"}}}, "deny", ""),
-            ("cursor shell tee denies without log", "cursor", {"conversation_id": "sh-cur", "cwd": repo, "transcript_path": str(tr), "hook_event_name": "beforeShellExecution", "command": "tee src/a.ts"}, "deny", ""),
-            ("claude bash read command allowed without log", None, {"session_id": "sh-read", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "rg open src/a.ts && git status -s"}}, "allow", ""),
-            ("claude bash redirect to /dev/null or /tmp allowed", None, {"session_id": "sh-tmp", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo x > /tmp/out.ts && pytest > /dev/null && echo hi > notes.txt"}}, "allow", ""),
-            ("running a script into a log is not an edit", None, {"session_id": "sh-run", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "bash scripts/run.sh > out.log 2>&1"}}, "allow", ""),
-            ("reading code into a text file is not an edit", None, {"session_id": "sh-cat", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cat src/a.ts > notes.txt"}}, "allow", ""),
-            ("redirect into quoted code file denies", None, {"session_id": "sh-quoted", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cat notes.txt > 'src/a.ts'"}}, "deny", ""),
-            ("write after cd out of the repository allowed", None, {"session_id": "sh-cd-out", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": f"cd {home} && printf x > src/a.ts"}}, "allow", ""),
-            ("write after cd to a variable outside allowed", None, {"session_id": "sh-cd-var", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": f"S={home}\ncd $S\nprintf x > src/a.ts"}}, "allow", ""),
-            ("write after cd inside the repository denies", None, {"session_id": "sh-cd-in", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd src && printf x > a.ts"}}, "deny", ""),
-            ("write after a subshell cd denies", None, {"session_id": "sh-cd-sub", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": f"(cd {home} && ls) && printf x > src/a.ts"}}, "deny", ""),
-            ("write after cd to an unknown variable denies", None, {"session_id": "sh-cd-unknown", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd $UNKNOWN && printf x > src/a.ts"}}, "deny", ""),
-            ("code write still seen 1", None, {"session_id": "seen-1", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "ROOT=$(git rev-parse --show-toplevel); echo x > $ROOT/scripts/a.py"}}, "deny", ""),
-            ("code write still seen 2", None, {"session_id": "seen-2", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp; ls; cd -; echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen 3", None, {"session_id": "seen-3", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "pushd /tmp; popd; echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen 4", None, {"session_id": "seen-4", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp && ls && cd \"$OLDPWD\" && echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen 5", None, {"session_id": "seen-5", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp; cd $(git rev-parse --show-toplevel); echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen 6", None, {"session_id": "seen-6", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "bash -c 'cd /tmp'; echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen 7", None, {"session_id": "seen-7", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "x=`cd /tmp; pwd`; echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen 8", None, {"session_id": "seen-8", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "(true; cd /tmp); echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen 9", None, {"session_id": "seen-9", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "false && cd /tmp; echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen 10", None, {"session_id": "seen-10", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp | true; echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen 11", None, {"session_id": "seen-11", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp & echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen 12", None, {"session_id": "seen-12", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "python3 - <<'PY'\nopen('scripts/a.py','w').write('x')\nPY\ncd /tmp"}}, "deny", ""),
-            ("code write still seen 13", None, {"session_id": "seen-13", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo x > \"app/(shop)/page.tsx\""}}, "deny", ""),
-            ("code write still seen 14", None, {"session_id": "seen-14", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo x > \"my dir/a.py\""}}, "deny", ""),
-            ("code write still seen 15", None, {"session_id": "seen-15", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo x > src/my\\ file.py"}}, "deny", ""),
-            ("code write still seen again 1", None, {"session_id": "again-1", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo \">\" > src/a.py \"tail\""}}, "deny", ""),
-            ("code write still seen again 2", None, {"session_id": "again-2", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo \"<br>\" > src/a.tsx \"x\""}}, "deny", ""),
-            ("code write still seen again 3", None, {"session_id": "again-3", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "node -e \"a=>1\" > src/a.js \"x\""}}, "deny", ""),
-            ("code write still seen again 4", None, {"session_id": "again-4", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp && sleep 1 & echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen again 5", None, {"session_id": "again-5", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp && ls &\nsed -i s/a/b/ src/a.py"}}, "deny", ""),
-            ("code write still seen again 6", None, {"session_id": "again-6", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /nonexistent-dir; echo x > src/a.py"}}, "deny", ""),
-            ("code write still seen again 7", None, {"session_id": "again-7", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "cd /tmp && env -C /repo sed -i s/a/b/ src/a.py"}}, "deny", ""),
-            ("code write still seen again 8", None, {"session_id": "again-8", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "patch src/a.py < f.diff > /tmp/log"}}, "deny", ""),
-            ("code write still seen again 9", None, {"session_id": "again-9", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "sort -o src/a.py data > /tmp/log"}}, "deny", ""),
-            ("code write still seen again 10", None, {"session_id": "again-10", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "su -c \"echo x > src/a.py\""}}, "deny", ""),
-            ("markup echoed outside the repository allowed", None, {"session_id": "markup", "cwd": repo, "transcript_path": str(tr), "tool_name": "Bash", "tool_input": {"command": "echo \"<div>\" > \"/tmp/x.tsx\""}}, "allow", ""),
-        ]
+        verify_area_hints(repo, tr, home)
+        shell_cases = build_shell_cases(repo, tr, home)
         for s_name, s_cli, s_payload, s_expected, s_hint in shell_cases:
             s_cmd = [sys.executable, str(HOOK)]
             if s_cli:
@@ -238,7 +248,7 @@ def main() -> int:
                 s_reason = s_hook.get("permissionDecisionReason", "")
             if s_actual != s_expected or (s_hint and s_hint not in s_reason):
                 failures.append((s_name, f"{s_expected} ({s_hint})", f"{s_actual} ({s_reason})"))
-    total = len(CASES) + len(multi_cases) + 3 + len(shell_cases)
+    total = len(CASES) + len(MULTI_CASES) + 3 + len(shell_cases)
     for name, expected, actual in failures:
         print(f"FAIL {name}: expected {expected}, got {actual}")
     print(f"{total - len(failures)}/{total} passed")
