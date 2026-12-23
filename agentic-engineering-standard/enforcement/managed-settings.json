@@ -14,7 +14,13 @@
       "Edit(**/.claude/settings.json)",
       "Write(**/.claude/settings.json)",
       "Edit(**/.claude/settings.local.json)",
-      "Write(**/.claude/settings.local.json)"
+      "Write(**/.claude/settings.local.json)",
+      "Edit(**/.agents/hooks.json)",
+      "Write(**/.agents/hooks.json)",
+      "Edit(**/.cursor/hooks.json)",
+      "Write(**/.cursor/hooks.json)",
+      "Edit(**/agentic-engineering-standard/enforcement/hooks/**)",
+      "Write(**/agentic-engineering-standard/enforcement/hooks/**)"
     ],
     "disableBypassPermissionsMode": "disable"
   },

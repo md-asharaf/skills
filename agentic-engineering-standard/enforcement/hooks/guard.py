@@ -13,12 +13,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hook_utils import (
+    ARGUMENT_WRITER,
     COMMAND_KEYS,
     COMMIT_MSG_ARG,
     DEVNULL_REDIRECT,
     HEREDOC_BLOCK,
     PATH_KEYS,
     READ_SEARCH_CMD,
+    REDIRECT_MARKER,
+    REDIRECT_TARGET,
     SCRIPT_INTERPRETER,
     SCRIPT_WRITE_MARKERS,
     TOOL_ACTIONS,
@@ -43,8 +46,10 @@ PROTECTED_PATHS = [
     r"/etc/claude-code",
     r"/Library/Application Support/ClaudeCode",
     r"(^|/)\.claude/settings(\.local)?\.json$",
-    r"(^|/)\.claude/?$",
-    r"(^|/)\.claude/[^\s'\";|&)/]*[*?\[{]",
+    r"(^|/)\.(?:agents|cursor)/hooks\.json$",
+    r"agentic-engineering-standard/enforcement/hooks(?:/|$)",
+    r"(^|/)\.(?:agents|claude|cursor)/?$",
+    r"(^|/)\.(?:agents|claude|cursor)/[^\s'\";|&)/]*[*?\[{]",
     r"(^|/)\.(?:agents|claude)/protected-paths\.txt$",
     r"(^|/)\.husky/",
     r"(^|/)\.git/hooks/",
@@ -145,6 +150,7 @@ ASK = [
     ),
 ]
 
+PLAIN_PATH = re.compile(r"[\w./~-]+")
 PIPE_TO_SHELL = re.compile(r"(?:\b(?:curl|wget|base64)\b[^;\n&|]*|[^;\n&|]*\|\s*base64\b[^;\n&|]*)\|\s*(?:env\s+)?(?:/[\w./-]+/)?(?:ba|z|da)?sh\b")
 QUOTED_TEXT = re.compile(r"'[^']*'|\"[^\"]*\"")
 SHELL_COMMENT = re.compile(r"(?<![^\s;|&()])#")
@@ -203,11 +209,14 @@ def resolve_operand(directory: str, operand: str) -> str:
 
 def writes_protected(segment: str, directory: str, protected: list[str]) -> bool:
     text = COMMIT_MSG_ARG.sub("", DEVNULL_REDIRECT.sub("", segment))
-    if not any(re.search(marker, text) for marker in WRITE_MARKERS):
+    markers = [marker for marker in WRITE_MARKERS if re.search(marker, text)]
+    if not markers:
         return False
     words = shell_words(text)
     is_copy = bool(words) and Path(words[0]).name == "cp"
-    if not is_copy and matches_protected(text, protected):
+    targets = [target for target in REDIRECT_TARGET.findall(text) if markers == [REDIRECT_MARKER] and not ARGUMENT_WRITER.search(text)]
+    only_plain_redirects = bool(targets) and not re.search(r"[\"'\\`$]", text) and all(PLAIN_PATH.fullmatch(target) for target in targets)
+    if not is_copy and not only_plain_redirects and matches_protected(text, protected):
         return True
     for operand in shell_write_operands(text):
         located = operand if operand.startswith(("/", "~", "$")) else resolve_operand(directory, operand)
