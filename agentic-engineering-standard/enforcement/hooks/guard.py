@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import posixpath
 import re
 import sys
@@ -30,6 +31,8 @@ from hook_utils import (
     split_shell_segments,
     strip_command_prefix,
 )
+
+SWITCH = Path("/Library/Application Support/ClaudeCode" if sys.platform == "darwin" else "/etc/claude-code") / "guard.off"
 
 PROTECTED_PATHS = [
     r"/etc/claude-code",
@@ -109,6 +112,12 @@ GIT_ASK = [
     (r"^branch\b.*\s-D\b|^branch\b(?=.*\s(?:-d|--delete)\b)(?=.*\s(?:-f|--force)\b)", "Deletes a branch."),
 ]
 
+GUARD_OFF = (
+    r"^(?:[^'\"]|'[^']*'|\"[^\"]*\")*(?<![^\s({!])(?:(?P<quote>['\"])[^'\"]*claude-guard(?:\.sh)?(?P=quote)|[^\s'\"]*claude-guard(?:\.sh)?)\s+['\"]?off\b"
+    r"|\b(?:touch|tee|cp|mv|ln|install|truncate|dd|mkdir|rsync)\b.*\bguard\.off(?=['\"\s;)]|$)"
+    r"|>\s*['\"]?[^\s'\"]*\bguard\.off(?=['\"\s;)]|$)"
+)
+
 MIGRATIONS = (
     r"drizzle-kit\s+(migrate|push|drop)"
     r"|\bdb:(migrate|push|rollback|reset|drop|seed)"
@@ -131,6 +140,7 @@ DENY = [
     (r"(?:^|\s)--no-verify(?:\s|$)", "Hooks are never bypassed."),
     (r"(^|\s)HUSKY=0\b|\bHUSKY_SKIP|\bPRE_COMMIT_ALLOW_NO_CONFIG|\bLEFTHOOK=0\b|\bSKIP=\S+.*\b(git\s+commit|pre-commit|lefthook|husky)\b", "Hooks are never bypassed."),
     (r"(?i)\bcore\.hooksPath\b", "Hooks are never redirected."),
+    (GUARD_OFF, "Only the user turns the guard off. Ask the user to run `claude-guard off`."),
     (MIGRATIONS, "Migrations and schema changes against a database are applied by the user."),
     (r"(?:^|\s)--dangerously-skip-permissions(?:\s|$)", "Permission checks are never bypassed."),
 ]
@@ -335,8 +345,14 @@ def emit(cli: str, verdict: tuple[str, str] | None) -> int:
     return 2
 
 
+def switched_off() -> bool:
+    return os.environ.get("AGENT_GUARD_ALWAYS_ON") != "1" and SWITCH.is_file()
+
+
 def main() -> int:
     cli, payload = parse_cli_and_payload("Guard pre-tool hook.")
+    if switched_off():
+        return emit(cli, None)
     if not payload:
         return emit(cli, ("ask", "The tool call could not be read, so it was not checked."))
     protected = PROTECTED_PATHS + project_paths(extract_cwd(payload))

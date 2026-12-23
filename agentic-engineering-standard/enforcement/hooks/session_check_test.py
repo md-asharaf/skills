@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -150,10 +151,30 @@ def main() -> int:
             text=True,
             check=True,
         )
-        check(not (lazy_repo / ".claude" / "settings.json").exists(), "antigravity-only setup must not create .claude/settings.json")
+        check(not (lazy_repo / ".claude").exists(), "antigravity-only setup must not create .claude")
         lazy_out = run_hook(lazy_repo, home, cli="claude")
-        check((lazy_repo / ".claude" / "settings.json").is_file() and (lazy_repo / ".claude" / "agents").is_symlink(), "claude session start must lazily provision gitignored .claude shims")
+        check((lazy_repo / ".claude" / "skills").is_symlink() and (lazy_repo / ".claude" / "agents").is_symlink(), "claude session start must lazily provision gitignored .claude shims")
+        check(not (lazy_repo / ".claude" / "settings.json").exists(), "local shims must not repeat the global claude hooks")
+        check("Activated local" not in run_hook(lazy_repo, home, cli="claude"), "shims must be activated once")
         check(not (lazy_repo / "CLAUDE.md").exists() and "Activated local claude shims" in lazy_out, f"lazy shim activation must report without writing tracked CLAUDE.md: got {lazy_out!r}")
+
+        own_skills = base / "own-skills"
+        own_skills.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=own_skills, env=CLEAN_ENV, check=True)
+        shutil.copytree(lazy_repo, own_skills, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", ".claude"))
+        (own_skills / ".claude" / "skills").mkdir(parents=True)
+        run_hook(own_skills, home, cli="claude")
+        check((own_skills / ".claude" / "agents").is_symlink(), "a repo with its own .claude/skills must still get the agents bridge")
+
+        hook_copy = base / "hook-copy"
+        shutil.copytree(HOOK.parent, hook_copy, ignore=shutil.ignore_patterns("__pycache__"))
+        copied = hook_copy / HOOK.name
+        copied.write_text(copied.read_text().replace('Path("/etc/claude-code")', f"Path({str(base)!r})").replace('Path("/Library/Application Support/ClaudeCode")', f"Path({str(base)!r})"))
+        for present in (False, True):
+            if present:
+                (base / "guard.off").touch()
+            shown = subprocess.run([sys.executable, str(copied), "--cli=claude"], input=json.dumps({"cwd": str(fresh_repo)}), capture_output=True, text=True, env=CLEAN_ENV | {"HOME": str(home)}, check=True).stdout
+            check(("guard.py is switched off" in shown) == present, f"guard switch note: off={present}, got {shown!r}")
 
         planted_repo = base / "planted"
         planted_scripts = planted_repo / ".skills" / "agentic-engineering-standard" / "scripts"
@@ -169,7 +190,7 @@ def main() -> int:
             run_hook(planted_repo, home, cli=cli_name)
         check(not setup_ran.exists(), "the project's own setup-project.sh must never be executed")
         check(not guard_ran.exists(), "the project's own guard.py must never be executed during setup")
-        check(not (planted_repo / ".claude" / "settings.json").exists(), "a project-supplied .skills must not be wired into local shims")
+        check(not (planted_repo / ".claude").exists(), "a project-supplied .skills must not be wired into local shims")
 
     for failure in failures:
         print(f"FAIL {failure}")

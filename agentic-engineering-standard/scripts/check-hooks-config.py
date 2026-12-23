@@ -5,6 +5,10 @@ import json
 import sys
 from pathlib import Path
 
+GLOBAL_CLAUDE_HOOKS = ("guard.py", "inspection-log.py", "post-edit-check.py", "stop-check.py", "session-check.py")
+GLOBAL_HOOK_FOLDERS = ("enforcement", "claude-code", "ClaudeCode")
+REPEATED = "owner\t"
+
 
 def load_json(path_str: str) -> object:
     path = Path(path_str)
@@ -68,25 +72,23 @@ def check_antigravity(agy: object) -> None:
             return
 
 
-def check_claude(claude: object) -> None:
+def check_claude(path: str) -> None:
+    claude = load_json(path)
     if claude is None:
         return
-    hooks = claude.get("hooks") if isinstance(claude, dict) else None
+    hooks = claude.get("hooks", {}) if isinstance(claude, dict) else None
     if not isinstance(hooks, dict):
-        print(".claude/settings.json: missing hooks object")
+        print(f"{path}: hooks must be a JSON object")
         return
-    cmds_for = lambda ev: [str(h.get("command", "")) for e in hooks.get(ev, []) if isinstance(e, dict) for h in e.get("hooks", []) if isinstance(h, dict)]
-    checks = [
-        ("PreToolUse", "guard.py"),
-        ("PreToolUse", "inspection-log.py"),
-        ("PostToolUse", "post-edit-check.py"),
-        ("Stop", "stop-check.py"),
-        ("SessionStart", "session-check.py"),
-    ]
-    for ev, script in checks:
-        if not any(script in c and "--cli=claude" in c for c in cmds_for(ev)):
-            print(f".claude/settings.json: hooks.{ev} must invoke {script} --cli=claude")
-            return
+    for event, entries in hooks.items():
+        groups = [e.get("hooks") if isinstance(e, dict) else None for e in entries] if isinstance(entries, list) else [None]
+        if any(not isinstance(group, list) for group in groups):
+            print(f"{path}: hooks.{event} must be a list of entries that each have a hooks list")
+            continue
+        commands = [str(h.get("command", "")) for group in groups for h in group if isinstance(h, dict)]
+        for script in GLOBAL_CLAUDE_HOOKS:
+            if any(f"{folder}/hooks/{script}" in command for command in commands for folder in GLOBAL_HOOK_FOLDERS):
+                print(f"{REPEATED}{path}: hooks.{event} repeats the global {script}, so it runs twice; remove it there")
 
 
 def check_cursor(cursor: object) -> None:
@@ -119,7 +121,8 @@ def check_cursor(cursor: object) -> None:
 
 def main() -> int:
     check_antigravity(load_json(".agents/hooks.json"))
-    check_claude(load_json(".claude/settings.json"))
+    check_claude(".claude/settings.json")
+    check_claude(".claude/settings.local.json")
     check_cursor(load_json(".cursor/hooks.json"))
     return 0
 

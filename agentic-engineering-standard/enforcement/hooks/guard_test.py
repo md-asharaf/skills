@@ -5,11 +5,14 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import guard
+
+os.environ["AGENT_GUARD_ALWAYS_ON"] = "1"
 
 GUARD = Path(__file__).resolve().with_name("guard.py")
 
@@ -32,6 +35,36 @@ CASES = [
     ("cat eslint.config.ts | head", "allow"),
     ("echo x > .husky/pre-commit", "ask"),
     ("git reset --hard HEAD", "ask"),
+    ("claude-guard off", "deny"),
+    ("~/.local/bin/claude-guard off", "deny"),
+    ("bash scripts/claude-guard.sh off", "deny"),
+    ("sudo touch /etc/claude-code/guard.off", "deny"),
+    ("echo x | sudo tee /etc/claude-code/guard.off", "deny"),
+    ("sudo mkdir /etc/claude-code/guard.off", "deny"),
+    ("sudo rsync /dev/null /etc/claude-code/guard.off", "deny"),
+    ("echo x > '/etc/claude-code/guard.off'", "ask"),
+    ("cat /dev/null > '/etc/claude-code/guard.off'", "deny"),
+    ("(claude-guard off)", "deny"),
+    ("sudo -n claude-guard off", "deny"),
+    ("sudo -E ~/.local/bin/claude-guard off", "deny"),
+    ("FOO=1 claude-guard off", "deny"),
+    ("{ claude-guard off; }", "deny"),
+    ("if true; then claude-guard off; fi", "deny"),
+    ("time claude-guard off", "deny"),
+    ("! claude-guard off", "deny"),
+    ("bash -x scripts/claude-guard.sh off", "deny"),
+    ("timeout -s 9 5 claude-guard off", "deny"),
+    ("sudo 'claude-guard' 'off'", "deny"),
+    ('bash -c "claude-guard off"', "deny"),
+    ("cd /tmp && timeout 5 claude-guard off", "deny"),
+    ("ls 2>/dev/null /etc/claude-code/guard.off", "allow"),
+    ("cp docs/guard.off.md /tmp/x", "allow"),
+    ('git log --grep "claude-guard off"', "allow"),
+    ('gh pr create --body "use claude-guard off"', "allow"),
+    ("claude-guard status", "allow"),
+    ("claude-guard on", "allow"),
+    ("ls -l /etc/claude-code/guard.off", "allow"),
+    ('git commit -m "docs: explain claude-guard off"', "allow"),
     ("git reset --soft HEAD~1", "allow"),
     ("git rebase main", "ask"),
     ("git log --oneline -3 2>/dev/null", "allow"),
@@ -405,6 +438,26 @@ def main() -> int:
             "deny",
         ),
     ]
+    with tempfile.TemporaryDirectory() as tmp:
+        switch = Path(tmp, "guard.off")
+        push = {"toolCall": {"name": "run_command", "args": {"CommandLine": "git push"}}}
+        for label, present, always_on, want in (
+            ("switch on", False, "", "deny"),
+            ("switch off", True, "", "allow"),
+            ("switch off but checks forced on", True, "1", "deny"),
+        ):
+            total += 1
+            if switch.is_dir():
+                switch.rmdir()
+            switch.unlink(missing_ok=True)
+            if present:
+                switch.touch()
+            elif want == "deny" and always_on == "":
+                switch.mkdir()
+            with mock.patch.object(guard, "SWITCH", switch), mock.patch.dict(os.environ, {"AGENT_GUARD_ALWAYS_ON": always_on}):
+                got = antigravity_verdict(push)[0]
+            if got != want:
+                failures.append(f"{label}: want={want} got={got}")
     for label, check, want in extra_cases:
         total += 1
         got = check()

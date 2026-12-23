@@ -92,6 +92,13 @@ for agent_dir in "${AGENT_TARGETS[@]}"; do
   done
 done
 
+SWITCH_LINK="$HOME/.local/bin/claude-guard"
+if [ "$(resolve_path "$SWITCH_LINK")" != "$(resolve_path "$SKILLS_SOURCE/agentic-engineering-standard/scripts/claude-guard.sh")" ]; then
+  mkdir -p "$(dirname "$SWITCH_LINK")"
+  ln -sfn "$SKILLS_SOURCE/agentic-engineering-standard/scripts/claude-guard.sh" "$SWITCH_LINK"
+  DONE+=("linked the claude-guard switch into $(dirname "$SWITCH_LINK")")
+fi
+
 CHECK_COMMAND="exec \"$SKILLS_SOURCE/agentic-engineering-standard/scripts/check-skills.sh\""
 OLD_COMMIT_HOOK=$(printf '#!/usr/bin/env bash\n%s' "$CHECK_COMMAND")
 COMMIT_HOOK=$(cat <<'HOOK'

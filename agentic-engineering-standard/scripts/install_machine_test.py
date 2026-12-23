@@ -6,6 +6,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "enforcement" / "hooks"))
+import guard
+
 SKILLS_ROOT = Path(__file__).resolve().parents[2]
 RULES = "coding/skills/agentic-engineering-standard/HARD-RULES.md"
 CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in ("SKILLS_SOURCE", "SKILLS_REMOTE")}
@@ -54,6 +57,24 @@ def weakened_gate_refused(skills: Path) -> bool:
     return all(result.returncode != 0 and "no recorded review" in result.stderr for result in results)
 
 
+def switch_problems(base: Path, toggle: Path) -> list[str]:
+    if not toggle.exists():
+        return ["claude-guard is not linked"]
+    text = toggle.read_text(encoding="utf-8")
+    problems = [] if f'"{guard.SWITCH}"' in text else [f"claude-guard and guard.py use different switch files: {guard.SWITCH}"]
+    tools, managed = base / "tools", base / "managed" / "layer"
+    tools.mkdir()
+    (tools / "sudo").write_text('#!/bin/sh\nexec "$@"\n', encoding="utf-8")
+    (tools / "sudo").chmod(0o755)
+    copy = tools / "claude-guard"
+    copy.write_text(text.replace(str(guard.SWITCH.parent), str(managed)), encoding="utf-8")
+    for word, code, present in (("status", 0, False), ("off", 0, True), ("status", 0, True), ("wrong", 2, True), ("on", 0, False)):
+        result = subprocess.run(["bash", str(copy), word], env=CLEAN_ENV | {"PATH": f"{tools}:{os.environ['PATH']}"}, capture_output=True, text=True)
+        if result.returncode != code or (managed / "guard.off").exists() != present:
+            problems.append(f"claude-guard {word}: exit {result.returncode}, switch file present {(managed / 'guard.off').exists()}: {result.stderr}")
+    return problems
+
+
 def main() -> int:
     failures: list[str] = []
     checks = 0
@@ -73,6 +94,11 @@ def main() -> int:
         rules = (fresh / ".claude/CLAUDE.md").read_text(encoding="utf-8")
         check(rules.count("HARD-RULES.md") == 1, f"two installs must leave one import, got {rules!r}")
         skills = fresh / "coding/skills"
+        toggle = fresh / ".local/bin/claude-guard"
+        status = subprocess.run([str(toggle), "status"], capture_output=True, text=True) if toggle.exists() else None
+        check(status is not None and status.returncode == 0 and "guard.py is" in status.stdout, "install must link a working claude-guard switch")
+        failures.extend(switch_problems(base, toggle))
+        checks += 1
         check(weakened_gate_refused(skills), "the installed hooks must judge a change with the committed gate")
         check(commit_exit_code(skills, "fix: a valid subject") == 0, "installed commit-msg hook must accept a valid subject")
         check(commit_exit_code(skills, "fix: a subject\n\nCo-Authored-By: A <a@example.com>") != 0, "installed commit-msg hook must reject a trailer")

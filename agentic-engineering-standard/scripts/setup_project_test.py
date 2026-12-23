@@ -13,7 +13,7 @@ SCRIPT = Path(__file__).with_name("setup-project.sh")
 SKILLS_SOURCE = Path(__file__).resolve().parents[2]
 DETECTOR = runpy.run_path(str(SCRIPT.with_name("detect-project.py")))
 TASK = "# Active Task State\n\n## 1. Goal\nx\n## 2. Active Task\nx\n## 3. Queued Tasks\nx\n## 4. Waiting on User / Blockers\nx\n"
-CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {"AGENT_GUARD_ALWAYS_ON": "1"}
 
 
 def run(files: dict[str, str], check: bool = True, cli: str | None = None) -> tuple[int, str]:
@@ -113,36 +113,8 @@ def verify_generated_hooks() -> list[str]:
         if "post-edit-check.py --cli=antigravity" not in agy_post or "stop-check.py --cli=antigravity" not in agy_stop or "context-budget.py --cli=antigravity" not in agy_pre_inv:
             issues.append("generated antigravity hooks missing PostToolUse, PreInvocation, or Stop")
 
-        claude_cfg = json.loads(Path(root, ".claude/settings.json").read_text())["hooks"]
-        claude_pre = claude_cfg["PreToolUse"][0]["hooks"][0]["command"]
-        claude_inspect = claude_cfg["PreToolUse"][1]["hooks"][0]["command"] if len(claude_cfg["PreToolUse"]) > 1 else ""
-        claude_post = claude_cfg.get("PostToolUse", [{}])[0].get("hooks", [{}])[0].get("command", "")
-        claude_stop = claude_cfg.get("Stop", [{}])[0].get("hooks", [{}])[0].get("command", "")
-        claude_sess = claude_cfg["SessionStart"][0]["hooks"][0]["command"]
-        c_res = subprocess.run(["/bin/sh", "-c", claude_pre], cwd=root, input=json.dumps({"cwd": root, "tool_name": "Bash", "tool_input": {"command": "git push"}}), capture_output=True, text=True, env=environment, check=True)
-        if json.loads(c_res.stdout)["hookSpecificOutput"]["permissionDecision"] != "deny":
-            issues.append("generated claude PreToolUse did not deny git push")
-        if "inspection-log.py --cli=claude" not in claude_inspect:
-            issues.append("generated claude hooks missing inspection-log.py --cli=claude")
-        else:
-            ctr = Path(root, "claude-transcript.jsonl")
-            ctr.write_text('{"type":"assistant","message":{"content":[{"type":"text","text":"Starting."}]}}\n')
-            cinsp = subprocess.run(
-                ["/bin/sh", "-c", claude_inspect],
-                cwd=root,
-                input=json.dumps({"session_id": "cs1", "cwd": root, "transcript_path": str(ctr), "tool_name": "Edit", "tool_input": {"file_path": f"{root}/src/a.ts"}}),
-                capture_output=True,
-                text=True,
-                env=environment,
-                check=True,
-            )
-            if json.loads(cinsp.stdout)["hookSpecificOutput"]["permissionDecision"] != "deny":
-                issues.append("generated claude inspection-log did not deny first unlogged edit")
-        cs_res = subprocess.run(["/bin/sh", "-c", claude_sess], cwd=root, input=json.dumps({"cwd": root}), capture_output=True, text=True, env=environment, check=True)
-        if "TASK.md" not in json.loads(cs_res.stdout)["hookSpecificOutput"]["additionalContext"]:
-            issues.append("generated claude SessionStart missing TASK.md")
-        if "post-edit-check.py --cli=claude" not in claude_post or "stop-check.py --cli=claude" not in claude_stop:
-            issues.append("generated claude hooks missing PostToolUse or Stop")
+        if Path(root, ".claude/settings.json").exists():
+            issues.append("setup must not repeat the global claude hooks in .claude/settings.json")
 
         agy_inspect = agy_cfg["PreToolUse"][1]["hooks"][0]["command"] if len(agy_cfg["PreToolUse"]) > 1 else ""
         if "inspection-log.py --cli=antigravity" not in agy_inspect:
@@ -601,7 +573,7 @@ def main() -> int:
         check(c_status != 0 and (expected_text in c_output) == should_be_present, f"{name}: exit {c_status}, expected presence {should_be_present} for '{expected_text}'")
     check(status != 0 and "setup check failed" in output.lower(), f"missing controls: expected a failing check, got exit {status}")
     check("unverified stack" not in output and "unverified application profile" not in output, "non-web repo: must not emit unverified stack or app profile errors")
-    for path in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/standards.mdc", ".agents/hooks.json", ".claude/settings.json", ".cursor/hooks.json", ".agents/skills", ".agents/agents", ".claude/skills", ".claude/agents", ".codex/skills", ".cursor/skills"):
+    for path in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/standards.mdc", ".agents/hooks.json", ".cursor/hooks.json", ".agents/skills", ".agents/agents", ".claude/skills", ".claude/agents", ".codex/skills", ".cursor/skills"):
         check(path in output, f"missing pointer: expected {path} in the setup report")
     _, output = extra_res["local_only"]
     check("cross-device continuity is unverified" in output, "local-only files: expected an explicit unverified sharing warning")
@@ -653,22 +625,7 @@ def main() -> int:
         check(bool(post) and "post-edit-check.py --cli=antigravity" in post[0]["hooks"][0]["command"], f"antigravity hooks: missing PostToolUse {agy_hooks!r}")
         check(bool(stop) and "hooks" not in stop[0] and "stop-check.py --cli=antigravity" in stop[0].get("command", ""), f"antigravity hooks: invalid Stop schema {agy_hooks!r}")
         check(bool(sess) and "hooks" not in sess[0] and "--cli=antigravity" in sess[0].get("command", ""), f"antigravity hooks: SessionStart must be flat handler array {agy_hooks!r}")
-    check(bool(pointers[".claude/settings.json"]), "claude hooks: .claude/settings.json was not created")
-    if pointers[".claude/settings.json"]:
-        claude_cfg = json.loads(pointers[".claude/settings.json"])
-        hooks_cfg = claude_cfg.get("hooks", {})
-        pre_cmds = [h.get("command", "") for entry in hooks_cfg.get("PreToolUse", []) for h in entry.get("hooks", [])]
-        post_cmds = [h.get("command", "") for entry in hooks_cfg.get("PostToolUse", []) for h in entry.get("hooks", [])]
-        stop_cmds = [h.get("command", "") for entry in hooks_cfg.get("Stop", []) for h in entry.get("hooks", [])]
-        sess_cmds = [h.get("command", "") for entry in hooks_cfg.get("SessionStart", []) for h in entry.get("hooks", [])]
-        check(
-            any("guard.py --cli=claude" in c for c in pre_cmds)
-            and any("inspection-log.py --cli=claude" in c for c in pre_cmds)
-            and any("post-edit-check.py --cli=claude" in c for c in post_cmds)
-            and any("stop-check.py --cli=claude" in c for c in stop_cmds)
-            and any("session-check.py --cli=claude" in c for c in sess_cmds),
-            f"claude hooks: missing guard, inspection-log, post-edit-check, stop-check, or session-check commands {claude_cfg!r}",
-        )
+    check(not pointers[".claude/settings.json"], "claude hooks: setup must not create .claude/settings.json")
     check(bool(pointers[".cursor/hooks.json"]), "cursor hooks: .cursor/hooks.json was not created")
     if pointers[".cursor/hooks.json"]:
         cursor_cfg = json.loads(pointers[".cursor/hooks.json"])
@@ -687,9 +644,23 @@ def main() -> int:
     bad_agy_hooks = json.dumps({"agentic-engineering-standard": {"SessionStart": [{"hooks": [{"type": "command", "command": "x"}]}]}})
     status, output = run({".agents/hooks.json": bad_agy_hooks})
     check(status != 0 and ".agents/hooks.json" in output, "invalid antigravity SessionStart wrapper should fail setup check")
-    bad_claude_hooks = json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "guard.py --cli=claude"}]}]}})
-    status, output = run({".claude/settings.json": bad_claude_hooks})
-    check(status != 0 and ".claude/settings.json" in output and "inspection-log.py --cli=claude" in output, "incomplete .claude/settings.json should fail setup check")
+    repeated = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 .skills/agentic-engineering-standard/enforcement/hooks/stop-check.py --cli=claude"}]}]}}
+    managed = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "/etc/claude-code/hooks/stop-check.py"}]}]}}
+    for name, body in ((".claude/settings.json", repeated), (".claude/settings.json", managed), (".claude/settings.local.json", repeated)):
+        _, output = run({name: json.dumps(body)})
+        owner_actions = output.partition("Owner actions")[2]
+        check(f"{name}: hooks.Stop repeats the global stop-check.py" in owner_actions, f"a repeated global claude hook in {name} must be an owner action: {body!r}")
+    own = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "bash scripts/agent-guard.sh"}]}]}}
+    for body in (own, {}, {"permissions": {"allow": ["Bash(ls)"]}}):
+        _, output = run({".claude/settings.json": json.dumps(body)})
+        check(".claude/settings.json" not in output, f"claude settings without global hooks must be accepted: {body!r}")
+    for body in ([], {"hooks": 5}, {"hooks": {"Stop": 5}}, {"hooks": {"Stop": None}}, {"hooks": {"Stop": [{"hooks": None}]}}):
+        _, output = run({".claude/settings.json": json.dumps(body), ".cursor/hooks.json": "{}"})
+        check(".claude/settings.json: " in output and ".cursor/hooks.json: requires version 1" in output, f"malformed claude hooks must be reported and later checks still run: {body!r}")
+    stale = json.loads(Path(SKILLS_SOURCE, "agentic-engineering-standard/enforcement/templates/cursor-hooks.json").read_text())
+    stale["hooks"]["sessionStart"][0]["timeout"] = 99
+    _, output = run({".cursor/hooks.json": json.dumps(stale)})
+    check("Optional update: .cursor/hooks.json differs" in output, "an outdated cursor hook copy must be reported")
     incomplete_pointers = [
         ("GEMINI.md", "@AGENTS.md\n", "HARD-RULES.md", {}),
         (".github/copilot-instructions.md", "AGENTS.md\n", "HARD-RULES.md", {}),
@@ -812,7 +783,6 @@ def main() -> int:
         subprocess.run(["bash", str(SCRIPT), "--cli", "all", no_skills_root], capture_output=True, text=True, env=CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_SOURCE), "HOME": no_skills_root}, check=True)
         Path(no_skills_root, ".skills").unlink()
         for cfg_cmd in (
-            json.loads(Path(no_skills_root, ".claude/settings.json").read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"],
             json.loads(Path(no_skills_root, ".agents/hooks.json").read_text())["agentic-engineering-standard"]["PreToolUse"][0]["hooks"][0]["command"],
             json.loads(Path(no_skills_root, ".cursor/hooks.json").read_text())["hooks"]["preToolUse"][0]["command"],
         ):

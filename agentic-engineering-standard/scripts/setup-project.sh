@@ -263,9 +263,6 @@ fi
 if has_cli antigravity; then
   create_from_template .agents/hooks.json "${ENFORCEMENT}/templates/antigravity-hooks.json" || true
 fi
-if has_cli claude; then
-  create_from_template .claude/settings.json "${ENFORCEMENT}/templates/claude-settings.json" || true
-fi
 if has_cli cursor; then
   create_from_template .cursor/hooks.json "${ENFORCEMENT}/templates/cursor-hooks.json" || true
 fi
@@ -337,15 +334,25 @@ EOF
 fi
 
 while IFS= read -r hook_err; do
-  if [ -n "$hook_err" ]; then
-    MISSING+=("$hook_err")
-  fi
+  case "$hook_err" in
+    "") ;;
+    owner$'\t'*) OWNER+=("${hook_err#owner$'\t'}") ;;
+    *) MISSING+=("$hook_err") ;;
+  esac
 done < <(python3 "${SCRIPTS}/check-hooks-config.py")
 if [ -f .skills/agentic-engineering-standard/enforcement/hooks/guard.py ] && [ -f .agents/hooks.json ]; then
-  if ! printf '{"cwd":".","toolCall":{"name":"run_command","args":{"CommandLine":"git push"}}}' | python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity 2>/dev/null | grep -q '"deny"'; then
+  if ! printf '{"cwd":".","toolCall":{"name":"run_command","args":{"CommandLine":"git push"}}}' | AGENT_GUARD_ALWAYS_ON=1 python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py --cli=antigravity 2>/dev/null | grep -q '"deny"'; then
     MISSING+=("hook smoke probe failed: guard.py did not deny git push")
   fi
 fi
+
+report_hook_drift() {
+  if [ -f "$1" ] && ! cmp -s "$1" "${ENFORCEMENT}/templates/$2"; then
+    OWNER+=("Optional update: $1 differs from the skills template (cp ${ENFORCEMENT}/templates/$2 $1 after reviewing diff)")
+  fi
+}
+report_hook_drift .agents/hooks.json antigravity-hooks.json
+report_hook_drift .cursor/hooks.json cursor-hooks.json
 
 ensure_domain_pointer() {
   local path="$1" needle="$2" line="$3"

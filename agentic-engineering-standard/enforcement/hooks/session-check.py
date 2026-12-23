@@ -106,8 +106,8 @@ def ensure_cli_shims(root: Path, cli: str) -> list[str]:
     notes: list[str] = []
     if cli not in ("claude", "antigravity") or not (root / ".skills").is_dir():
         return notes
-    marker = (root / ".claude" / "settings.json") if cli == "claude" else (root / ".agents" / "hooks.json")
-    if marker.is_file():
+    markers = [root / ".claude" / "skills", root / ".claude" / "agents"] if cli == "claude" else [root / ".agents" / "hooks.json"]
+    if all(marker.exists() for marker in markers):
         return notes
     setup_script = trusted_setup_script(root)
     if setup_script is None:
@@ -119,7 +119,7 @@ def ensure_cli_shims(root: Path, cli: str) -> list[str]:
         capture_output=True,
         text=True,
     )
-    if res.returncode == 0 and marker.is_file():
+    if res.returncode == 0 and all(marker.exists() for marker in markers):
         pointer = "CLAUDE.md" if cli == "claude" else "GEMINI.md"
         notes.append(f"Activated local {cli} shims on demand (gitignored); run /project-setup --cli {cli} if you also want root {pointer}.")
     return notes
@@ -170,6 +170,8 @@ def emit(cli: str, notes: list[str]) -> int:
 def main() -> int:
     cli, payload = parse_cli_and_payload("SessionStart drift and memory bootstrap check.")
     notes = machine_drift(cli)
+    if (MANAGED / "guard.off").is_file():
+        notes.append("guard.py is switched off in every project by the owner; `claude-guard on` turns it back on.")
     root = project_root(extract_cwd(payload))
     if root is not None and root != SKILLS and any((root / sig).exists() for sig in SETUP_SIGNALS):
         missing = [name for name in REQUIRED if not (root / name).exists()]
