@@ -1,0 +1,575 @@
+[
+ {
+  "name": "empty",
+  "files": {},
+  "parts": " |  | ",
+  "standards": [],
+  "rules": []
+ },
+ {
+  "name": "go api",
+  "files": {
+   "go.mod": "module x\ngo 1.24\nrequire github.com/gin-gonic/gin v1.10.0\n",
+   "main.go": "package main\n\nimport \"net/http\"\n\nfunc main() { _ = http.ListenAndServe(\":80\", nil) }\n"
+  },
+  "parts": "go | . | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "go",
+   "idempotency"
+  ]
+ },
+ {
+  "name": "go api in subfolder",
+  "files": {
+   "server/go.mod": "module x\ngo 1.24\nrequire github.com/gin-gonic/gin v1.10.0\n",
+   "server/main.go": "package main\n\nimport \"net/http\"\n\nfunc main() { _ = http.ListenAndServe(\":80\", nil) }\n"
+  },
+  "parts": "go | server | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "go",
+   "idempotency"
+  ]
+ },
+ {
+  "name": "go cli",
+  "files": {
+   "go.mod": "module x\ngo 1.24\n",
+   "main.go": "package main\n\nfunc main() {}\n"
+  },
+  "parts": "go |  | ",
+  "standards": [],
+  "rules": [
+   "go"
+  ]
+ },
+ {
+  "name": "python fastapi",
+  "files": {
+   "pyproject.toml": "[project]\nname=\"x\"\ndependencies=[\"fastapi\"]\n",
+   "app/main.py": "x = 1\n"
+  },
+  "parts": "python | . | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "idempotency",
+   "py"
+  ]
+ },
+ {
+  "name": "python library",
+  "files": {
+   "pyproject.toml": "[project]\nname=\"x\"\ndependencies=[]\n",
+   "x/a.py": "x = 1\n"
+  },
+  "parts": "python |  | ",
+  "standards": [],
+  "rules": [
+   "py"
+  ]
+ },
+ {
+  "name": "express",
+  "files": {
+   "package.json": "{\"name\": \"x\", \"dependencies\": {\"express\": \"5\"}}",
+   "src/a.ts": "export const a = 1;\n"
+  },
+  "parts": "javascript | . | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts"
+  ]
+ },
+ {
+  "name": "react ui",
+  "files": {
+   "package.json": "{\"name\": \"x\", \"dependencies\": {\"react\": \"19\", \"vite\": \"7\"}}",
+   "src/App.tsx": "export const A = () => null;\n"
+  },
+  "parts": "javascript |  | .",
+  "standards": [
+   "frontend"
+  ],
+  "rules": [
+   "ui"
+  ]
+ },
+ {
+  "name": "nextjs",
+  "files": {
+   "package.json": "{\"name\": \"x\", \"dependencies\": {\"next\": \"16\", \"react\": \"19\"}}",
+   "app/page.tsx": "export default function Page() { return null; }\n"
+  },
+  "parts": "javascript |  | .",
+  "standards": [
+   "frontend"
+  ],
+  "rules": [
+   "ui"
+  ]
+ },
+ {
+  "name": "vue ui",
+  "files": {
+   "package.json": "{\"name\": \"x\", \"dependencies\": {\"vue\": \"3\"}}",
+   "src/App.vue": "<template><p/></template>\n"
+  },
+  "parts": "javascript |  | .",
+  "standards": [
+   "frontend"
+  ],
+  "rules": []
+ },
+ {
+  "name": "flutter",
+  "files": {
+   "pubspec.yaml": "name: x\ndependencies:\n  flutter:\n    sdk: flutter\n",
+   "lib/main.dart": "void main() {}\n"
+  },
+  "parts": "dart |  | .",
+  "standards": [
+   "frontend"
+  ],
+  "rules": []
+ },
+ {
+  "name": "rust axum",
+  "files": {
+   "Cargo.toml": "[package]\nname=\"x\"\nversion=\"0.1.0\"\n[dependencies]\naxum=\"0.8\"\n",
+   "src/main.rs": "fn main() {}\n"
+  },
+  "parts": "rust | . | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "idempotency"
+  ]
+ },
+ {
+  "name": "spring",
+  "files": {
+   "pom.xml": "<project><dependencies><dependency><artifactId>spring-boot-starter-web</artifactId></dependency></dependencies></project>",
+   "src/main/java/A.java": "class A {}\n"
+  },
+  "parts": "jvm | . | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "idempotency"
+  ]
+ },
+ {
+  "name": "laravel",
+  "files": {
+   "composer.json": "{\"require\":{\"laravel/framework\":\"12\"}}",
+   "app/A.php": "<?php\n"
+  },
+  "parts": "php | . | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "idempotency"
+  ]
+ },
+ {
+  "name": "rails",
+  "files": {
+   "Gemfile": "gem 'rails'\n",
+   "app/a.rb": "a = 1\n"
+  },
+  "parts": "ruby | . | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "idempotency"
+  ]
+ },
+ {
+  "name": "dotnet api",
+  "files": {
+   "a.csproj": "<Project Sdk=\"Microsoft.NET.Sdk.Web\"></Project>",
+   "Program.cs": "class A {}\n"
+  },
+  "parts": "dotnet | . | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "idempotency"
+  ]
+ },
+ {
+  "name": "monorepo",
+  "files": {
+   "package.json": "{\"name\":\"x\",\"workspaces\":[\"apps/*\"]}",
+   "pnpm-workspace.yaml": "packages:\n  - apps/*\n",
+   "apps/api/package.json": "{\"name\": \"x\", \"dependencies\": {\"express\": \"5\"}}",
+   "apps/api/src/a.ts": "export const a = 1;\n",
+   "apps/web/package.json": "{\"name\": \"x\", \"dependencies\": {\"react\": \"19\"}}",
+   "apps/web/src/A.tsx": "export const A = 1;\n"
+  },
+  "parts": "javascript | apps/api | apps/web",
+  "standards": [
+   "backend",
+   "frontend",
+   "monorepo"
+  ],
+  "rules": [
+   "idempotency",
+   "ts",
+   "ui"
+  ]
+ },
+ {
+  "name": "terraform",
+  "files": {
+   "main.tf": "resource \"x\" \"y\" {}\n"
+  },
+  "parts": " |  | ",
+  "standards": [],
+  "rules": []
+ },
+ {
+  "name": "existing: own guides+husky+ci",
+  "files": {
+   "package.json": "{\"name\": \"x\", \"dependencies\": {\"express\": \"5\"}}",
+   "src/a.ts": "// old\nexport const a = 1;\n",
+   "AGENTS.md": "# Mine\n",
+   "CLAUDE.md": "# Mine\n",
+   ".husky/pre-commit": "npm test\n",
+   ".github/workflows/ci.yml": "on: push\n",
+   "eslint.config.js": "export default [];\n",
+   "cspell.json": "{}\n"
+  },
+  "parts": "javascript | . | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts"
+  ]
+ },
+ {
+  "name": "next with api routes",
+  "files": {
+   "package.json": "{\"name\": \"x\", \"dependencies\": {\"next\": \"16\", \"react\": \"19\"}}",
+   "app/page.tsx": "export default function Page() { return null; }\n",
+   "app/api/users/route.ts": "export async function GET() { return Response.json({}); }\n"
+  },
+  "parts": "javascript | . | .",
+  "standards": [
+   "backend",
+   "frontend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts",
+   "ui"
+  ]
+ },
+ {
+  "name": "next with server actions",
+  "files": {
+   "package.json": "{\"name\": \"x\", \"dependencies\": {\"next\": \"16\", \"react\": \"19\", \"drizzle-orm\": \"1\"}}",
+   "app/page.tsx": "export default function Page() { return null; }\n",
+   "app/actions.ts": "'use server';\nexport async function save() {}\n"
+  },
+  "parts": "javascript | . | .",
+  "standards": [
+   "backend",
+   "frontend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts",
+   "ui"
+  ]
+ },
+ {
+  "name": "sveltekit",
+  "files": {
+   "package.json": "{\"name\": \"x\", \"dependencies\": {\"@sveltejs/kit\": \"2\", \"svelte\": \"5\"}}",
+   "src/routes/api/+server.ts": "export const GET = () => new Response();\n",
+   "src/routes/+page.svelte": "<p/>\n"
+  },
+  "parts": "javascript | . | .",
+  "standards": [
+   "backend",
+   "frontend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts"
+  ]
+ },
+ {
+  "name": "nuxt",
+  "files": {
+   "package.json": "{\"name\": \"x\", \"dependencies\": {\"nuxt\": \"4\", \"vue\": \"3\"}}",
+   "server/api/a.ts": "export default defineEventHandler(() => 1);\n",
+   "pages/a.vue": "<template><p/></template>\n"
+  },
+  "parts": "javascript | . | .",
+  "standards": [
+   "backend",
+   "frontend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts"
+  ]
+ },
+ {
+  "name": "react + express one package",
+  "files": {
+   "package.json": "{\"name\": \"x\", \"dependencies\": {\"react\": \"19\", \"express\": \"5\"}}",
+   "src/App.tsx": "export const A = 1;\n",
+   "server/a.ts": "export const a = 1;\n"
+  },
+  "parts": "javascript | . | .",
+  "standards": [
+   "backend",
+   "frontend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts",
+   "ui"
+  ]
+ },
+ {
+  "name": "supabase functions",
+  "files": {
+   "supabase/functions/a/index.ts": "Deno.serve(() => new Response());\n"
+  },
+  "parts": "deno | supabase/functions | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts"
+  ]
+ },
+ {
+  "name": "elixir phoenix",
+  "files": {
+   "mix.exs": "{:phoenix, \"~> 1.8\"}\n",
+   "lib/a.ex": "defmodule A do\nend\n"
+  },
+  "parts": "elixir | . | ",
+  "standards": [
+   "backend"
+  ],
+  "rules": [
+   "idempotency"
+  ]
+ },
+ {
+  "name": "android",
+  "files": {
+   "build.gradle.kts": "plugins { id(\"com.android.application\") }\n",
+   "app/src/main/A.kt": "class A\n"
+  },
+  "parts": "jvm |  | .",
+  "standards": [
+   "frontend"
+  ],
+  "rules": []
+ },
+ {
+  "name": "ios swift",
+  "files": {
+   "Package.swift": "// swift\n",
+   "Sources/A.swift": "struct A {}\n"
+  },
+  "parts": "swift |  | ",
+  "standards": [],
+  "rules": []
+ },
+ {
+  "name": "c++",
+  "files": {
+   "CMakeLists.txt": "project(x)\n",
+   "a.cpp": "int main() {}\n"
+  },
+  "parts": " |  | ",
+  "standards": [],
+  "rules": []
+ },
+ {
+  "name": "react native",
+  "files": {
+   "package.json": "{\"dependencies\":{\"react-native\":\"1\",\"expo\":\"1\"}}",
+   "App.tsx": "export const A = 1;\n"
+  },
+  "parts": "javascript |  | .",
+  "standards": [
+   "frontend"
+  ],
+  "rules": [
+   "ui"
+  ]
+ },
+ {
+  "name": "full-stack next in a monorepo",
+  "files": {
+   "package.json": "{\"workspaces\":[\"apps/*\"]}",
+   "apps/web/package.json": "{\"dependencies\":{\"next\":\"1\"}}",
+   "apps/web/src/app/api/a/route.ts": "export const GET = 1;\n"
+  },
+  "parts": "javascript | apps/web | apps/web",
+  "standards": [
+   "backend",
+   "frontend",
+   "monorepo"
+  ],
+  "rules": [
+   "idempotency",
+   "ts",
+   "ui"
+  ]
+ },
+ {
+  "name": "next beside a separate api",
+  "files": {
+   "package.json": "{\"workspaces\":[\"apps/*\"],\"dependencies\":{\"next\":\"1\"}}",
+   "apps/api/package.json": "{\"dependencies\":{\"fastify\":\"1\"}}",
+   "apps/api/app/route.ts": "export const a = 1;\n"
+  },
+  "parts": "javascript | apps/api | .",
+  "standards": [
+   "backend",
+   "frontend",
+   "monorepo"
+  ],
+  "rules": [
+   "idempotency",
+   "ts",
+   "ui"
+  ]
+ },
+ {
+  "name": "next that only serves static files",
+  "files": {
+   "package.json": "{\"dependencies\":{\"next\":\"1\"}}",
+   "src/app/manifest.webmanifest/route.ts": "export const GET = 1;\n",
+   "src/app/sitemap.xml/route.ts": "export const GET = 1;\n"
+  },
+  "parts": "javascript |  | .",
+  "standards": [
+   "frontend"
+  ],
+  "rules": [
+   "ui"
+  ]
+ },
+ {
+  "name": "astro with a feed",
+  "files": {
+   "package.json": "{\"dependencies\":{\"astro\":\"1\"}}",
+   "src/pages/rss.xml.ts": "export const GET = 1;\n"
+  },
+  "parts": "javascript |  | .",
+  "standards": [
+   "frontend"
+  ],
+  "rules": []
+ },
+ {
+  "name": "astro with an api",
+  "files": {
+   "package.json": "{\"dependencies\":{\"astro\":\"1\"}}",
+   "src/pages/api/a.ts": "export const GET = 1;\n"
+  },
+  "parts": "javascript | . | .",
+  "standards": [
+   "backend",
+   "frontend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts"
+  ]
+ },
+ {
+  "name": "remix with a route action",
+  "files": {
+   "package.json": "{\"dependencies\":{\"@remix-run/react\":\"2\"}}",
+   "app/routes/x.tsx": "export async function action() { return null; }\n"
+  },
+  "parts": "javascript | . | .",
+  "standards": [
+   "backend",
+   "frontend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts",
+   "ui"
+  ]
+ },
+ {
+  "name": "react router with a loader",
+  "files": {
+   "package.json": "{\"dependencies\":{\"react\":\"19\",\"@react-router/node\":\"7\"}}",
+   "app/routes/x.tsx": "export const loader = async () => null;\n"
+  },
+  "parts": "javascript | . | .",
+  "standards": [
+   "backend",
+   "frontend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts",
+   "ui"
+  ]
+ },
+ {
+  "name": "remix pages only",
+  "files": {
+   "package.json": "{\"dependencies\":{\"@remix-run/react\":\"2\"}}",
+   "app/routes/x.tsx": "export const clientLoader = async () => null;\nexport default function X() { return null; }\n"
+  },
+  "parts": "javascript |  | .",
+  "standards": [
+   "frontend"
+  ],
+  "rules": [
+   "ui"
+  ]
+ },
+ {
+  "name": "react router on cloudflare",
+  "files": {
+   "package.json": "{\"dependencies\":{\"react\":\"19\",\"@react-router/cloudflare\":\"7\"}}",
+   "app/routes/x.tsx": "export async function loader() { return null; }\n"
+  },
+  "parts": "javascript | . | .",
+  "standards": [
+   "backend",
+   "frontend"
+  ],
+  "rules": [
+   "idempotency",
+   "ts",
+   "ui"
+  ]
+ }
+]

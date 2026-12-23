@@ -1,0 +1,102 @@
+package session
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"agent-standards/internal/hooks/hook"
+	"agent-standards/internal/source"
+	"agent-standards/internal/testing/hooktest"
+)
+
+func start(t *testing.T, root string) string {
+	t.Helper()
+	return hooktest.Ask(t, Start, hook.Claude, map[string]string{"cwd": root})
+}
+
+func TestProjectNotes(t *testing.T) {
+	t.Setenv("SKILLS_SOURCE", t.TempDir())
+	setUp := map[string]string{".skills/a": "x\n", "TASK.md": "x\n", "AGENTS.md": "x\n", "docs/AUDIT_BACKLOG.md": "x\n", ".gitignore": ".skills\n"}
+	with := func(name, body string) map[string]string {
+		files := map[string]string{name: body}
+		for key, value := range setUp {
+			if key != name {
+				files[key] = value
+			}
+		}
+		return files
+	}
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"ready", setUp, "Session start: read TASK.md first"},
+		{"half set up", map[string]string{"TASK.md": "x\n"}, "missing .skills, AGENTS.md, docs/AUDIT_BACKLOG.md"},
+		{"long task file", with("TASK.md", strings.Repeat("x\n", 41)), "TASK.md is over 40 lines"},
+		{"task file at the limit", with("TASK.md", strings.Repeat("x\n", 40)), "Session start"},
+		{"ignored memory", with(".gitignore", ".skills\nTASK.md\n"), "gitignored (TASK.md)"},
+	}
+	for _, item := range cases {
+		root := hooktest.Repo(t, item.files)
+		hooktest.Commit(t, root)
+		if got := start(t, root); !strings.Contains(got, item.want) {
+			t.Errorf("%s: %q", item.name, got)
+		}
+	}
+	root := hooktest.Repo(t, map[string]string{"main.go": "package main\n"})
+	if got := start(t, root); strings.Contains(got, "project") {
+		t.Errorf("a repository that never asked for the standards: %q", got)
+	}
+	root = hooktest.Repo(t, setUp)
+	hooktest.Commit(t, root)
+	hooktest.Put(t, root, "SPEC.md", "x\n")
+	if got := start(t, root); !strings.Contains(got, "Untracked project memory files (SPEC.md)") {
+		t.Errorf("untracked memory: %q", got)
+	}
+}
+
+func TestStaleProgramIsReported(t *testing.T) {
+	skills := hooktest.Repo(t, map[string]string{"agentic-engineering-standard/tools/main.go": "package main\n"})
+	t.Setenv("SKILLS_SOURCE", skills)
+	if got := start(t, skills); !strings.Contains(got, "the hook program") {
+		t.Errorf("an old program: %q", got)
+	}
+	current, err := source.Fingerprint(filepath.Join(skills, "agentic-engineering-standard/tools"))
+	hooktest.Must(t, err)
+	source.Built = current
+	defer func() { source.Built = "" }()
+	if got := start(t, skills); strings.Contains(got, "the hook program") {
+		t.Errorf("a current program: %q", got)
+	}
+}
+
+func TestBudgetWarnsOnceUntilCompaction(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	file := filepath.Join(t.TempDir(), "talk.jsonl")
+	long := `{"type":"assistant","message":{"content":[{"type":"text","text":"` + strings.Repeat("x", 500) + `"}]}}` + "\n"
+	ask := func() bool {
+		run := func(_ string, in io.Reader, out io.Writer) error { return Budget(400, in, out) }
+		return strings.Contains(hooktest.Ask(t, run, hook.Antigravity, map[string]string{"transcriptPath": file}), "Context budget notice")
+	}
+	hooktest.Must(t, os.WriteFile(file, []byte("{}\n"), 0o644))
+	if ask() {
+		t.Error("a short session must stay quiet")
+	}
+	hooktest.Must(t, os.WriteFile(file, []byte(long), 0o644))
+	if !ask() || ask() {
+		t.Error("a long session is warned exactly once")
+	}
+	boundary := `{"type":"system","subtype":"compact_boundary"}` + "\n"
+	hooktest.Must(t, os.WriteFile(file, []byte(long+boundary), 0o644))
+	if ask() {
+		t.Error("nothing to say right after a compaction")
+	}
+	hooktest.Must(t, os.WriteFile(file, []byte(long+boundary+long), 0o644))
+	if !ask() {
+		t.Error("a new warning is due after a compaction")
+	}
+}

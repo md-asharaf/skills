@@ -1,0 +1,29 @@
+package project_test
+
+import (
+	"path/filepath"
+	"testing"
+
+	"agent-standards/internal/project"
+	"agent-standards/internal/testing/hooktest"
+)
+
+func TestLevel(t *testing.T) {
+	for body, want := range map[string]string{`{"level":"light"}`: project.Light, `{"level":"loose"}`: project.Full, `{`: project.Full, `{}`: project.Full} {
+		root := hooktest.Repo(t, map[string]string{project.SettingsFile: body})
+		if got := project.Level(root); got != want {
+			t.Errorf("%s gave %s", body, got)
+		}
+	}
+	root := hooktest.Repo(t, map[string]string{project.LocalFile: `{"level":"client"}`, "a": "x"})
+	hooktest.Commit(t, root)
+	if got := project.Level(root); got != project.Client {
+		t.Errorf("the local settings file gave %s", got)
+	}
+	tree := filepath.Join(t.TempDir(), "tree")
+	hooktest.Git(t, root, "worktree", "add", "-q", tree)
+	hooktest.Git(t, tree, "rm", "-q", "-f", project.LocalFile)
+	if got := project.Level(tree); got != project.Client {
+		t.Errorf("a worktree must follow the main folder, got %s", got)
+	}
+}

@@ -2,7 +2,7 @@
 title: Fast Feedback, Scope Guardrails, Stop-and-Ask, and Safety
 impact: CRITICAL
 sections: "§4, §5"
-enforced_by: hooks/guard.py + managed-settings.json + hooks/post-edit-check.py + hooks/stop-check.py
+enforced_by: agent-standards guard, post-edit and stop + managed-settings.json
 ---
 
 ## Fast-Feedback, Scope Guardrails & Safety
@@ -29,7 +29,7 @@ Pause, state the dilemma + options + trade-offs + one recommendation, and ask th
 - Never modify gate scripts, hooks, lint/type rules, CI workflows, allowlists, or `.env` files unless explicitly instructed (show diff first).
 - Check `git diff --stat` before committing; revert unrelated churn.
 - Remove temporary worktrees (`git worktree remove --force`), test containers (`docker rm -f`), caches, and scratch files before finishing.
-- After verifying and committing a step, immediately start the next queued step in `TASK.md` unless blocked by §5.1, §5.3, credentials, or migrations.
+- After verifying and committing a step, immediately start the next queued step in `TASK.md` unless blocked by §5.1, §5.3, credentials, or migrations. Write the context-reset line only when you stop.
 
 ### Banned Destructive Actions (§5.3)
 Never execute without explicit user instruction:

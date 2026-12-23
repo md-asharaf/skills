@@ -1,0 +1,150 @@
+{{define "agents-light" -}}
+# AGENTS.md
+
+Single entry point for every agent and contributor in this small project.
+
+- Follow `.skills/agentic-engineering-standard/HARD-RULES.md`. This project has no `SPEC.md`, `TASK.md` or `docs/` unless they are added later, so skip the rules about them.
+- Review diffs against `.skills/agentic-engineering-standard/enforcement/REVIEW.md` before commit.
+
+## Commands
+- Run: <fill in>
+- Checks and tests: <fill in>
+{{end}}
+{{define "agents-full" -}}
+# AGENTS.md
+
+Single entry point for every agent and contributor. Read once per session, then only the atomic `rules/*.md` slices it points to.
+
+## 1. Sources of truth (highest first)
+1. `SPEC.md`: the product and system specification. Wins every conflict.
+2. This file and `.skills/` (agentic, backend, frontend, monorepo standards).
+3. Existing code: a pattern source only where it follows 1 and 2; code that breaks them is a defect, never a pattern.
+
+Live state is `TASK.md`; at session start, read `TASK.md` first and inspect `docs/AUDIT_BACKLOG.md`, `docs/BACKLOG.md`, and `docs/DECISIONS.md` as needed.
+
+Every agent follows `.skills/agentic-engineering-standard/HARD-RULES.md` and reviews diffs against `.skills/agentic-engineering-standard/enforcement/REVIEW.md` before commit.
+
+## 2. Project commands
+- Format and lint: <fill in>
+- Typecheck: <fill in>
+- Tests: <fill in>
+- Pre-commit gate: <fill in>
+
+## 3. Patterns to copy
+| The change needs | Copy this file |
+| :--- | :--- |
+{{if .Servers}}| Vertical slice (controller + service + repo + tests) | <fill in> |
+| Set-based query & transaction | <fill in> |
+| Job handler / outbox | <fill in> |
+| Typed DomainException & error envelope | <fill in> |
+{{end}}{{if .UIs}}| Screen with 5 async view states | <fill in> |
+| Shared UI primitive & design tokens | <fill in> |
+{{end}}{{if not (or .Servers .UIs)}}| <fill in as the project grows> | |
+{{end}}
+## 4. Stop and ask
+Destructive data or schema actions, public contract changes, new dependencies or infrastructure, conflicting rules, gates that cannot both pass.
+
+## 5. Memory
+`TASK.md` (hot, <= 40 lines; aim for 30), `docs/BACKLOG.md`, `docs/AUDIT_BACKLOG.md`, `docs/DECISIONS.md`, `docs/designs/`, `docs/reports/`, `docs/archive/COMPLETED_YYYY_MM.md` (`agentic-engineering-standard/rules/process-git-memory.md`).
+{{end}}
+{{define "claude" -}}
+@AGENTS.md
+
+# Claude Code in this repository
+
+Rules: `AGENTS.md`, `SPEC.md` and `.skills/` rule packs. Enforcement: `.skills/agentic-engineering-standard/enforcement/README.md`.
+{{end}}
+{{define "gemini" -}}
+@AGENTS.md
+@.skills/agentic-engineering-standard/HARD-RULES.md
+
+Read the matching index & atomic `rules/*.md` files before editing (never inline-expand full manuals with `@`):
+{{if .Servers}}- Server code: `.skills/backend-engineering-standard/SKILL.md`
+{{end}}{{if .UIs}}- UI code: `.skills/frontend-engineering-standard/SKILL.md`
+{{end}}{{if .Workspace}}- Monorepo layout: `.skills/monorepo-engineering-standard/SKILL.md`
+{{end}}- Before commit: `.skills/agentic-engineering-standard/enforcement/REVIEW.md`
+{{end}}
+{{define "pointer" -}}
+Read and follow AGENTS.md and .skills/agentic-engineering-standard/HARD-RULES.md before any change.{{if .Servers}} Server code also follows .skills/backend-engineering-standard/SKILL.md.{{end}}{{if .UIs}} UI code follows .skills/frontend-engineering-standard/SKILL.md.{{end}}{{if .Workspace}} Monorepo layout follows .skills/monorepo-engineering-standard/SKILL.md.{{end}} Read matching rules/*.md files before the first edit. Before committing, review the diff against .skills/agentic-engineering-standard/enforcement/REVIEW.md. Never push; the owner pushes.
+{{end}}
+{{define "cursor" -}}
+---
+description: Owner standards for every change
+alwaysApply: true
+---
+Read and follow AGENTS.md and .skills/agentic-engineering-standard/HARD-RULES.md before any change.{{if .Servers}} Server code also follows .skills/backend-engineering-standard/SKILL.md.{{end}}{{if .UIs}} UI code follows .skills/frontend-engineering-standard/SKILL.md.{{end}}{{if .Workspace}} Monorepo layout follows .skills/monorepo-engineering-standard/SKILL.md.{{end}} Read matching rules/*.md files before the first edit. Before committing, review the diff against .skills/agentic-engineering-standard/enforcement/REVIEW.md. Never push; the owner pushes.
+{{end}}
+{{define "task" -}}
+# Active Task State
+
+**Last Updated:** {{.Today}}
+
+## 1. Goal
+<one line, from SPEC.md>
+
+## 2. Active Task
+- [ ] <step>
+
+## 3. Queued Tasks
+- Full backlog: `docs/BACKLOG.md`
+- Open items: `docs/AUDIT_BACKLOG.md`
+
+## 4. Waiting on User / Blockers
+- None.
+{{end}}
+{{define "spec" -}}
+# System Specification
+
+**Version:** 0.1.0 ({{.Today}})
+
+## 1. Product overview
+- Problem, users, core workflows
+
+## 2. Architecture invariants
+- Runtime and language
+- Data persistence and transaction rules
+- Public API contract and error envelope
+{{end}}
+{{define "docs" -}}
+# Project knowledge base
+
+`BACKLOG.md` features and roadmap, `AUDIT_BACKLOG.md` open items, `DECISIONS.md` decisions, `designs/` blueprints, `reports/` point-in-time audits, `archive/` completed work by month.
+{{end}}
+{{define "backlog" -}}
+# Product Backlog & Roadmap
+
+## 1. Scheduled Phases
+| Phase | Target | Scope | Design Doc |
+| :--- | :--- | :--- | :--- |
+
+## 2. Queued Features
+
+## 3. Parked Ideas
+{{end}}
+{{define "audit" -}}
+# Audit Backlog
+
+| ID | Type | Date | Source | Where | Summary |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+
+## Counts
+- FIX: 0 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 0
+{{end}}
+{{define "decisions" -}}
+# Architecture Decision Records (ADRs)
+
+## ADR-001: Agent rules and enforcement layers ({{.Today}})
+- **Context:** Agents skip written rules unless something outside them checks.
+- **Decision:** Follow `.skills` standards; enforce through managed settings, directory pointers, project gates, CI and owner review before push.
+- **Rejected:** Rules in documents only.
+- **Status:** Approved
+{{end}}
+{{define "archive" -}}
+# Completed Tasks — {{.Month}}
+
+## 1. Completed Milestones & Commits
+
+## 2. Closed Audit Items
+| ID | Closed | Outcome | Commit | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+{{end}}

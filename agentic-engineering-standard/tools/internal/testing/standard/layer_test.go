@@ -1,0 +1,112 @@
+package standard
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"agent-standards/internal/testing/hooktest"
+)
+
+const (
+	firstSettings = "{\"first\": true}\n"
+	lastStep      = 22
+	fakeSudo      = `#!/bin/sh
+count=$(cat "$COUNT_FILE" 2>/dev/null || echo 0)
+count=$((count + 1))
+echo "$count" > "$COUNT_FILE"
+[ "$count" != "${FAIL_AT:-0}" ] || exit 1
+exec "$@"
+`
+)
+
+func newLayer(t *testing.T) string {
+	t.Helper()
+	folder := filepath.Join(t.TempDir(), "layer folder")
+	hooktest.Put(t, folder, "managed-settings.json", firstSettings)
+	hooktest.Put(t, folder, "hooks/guard.py", "first\n")
+	hooktest.Put(t, folder, "guard.off", "")
+	return folder
+}
+
+func layer(t *testing.T, folder, word string, failAt int) (int, string) {
+	t.Helper()
+	tools := t.TempDir()
+	hooktest.Put(t, tools, "sudo", fakeSudo)
+	hooktest.Must(t, os.Chmod(filepath.Join(tools, "sudo"), 0o755))
+	command := exec.Command("bash", standard+"scripts/managed-layer.sh", word)
+	command.Env = append(os.Environ(), "AGENT_MANAGED_DIR="+folder, "PATH="+tools+":"+os.Getenv("PATH"), "COUNT_FILE="+filepath.Join(tools, "count"), fmt.Sprintf("FAIL_AT=%d", failAt))
+	output, _ := command.CombinedOutput()
+	return command.ProcessState.ExitCode(), string(output)
+}
+
+func state(folder string) string {
+	settings, err := os.ReadFile(filepath.Join(folder, "managed-settings.json"))
+	_, programErr := os.Stat(filepath.Join(folder, "bin/agent-standards"))
+	_, guardErr := os.Stat(filepath.Join(folder, "hooks/guard.py"))
+	switch {
+	case err != nil && programErr != nil && guardErr != nil:
+		return "none"
+	case err == nil && string(settings) == firstSettings && guardErr == nil:
+		return "first"
+	case err == nil && string(settings) != firstSettings && programErr == nil:
+		return "current"
+	}
+	return "half"
+}
+
+func TestLayerSteps(t *testing.T) {
+	t.Parallel()
+	folder := newLayer(t)
+	for _, step := range []struct {
+		word string
+		code int
+		want string
+	}{{"install", 0, "current"}, {"install", 0, "current"}, {"rollback", 0, "first"}, {"rollback", 0, "current"}, {"remove", 0, "none"}, {"remove", 0, "none"}, {"rollback", 0, "current"}, {"nonsense", 2, "current"}} {
+		code, output := layer(t, folder, step.word, 0)
+		if _, err := os.Stat(filepath.Join(folder, "guard.off")); code != step.code || state(folder) != step.want || err != nil {
+			t.Fatalf("%s: exit %d, %s, wanted %s: %s", step.word, code, state(folder), step.want, output)
+		}
+	}
+	hooktest.Put(t, folder, "hooks/guard.py", "old\n")
+	hooktest.Put(t, folder, "bin/agent-standards", "outdated\n")
+	if code, output := layer(t, folder, "install", 0); code != 0 || state(folder) != "current" {
+		t.Fatalf("an update must work: %s", output)
+	}
+	if _, err := os.Stat(filepath.Join(folder, "hooks")); err == nil {
+		t.Error("an update must drop the old hooks folder")
+	}
+	hooktest.Must(t, os.Rename(folder+".previous", folder+".discard"))
+	if code, output := layer(t, folder, "rollback", 0); code != 0 || state(folder) == "half" {
+		t.Errorf("rollback must recover what a stopped run left over: %s", output)
+	}
+	missing := filepath.Join(t.TempDir(), "layer")
+	if code, output := layer(t, missing, "install", 0); code != 0 || state(missing) != "current" {
+		t.Errorf("a clean machine: %s", output)
+	}
+}
+
+func TestStoppedInstallKeepsAWholeLayer(t *testing.T) {
+	for step := 1; step <= lastStep; step++ {
+		t.Run(fmt.Sprint(step), func(t *testing.T) {
+			t.Parallel()
+			folder := newLayer(t)
+			layer(t, folder, "install", step)
+			if state(folder) != "first" && state(folder) != "current" {
+				t.Fatalf("install left %s", state(folder))
+			}
+			layer(t, folder, "install", 0)
+			if _, output := layer(t, folder, "rollback", 0); state(folder) != "first" {
+				t.Fatalf("the first version is lost: %s", output)
+			}
+			layer(t, folder, "rollback", 0)
+			layer(t, folder, "rollback", step)
+			stopped := state(folder)
+			if code, output := layer(t, folder, "rollback", 0); code != 0 || stopped == state(folder) || stopped == "half" || state(folder) == "half" {
+				t.Errorf("rollback after a stop: %s, %s: %s", stopped, state(folder), output)
+			}
+		})
+	}
+}

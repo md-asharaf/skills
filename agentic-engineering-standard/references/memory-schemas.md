@@ -1,6 +1,6 @@
 # Memory & Documentation Templates (`agentic-engineering-standard/rules/process-git-memory.md`)
 
-Reference templates for `TASK.md` and `docs/`. Enforced programmatically by `scripts/check-rules.py`.
+Reference templates for `TASK.md` and `docs/`. Enforced programmatically by `agent-standards check`.
 
 ## `TASK.md` (`<= 40` lines, aim for 30)
 

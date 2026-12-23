@@ -17,7 +17,7 @@ enforced_by: semgrep (idempotency-key-needs-boundary) + integration tests + boot
 - Prefix versioned APIs (e.g. `/api/v1`) and partition by surface (`/public`, `/app` or `/me`, `/admin`, `/webhooks`). Breaking contract changes require a new version prefix, not silent in-place mutation.
 
 ### Tiered Rate Limiting (§5.4)
-- Enforce Redis-backed rate limits per surface: strict burst/sliding limits on auth routes, site-key/IP quotas on public routes (refunding cache hits where specified), and caps on uploads/bulk mutations.
+- Rate-limit the surfaces that need it (login, public, upload and bulk routes), with a shared store such as Redis only when more than one instance runs: strict burst/sliding limits on auth routes, site-key/IP quotas on public routes (refunding cache hits where specified), and caps on uploads/bulk mutations.
 
 ### Payload Caps (`413`, §5.5)
 - Enforce explicit body, rich-text, and bulk-array caps before full parsing, rejecting oversized payloads immediately with `413 PAYLOAD_TOO_LARGE`.

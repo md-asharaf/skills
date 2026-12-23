@@ -1,0 +1,429 @@
+[
+ {
+  "name": "for loop repository call",
+  "file": "src/a.service.ts",
+  "body": "async function f() {\n  for (const id of ids) {\n    await this.repo.find(id);\n  }\n}\n",
+  "wants": [
+   "3:ts-no-await-db-in-loop"
+  ]
+ },
+ {
+  "name": "while loop repository call",
+  "file": "src/b.service.ts",
+  "body": "async function f() {\n  while (ids.length) {\n    await this.ordersRepository.find(ids.pop());\n  }\n}\n",
+  "wants": [
+   "3:ts-no-await-db-in-loop"
+  ]
+ },
+ {
+  "name": "do while query",
+  "file": "src/c.service.ts",
+  "body": "async function f() {\n  do {\n    await db.query(sql);\n  } while (more);\n}\n",
+  "wants": [
+   "3:ts-no-await-db-in-loop"
+  ]
+ },
+ {
+  "name": "promise all with async map",
+  "file": "src/d.service.ts",
+  "body": "async function f() {\n  await Promise.all(ids.map(async (id) => {\n    await this.repo.find(id);\n  }));\n}\n",
+  "wants": [
+   "2:ts-no-await-db-in-loop"
+  ]
+ },
+ {
+  "name": "promise all with short map",
+  "file": "src/e.service.ts",
+  "body": "async function f() {\n  await Promise.all(ids.map((id) => this.repo.find(id)));\n  await Promise.all(ids.map(async (id) => this.repo.find(id)));\n}\n",
+  "wants": [
+   "2:ts-no-await-db-in-loop",
+   "3:ts-no-await-db-in-loop"
+  ]
+ },
+ {
+  "name": "orm model call in loop",
+  "file": "src/f.service.ts",
+  "body": "async function f() {\n  for (const id of ids) {\n    await prisma.user.findUnique({ where: { id } });\n  }\n}\n",
+  "wants": [
+   "3:ts-no-await-db-in-loop"
+  ]
+ },
+ {
+  "name": "non-database await in loop allowed",
+  "file": "src/g.service.ts",
+  "body": "async function f() {\n  for (const id of ids) {\n    await this.clock.sleep(10);\n  }\n  const names = rows.map((row) => row.name.trim());\n}\n",
+  "wants": []
+ },
+ {
+  "name": "repository with another name in loop",
+  "file": "src/o.service.ts",
+  "body": "async function f() {\n  for (const id of ids) {\n    await this.records.find(id);\n    await transaction.select(id);\n  }\n}\n",
+  "wants": [
+   "3:ts-no-await-db-in-loop",
+   "4:ts-no-await-db-in-loop"
+  ]
+ },
+ {
+  "name": "mapping rows of one query allowed",
+  "file": "src/p.service.ts",
+  "body": "async function f() {\n  const roles = (await this.repository.list(id)).map((role) => ({ key: role.key }));\n  const rows = await this.db.query(sql);\n  return rows.map((row) => textOf(row.id));\n}\nasync function g() {\n  return (await this.repository.list(id)).map((role) => {\n    return textOf(role);\n  });\n}\n",
+  "wants": []
+ },
+ {
+  "name": "imported and static row mappers allowed",
+  "file": "src/q.service.ts",
+  "body": "import { textOf } from './rows.repository';\nfunction f(rows: Row[]) {\n  return [rows.map((row) => textOf(row.id)), rows.map((row) => OrdersRepository.toRow(row))];\n}\n",
+  "wants": []
+ },
+ {
+  "name": "chat context reply in loop allowed",
+  "file": "src/v.service.ts",
+  "body": "async function f() {\n  while (running) {\n    await ctx.reply('x');\n    await this.restore.pause();\n  }\n}\n",
+  "wants": []
+ },
+ {
+  "name": "camel case and nested database names in loop",
+  "file": "src/w.service.ts",
+  "body": "async function f() {\n  while (running) {\n    await userRepo.find(id);\n    await this.mainDb.find(id);\n    await tx.insert(row);\n  }\n}\n",
+  "wants": [
+   "3:ts-no-await-db-in-loop",
+   "4:ts-no-await-db-in-loop",
+   "5:ts-no-await-db-in-loop"
+  ]
+ },
+ {
+  "name": "worker wait loop allowed",
+  "file": "src/r.service.ts",
+  "body": "async function f() {\n  while (running) {\n    await this.pause();\n    await this.metrics.flush();\n  }\n}\n",
+  "wants": []
+ },
+ {
+  "name": "other awaited calls in for loop allowed",
+  "file": "src/x1.service.ts",
+  "body": "async function f() {\n  for (const item of items) {\n    await this.mailer.send(item);\n    await sleep.until(item.at);\n    await this.queue.add(item);\n    await reader.read();\n  }\n}\n",
+  "wants": []
+ },
+ {
+  "name": "prisma unsafe query with a value",
+  "file": "src/x2.ts",
+  "body": "async function f() {\n  await prisma.$queryRawUnsafe(`select * from a where id = ${id}`);\n  await prisma.$executeRawUnsafe('delete from a where id = ' + id);\n  await prisma.$queryRawUnsafe('select 1');\n  await prisma.$queryRaw`select * from a where id = ${id}`;\n}\n",
+  "wants": [
+   "2:ts-no-sql-string-interpolation",
+   "3:ts-no-sql-string-interpolation"
+  ]
+ },
+ {
+  "name": "python formatted sql",
+  "file": "src/x3.py",
+  "body": "def f(cursor, a):\n    cursor.execute('select * from t where a = %s' % a)\n    cursor.execute('select * from t where a = {}'.format(a))\n    cursor.execute('select * from t where a = ' + a)\n    cursor.execute('select * from t where a = %s', (a,))\n",
+  "wants": [
+   "2:py-sql-fstring-injection",
+   "3:py-sql-fstring-injection",
+   "4:py-sql-fstring-injection"
+  ]
+ },
+ {
+  "name": "go client without a timeout",
+  "file": "src/x4.go",
+  "body": "package a\n\nfunc f() {\n\tone := http.Client{}\n\ttwo := &http.Client{Transport: t}\n\tthree := http.Client{Timeout: time.Second}\n\tfour := &http.Client{Transport: t, Timeout: time.Second}\n\thttp.DefaultClient.Do(r)\n}\n",
+  "wants": [
+   "4:go-no-default-http-client",
+   "5:go-no-default-http-client",
+   "8:go-no-default-http-client"
+  ]
+ },
+ {
+  "name": "one batched call allowed",
+  "file": "src/h.service.ts",
+  "body": "async function f() {\n  return await this.repo.findMany(ids.map((id) => id.trim()));\n}\n",
+  "wants": []
+ },
+ {
+  "name": "network calls in transaction",
+  "file": "src/i.ts",
+  "body": "async function f() {\n  await this.repo.transaction(async (tx) => {\n    await axios.put(url, body);\n    await this.stripe.charges.create(input);\n    await fetch(url);\n    await axios(options);\n  });\n}\n",
+  "wants": [
+   "3:ts-no-network-in-transaction",
+   "4:ts-no-network-in-transaction",
+   "5:ts-no-network-in-transaction",
+   "6:ts-no-network-in-transaction"
+  ]
+ },
+ {
+  "name": "network call in prisma transaction",
+  "file": "src/j.ts",
+  "body": "async function f() {\n  await prisma.$transaction(async (tx) => {\n    await stripe.refunds.create(input);\n  });\n}\n",
+  "wants": [
+   "3:ts-no-network-in-transaction"
+  ]
+ },
+ {
+  "name": "database work in transaction allowed",
+  "file": "src/k.ts",
+  "body": "async function f() {\n  await this.repo.transaction(async (tx) => {\n    await this.orders.markPaid(tx, id);\n    await this.outbox.insert(tx, event);\n  });\n  await axios.put(url, body);\n}\n",
+  "wants": []
+ },
+ {
+  "name": "generic and framework errors in service",
+  "file": "src/l.service.ts",
+  "body": "function f() {\n  if (a) throw new Error('x');\n  if (b) throw new TypeError('x');\n  if (c) throw new HttpException('x', 400);\n  if (d) throw new NotFoundException('x');\n  throw 'x';\n}\n",
+  "wants": [
+   "2:ts-no-generic-error-throw-in-service",
+   "3:ts-no-generic-error-throw-in-service",
+   "4:ts-no-generic-error-throw-in-service",
+   "5:ts-no-generic-error-throw-in-service",
+   "6:ts-no-generic-error-throw-in-service"
+  ]
+ },
+ {
+  "name": "domain errors in service allowed",
+  "file": "src/m.service.ts",
+  "body": "function f() {\n  if (a) throw new NotFoundDomainException('ORDER_NOT_FOUND');\n  throw new InvariantViolationException('x');\n}\n",
+  "wants": []
+ },
+ {
+  "name": "every process env read",
+  "file": "src/n.ts",
+  "body": "export const a = process.env.DB_URL;\nexport const b = process.env['DB_URL'];\nexport const { DB_URL } = process.env;\n",
+  "wants": [
+   "1:ts-no-process-env-outside-config",
+   "2:ts-no-process-env-outside-config",
+   "3:ts-no-process-env-outside-config"
+  ]
+ },
+ {
+  "name": "process env passed to a config loader allowed",
+  "file": "src/cli.ts",
+  "body": "const config = loadConfig(process.env);\n",
+  "wants": []
+ },
+ {
+  "name": "process env in config allowed",
+  "file": "src/config/env.ts",
+  "body": "export const a = process.env.DB_URL;\n",
+  "wants": []
+ },
+ {
+  "name": "provider calls in service",
+  "file": "src/s.service.ts",
+  "body": "async function f() {\n  await fetch('https://api.example.com');\n  await axios.post(url, body);\n  const client = new Stripe(key);\n}\n",
+  "wants": [
+   "2:ts-no-direct-provider-call",
+   "3:ts-no-direct-provider-call",
+   "4:ts-no-direct-provider-call"
+  ]
+ },
+ {
+  "name": "provider call in controller",
+  "file": "src/s.controller.ts",
+  "body": "async function f() {\n  return fetch('https://api.example.com');\n}\n",
+  "wants": [
+   "2:ts-no-direct-provider-call"
+  ]
+ },
+ {
+  "name": "port call in service allowed",
+  "file": "src/t.service.ts",
+  "body": "async function f() {\n  return this.payments.authorize(input);\n}\n",
+  "wants": []
+ },
+ {
+  "name": "provider call in adapter allowed",
+  "file": "src/stripe.adapter.ts",
+  "body": "async function f() {\n  const client = new Stripe(key);\n  return fetch('https://api.example.com');\n}\n",
+  "wants": []
+ },
+ {
+  "name": "outbound http adapter in infrastructure allowed",
+  "file": "src/infrastructure/http/provider-http.service.ts",
+  "body": "async function f() {\n  return fetch(url, init);\n}\n",
+  "wants": []
+ },
+ {
+  "name": "idempotency key unique without boundary",
+  "file": "db/001.sql",
+  "body": "CREATE TABLE a (idempotency_key text UNIQUE);\nCREATE UNIQUE INDEX i ON a (idempotency_key);\nALTER TABLE a ADD CONSTRAINT u UNIQUE (idempotency_key);\nCREATE TABLE b (\n  idempotency_key text NOT NULL PRIMARY KEY\n);\n",
+  "wants": [
+   "1:idempotency-key-needs-boundary",
+   "2:idempotency-key-needs-boundary",
+   "3:idempotency-key-needs-boundary",
+   "5:idempotency-key-needs-boundary"
+  ]
+ },
+ {
+  "name": "idempotency key unique with boundary allowed",
+  "file": "db/002.sql",
+  "body": "CREATE TABLE a (idempotency_key text NOT NULL, project_id uuid UNIQUE);\nCREATE UNIQUE INDEX i ON a (project_id, route, idempotency_key);\nCREATE INDEX j ON a (idempotency_key);\n",
+  "wants": []
+ },
+ {
+  "name": "drizzle idempotency key unique",
+  "file": "src/schema.ts",
+  "body": "export const t = pgTable('t', {\n  key: text('idempotency_key').notNull().unique(),\n  other: text('idempotency_key').notNull(),\n});\n",
+  "wants": [
+   "2:idempotency-key-needs-boundary"
+  ]
+ },
+ {
+  "name": "drizzle key with options unique",
+  "file": "src/schema2.ts",
+  "body": "const a = { key: varchar('idempotency_key', { length: 255 }).notNull().unique() };\n",
+  "wants": [
+   "1:idempotency-key-needs-boundary"
+  ]
+ },
+ {
+  "name": "character varying key unique",
+  "file": "db/003.sql",
+  "body": "CREATE TABLE a (idempotency_key character varying(255) NOT NULL UNIQUE);\n",
+  "wants": [
+   "1:idempotency-key-needs-boundary"
+  ]
+ },
+ {
+  "name": "axios helper allowed and global fetch caught",
+  "file": "src/x.service.ts",
+  "body": "async function f() {\n  if (axios.isAxiosError(e)) return;\n  await globalThis.fetch('https://api.example.com');\n}\n",
+  "wants": [
+   "3:ts-no-direct-provider-call"
+  ]
+ },
+ {
+  "name": "prisma idempotency key unique",
+  "file": "prisma/schema.prisma",
+  "body": "model A {\n  idempotencyKey String @unique\n  idempotency_key String @db.VarChar(255) @unique\n}\nmodel B {\n  idempotencyKey String @id\n}\nmodel C {\n  idempotencyKey String\n  @@unique([idempotencyKey])\n}\n",
+  "wants": [
+   "2:idempotency-key-needs-boundary",
+   "3:idempotency-key-needs-boundary",
+   "6:idempotency-key-needs-boundary",
+   "10:idempotency-key-needs-boundary"
+  ]
+ },
+ {
+  "name": "prisma idempotency key with boundary allowed",
+  "file": "prisma/other.prisma",
+  "body": "model A {\n  idempotencyKey String\n  projectId String @unique\n  @@unique([projectId, route, idempotencyKey])\n  @@index([idempotencyKey])\n}\n",
+  "wants": []
+ },
+ {
+  "name": "drizzle unique index on key alone",
+  "file": "src/schema3.ts",
+  "body": "const a = uniqueIndex('a').on(t.idempotencyKey);\nconst b = unique().on(table.idempotencyKey);\nconst c = uniqueIndex('c').on(t.projectId, t.route, t.idempotencyKey);\nconst d = index('d').on(t.idempotencyKey);\n",
+  "wants": [
+   "1:idempotency-key-needs-boundary",
+   "2:idempotency-key-needs-boundary"
+  ]
+ },
+ {
+  "name": "raw fetch of supplied url object",
+  "file": "src/url.adapter.ts",
+  "body": "async function f() {\n  await fetch(webhook.url, options);\n  await axios.post(this.webhook.url, body);\n  await fetch(input.callback.url);\n}\n",
+  "wants": [
+   "2:ts-no-raw-fetch-of-supplied-url",
+   "3:ts-no-raw-fetch-of-supplied-url",
+   "4:ts-no-raw-fetch-of-supplied-url"
+  ]
+ },
+ {
+  "name": "configured url allowed",
+  "file": "src/cfg.adapter.ts",
+  "body": "async function f() {\n  await fetch(config.slack.webhookUrl);\n  await fetch(this.config.webhook.url);\n  await fetch(env.webhookUrl);\n  await fetch(request.url);\n}\n",
+  "wants": []
+ },
+ {
+  "name": "admin backend provider call caught",
+  "file": "apps/admin/src/pay.service.ts",
+  "body": "async function f() {\n  const client = new Stripe(key);\n  return fetch('https://api.example.com');\n}\n",
+  "wants": [
+   "2:ts-no-direct-provider-call",
+   "3:ts-no-direct-provider-call"
+  ]
+ },
+ {
+  "name": "same origin path constant allowed",
+  "file": "apps/shop/src/services/path.service.ts",
+  "body": "const PATH = '/api/x';\nasync function f() {\n  return fetch(PATH);\n}\n",
+  "wants": []
+ },
+ {
+  "name": "optional config and same origin constant url allowed",
+  "file": "src/opt.adapter.ts",
+  "body": "const webhookUrl = '/api/hook';\nasync function f() {\n  await fetch(config?.webhookUrl);\n  await fetch(this.config!.webhookUrl);\n  await fetch(webhookUrl);\n}\n",
+  "wants": []
+ },
+ {
+  "name": "drizzle ordered unique index",
+  "file": "src/schema5.ts",
+  "body": "const a = uniqueIndex('a').on(t.idempotencyKey.asc());\n",
+  "wants": [
+   "1:idempotency-key-needs-boundary"
+  ]
+ },
+ {
+  "name": "customer stored url caught",
+  "file": "src/stored.adapter.ts",
+  "body": "async function f() {\n  await fetch(settings.webhookUrl);\n  await fetch(integrationConfig.webhookUrl);\n  await fetch(this.projectConfig.webhook.url);\n  await fetch(webhook?.url);\n  await fetch(webhook!.url);\n  await fetch(hook?.webhookUrl);\n}\n",
+  "wants": [
+   "2:ts-no-raw-fetch-of-supplied-url",
+   "3:ts-no-raw-fetch-of-supplied-url",
+   "4:ts-no-raw-fetch-of-supplied-url",
+   "5:ts-no-raw-fetch-of-supplied-url",
+   "6:ts-no-raw-fetch-of-supplied-url",
+   "7:ts-no-raw-fetch-of-supplied-url"
+  ]
+ },
+ {
+  "name": "drizzle formatted and using unique index",
+  "file": "src/schema4.ts",
+  "body": "const a = uniqueIndex('a').on(\n  t.idempotencyKey,\n);\nconst b = uniqueIndex('b').using('btree', t.idempotencyKey);\nconst c = uniqueIndex('c').using('btree', t.projectId, t.idempotencyKey);\n",
+  "wants": [
+   "1:idempotency-key-needs-boundary",
+   "4:idempotency-key-needs-boundary"
+  ]
+ },
+ {
+  "name": "same origin fetch in service allowed",
+  "file": "apps/shop/src/services/auth.service.ts",
+  "body": "async function f() {\n  await fetch('/api/login', options);\n  await fetch(`/api/users/${id}`);\n  return window.fetch('/x');\n}\n",
+  "wants": []
+ },
+ {
+  "name": "backend app service fetch caught",
+  "file": "apps/api/src/services/pay.service.ts",
+  "body": "async function f() {\n  await fetch(`${base}/pay`);\n  return globalThis.fetch('https://api.example.com');\n}\n",
+  "wants": [
+   "2:ts-no-direct-provider-call",
+   "3:ts-no-direct-provider-call"
+  ]
+ },
+ {
+  "name": "raw fetch of supplied url",
+  "file": "src/sender.adapter.ts",
+  "body": "async function f() {\n  await fetch(hook.webhookUrl, options);\n  await axios.get(callbackUrl);\n  await axios.post(input.targetUrl, body);\n}\n",
+  "wants": [
+   "2:ts-no-raw-fetch-of-supplied-url",
+   "3:ts-no-raw-fetch-of-supplied-url",
+   "4:ts-no-raw-fetch-of-supplied-url"
+  ]
+ },
+ {
+  "name": "checked client and fixed url allowed",
+  "file": "src/u.adapter.ts",
+  "body": "async function f() {\n  await this.safeHttp.post(hook.webhookUrl, body);\n  await fetch(`${config.baseUrl}/status`);\n}\n",
+  "wants": []
+ },
+ {
+  "name": "browser fetch of image url allowed",
+  "file": "apps/web/src/u.ts",
+  "body": "async function f() {\n  await fetch(image.sourceUrl);\n}\n",
+  "wants": []
+ },
+ {
+  "name": "raw control outside ui package",
+  "file": "src/view.tsx",
+  "body": "export const V = () => <button type=\"button\">Go</button>;\n",
+  "wants": [
+   "1:ui-prefer-shared-controls"
+  ]
+ }
+]

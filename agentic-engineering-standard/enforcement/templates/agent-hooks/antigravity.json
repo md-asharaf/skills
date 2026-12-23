@@ -1,0 +1,59 @@
+{
+  "agentic-engineering-standard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" guard --cli=antigravity; fi'",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "run_command|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" inspection-log --cli=antigravity; fi'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" post-edit --cli=antigravity; fi'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" stop --cli=antigravity; fi'",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" context-budget --cli=antigravity; fi'",
+        "timeout": 5
+      }
+    ],
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" session-check --cli=antigravity; fi'",
+        "timeout": 10
+      }
+    ]
+  }
+}

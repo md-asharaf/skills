@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+command -v go >/dev/null || { echo "Go is required (https://go.dev/dl). Install it and run again." >&2; exit 1; }
+SCRIPTS="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+export SKILLS_SOURCE="${SKILLS_SOURCE:-$(cd "$SCRIPTS/../.." && pwd)}"
+PROGRAM="${XDG_CACHE_HOME:-$HOME/.cache}/agentic-standards/agent-standards"
+go build -C "$SCRIPTS/../tools" -o "$PROGRAM" ./cmd/agent-standards
+exec "$PROGRAM" "$@"

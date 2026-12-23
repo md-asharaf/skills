@@ -2,7 +2,7 @@
 title: Visual Screenshot Verification and Frontend Testing Contracts
 impact: HIGH
 sections: "§8, §9, §9.1, §9.2"
-enforced_by: Playwright / Flutter golden tests + Testing Library role/keyboard tests + check-rules.py (--require-tests)
+enforced_by: Playwright / Flutter golden tests + Testing Library role/keyboard tests + agent-standards check (--require-tests)
 ---
 
 ## Visual Verification & Frontend Testing

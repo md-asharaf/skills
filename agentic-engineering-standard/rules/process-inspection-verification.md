@@ -2,7 +2,7 @@
 title: Primary Source Inspection, Honest Verification, and Runtime Proof
 impact: CRITICAL
 sections: "§2, §3, §7, §8"
-enforced_by: hooks/inspection-log.py + review
+enforced_by: agent-standards inspection-log + review
 ---
 
 ## Primary Source Inspection, Honest Verification & Doc-Sync
@@ -29,7 +29,7 @@ End completed work with:
 4. **Runtime Verification:** Live smoke/runtime checks run (or explicit limitation).
 5. **Spec & Memory Impact:** Spec/doc sections updated, discrepancies found, and `docs/AUDIT_BACKLOG.md` open-item count/IDs added or closed.
 6. **Open Risks & Follow-ups.**
-- **Milestone Reset:** Immediately after a milestone commit, end with one context-reset line matching the active CLI (e.g., `"Run \`/clear\` now"`, `"Run \`/compact\` now"`, `"Start a fresh session"`, or `"No reset yet: <reason>"`).
+- **Milestone Reset:** When you stop after a milestone commit, end with one context-reset line matching the active CLI (e.g., `"Run \`/clear\` now"`, `"Run \`/compact\` now"`, `"Start a fresh session"`, or `"No reset yet: <reason>"`).
 
 ### Runtime Verification Over Static Faith (§7)
 Static builds and linters never prove runtime correctness. Exercise changed endpoints, UI routes, or CLI flows against a running system (boot probe, HTTP request, or browser check) before completion, or state the exact environment blocker in §3.2.

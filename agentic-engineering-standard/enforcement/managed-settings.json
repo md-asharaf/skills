@@ -19,12 +19,10 @@
       "Write(**/.agents/hooks.json)",
       "Edit(**/.cursor/hooks.json)",
       "Write(**/.cursor/hooks.json)",
-      "Edit(**/agentic-engineering-standard/enforcement/hooks/**)",
-      "Write(**/agentic-engineering-standard/enforcement/hooks/**)",
       "Edit(**/agentic-engineering-standard/agents/**)",
       "Write(**/agentic-engineering-standard/agents/**)",
-      "Edit(**/agentic-engineering-standard/scripts/review-gate.py)",
-      "Write(**/agentic-engineering-standard/scripts/review-gate.py)"
+      "Edit(**/agentic-engineering-standard/tools/**)",
+      "Write(**/agentic-engineering-standard/tools/**)"
     ],
     "disableBypassPermissionsMode": "disable"
   },
@@ -35,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/etc/claude-code/hooks/guard.py",
+            "command": "\"/etc/claude-code/bin/agent-standards\" guard",
             "timeout": 10
           }
         ]
@@ -45,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/etc/claude-code/hooks/inspection-log.py",
+            "command": "\"/etc/claude-code/bin/agent-standards\" inspection-log",
             "timeout": 10
           }
         ]
@@ -57,7 +55,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/etc/claude-code/hooks/post-edit-check.py",
+            "command": "\"/etc/claude-code/bin/agent-standards\" post-edit",
             "timeout": 10
           }
         ]
@@ -67,7 +65,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/etc/claude-code/hooks/rule-changes.py",
+            "command": "\"/etc/claude-code/bin/agent-standards\" rule-changes",
             "timeout": 10
           }
         ]
@@ -78,7 +76,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/etc/claude-code/hooks/stop-check.py",
+            "command": "\"/etc/claude-code/bin/agent-standards\" stop",
             "timeout": 10
           }
         ]
@@ -87,7 +85,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/etc/claude-code/hooks/rule-changes.py",
+            "command": "\"/etc/claude-code/bin/agent-standards\" rule-changes",
             "timeout": 10
           }
         ]
@@ -98,7 +96,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/etc/claude-code/hooks/session-check.py",
+            "command": "\"/etc/claude-code/bin/agent-standards\" session-check",
             "timeout": 10
           }
         ]

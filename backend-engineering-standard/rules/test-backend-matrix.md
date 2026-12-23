@@ -2,7 +2,7 @@
 title: Backend 6-Dimension Testing Matrix and Runtime Boot Smoke
 impact: HIGH
 sections: "§10.1, §10.2, §10.3, §10.4, §10.5"
-enforced_by: check-rules.py (--require-tests) + CI integration/boot suite + GATES.md
+enforced_by: agent-standards check (--require-tests) + CI integration/boot suite + GATES.md
 ---
 
 ## Backend Testing & Verification Gates (§10)
@@ -12,8 +12,8 @@ Process rules live in `agentic-engineering-standard`.
 ### Raw Third-Party Fixtures (`tests/fixtures/`, §10.1)
 - Unmarshal sanitized raw vendor payloads (`tests/fixtures/<provider>_<event>.json`) into domain parsers in integration tests; never rely solely on hand-crafted mocks.
 
-### Mandatory 6-Dimension Test Matrix (§10.2)
-Every backend feature must cover:
+### 6-Dimension Test Matrix (§10.2)
+Cover each of these that the change touches; skip one only when the feature has no such part (no login, no customer data, no database):
 1. Domain logic and state transitions
 2. Authorization and role boundaries
 3. Cross-customer data isolation (A cannot read/mutate B)

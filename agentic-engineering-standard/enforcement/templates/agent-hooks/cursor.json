@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "matcher": "Write|StrReplace|Edit|MultiEdit|Delete",
+        "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" guard --cli=cursor; fi'",
+        "timeout": 10
+      },
+      {
+        "matcher": "Write|StrReplace|Edit|MultiEdit",
+        "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" inspection-log --cli=cursor; fi'",
+        "timeout": 10
+      }
+    ],
+    "postToolUse": [
+      {
+        "matcher": "Write|StrReplace|Edit|MultiEdit",
+        "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" post-edit --cli=cursor; fi'",
+        "timeout": 10
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" guard --cli=cursor; fi'",
+        "timeout": 10
+      },
+      {
+        "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" inspection-log --cli=cursor; fi'",
+        "timeout": 10
+      }
+    ],
+    "sessionStart": [
+      {
+        "command": "sh -c 'if [ -x \"/etc/claude-code/bin/agent-standards\" ]; then exec \"/etc/claude-code/bin/agent-standards\" session-check --cli=cursor; fi'",
+        "timeout": 10
+      }
+    ]
+  }
+}

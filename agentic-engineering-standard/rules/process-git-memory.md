@@ -2,7 +2,7 @@
 title: Git Discipline and Persistent Memory Architecture
 impact: HIGH
 sections: "§6, §9"
-enforced_by: commit-msg hook + check-rules.py + session-check.py
+enforced_by: commit-msg hook + agent-standards check + agent-standards session-check
 ---
 
 ## Git Discipline & Persistent Memory
@@ -16,7 +16,7 @@ enforced_by: commit-msg hook + check-rules.py + session-check.py
 ### Persistent Memory Architecture — Hot vs. Cold (§9)
 Rely on disk state, never chat history. Exact templates: [../references/memory-schemas.md](../references/memory-schemas.md).
 - **`TASK.md` (Hot, §9.1):** Must stay **`<= 40` lines** (aim for `<= 30`) with exact 4 sections: `## 1. Goal`, `## 2. Active Task`, `## 3. Queued Tasks`, `## 4. Waiting on User / Blockers`.
-- **`docs/` Root & Layout (Cold, §9.2):** Enforced by `scripts/check-rules.py`:
+- **`docs/` Root & Layout (Cold, §9.2):** Enforced by `agent-standards check`:
   1. **`docs/` root:** `README.md`, `BACKLOG.md`, `AUDIT_BACKLOG.md`, `DECISIONS.md` only.
   2. **`docs/designs/<topic_snake_case>.md`:** Blueprints and RFCs.
   3. **`docs/reports/YYYY_MM_<topic_snake_case>.md`:** Audits and benchmarks (`docs/reports/benchmarks/` for raw data).
@@ -27,5 +27,5 @@ Rely on disk state, never chat history. Exact templates: [../references/memory-s
   8. **Lossless Migration:** Preserve every commit hash, item ID, migration number, metric, and decision.
 - **Operational Memory Rules (§9.3):** Record new ideas in `docs/BACKLOG.md` (or `TASK.md` §3 if next up), discovered issues in `docs/AUDIT_BACKLOG.md`, decisions in `docs/DECISIONS.md`, blockers in `TASK.md` §4; on commit, move 1-line entry + hash to `docs/archive/COMPLETED_YYYY_MM.md` and keep `TASK.md <= 40` lines; read `TASK.md` first at session start.
 - **Repository Bootstrap (§9.4):** Use [../../project-setup/SKILL.md](../../project-setup/SKILL.md) (`/project-setup` / `setup-project.sh`); respect size/token caps (`AGENTS.md <= 12 KB`, chain `<= 32 KiB`; `GEMINI.md <= 24 KB`; Antigravity always-on rules `<= 18,000` tokens within `20,000`-token budget; `CLAUDE.md <= 40 KB`; never `@`-expand full `SKILL.md` manuals). Never overwrite an existing `SPEC.md`.
-- **Track Memory & Core Guides Only (§9.5):** Track only project memory (`SPEC.md`, `TASK.md`, `docs/`) and core root/directory `.md` guides (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`). Keep tool/vendor dotfiles and harness shims (`.skills`, `.agents/`, `.claude/`, `.codex/`, `.cursor/`, `.cursorrules`, `.windsurfrules`, `.github/copilot-instructions.md`) local on disk and gitignored so repositories stay free of vendor dotfile churn; if an existing repository previously committed them, untrack and gitignore them (and have the owner rewrite history via `git filter-repo` when clean history is required).
+- **Track Memory & Core Guides Only (§9.5):** Track only project memory (`SPEC.md`, `TASK.md`, `docs/`) and core root/directory `.md` guides (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`). Keep tool/vendor dotfiles and harness shims (`.skills`, `.agents/`, `.claude/`, `.cursor/`, `.cursorrules`, `.windsurfrules`, `.github/copilot-instructions.md`) local on disk and gitignored so repositories stay free of vendor dotfile churn; if an existing repository previously committed them, untrack and gitignore them (and have the owner rewrite history via `git filter-repo` when clean history is required).
 - **Promote Universal Production Rules (§9.6):** Whenever work or discussion identifies a general, project/language/framework-agnostic production standard (for code quality, architecture, API/UI contracts, data integrity, security, observability, or testing) missing from `$SKILLS_SOURCE`, propose adding it to the matching shared skill (after owner confirmation unless already approved) instead of recording it only in repo-local docs, while keeping project-specific contracts and ADRs in `SPEC.md` and `docs/`.

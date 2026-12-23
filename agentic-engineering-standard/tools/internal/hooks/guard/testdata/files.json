@@ -1,0 +1,186 @@
+[
+ {
+  "path": "/x/.claude/settings.json",
+  "want": "ask"
+ },
+ {
+  "path": "/x/.claude/settings.local.json",
+  "want": "ask"
+ },
+ {
+  "path": "/x/.husky/pre-commit",
+  "want": "ask"
+ },
+ {
+  "path": "/x/agentic-engineering-standard/tools/internal/hooks/guard/guard.go",
+  "want": "ask"
+ },
+ {
+  "path": "/x/agentic-engineering-standard/enforcement/README.md",
+  "want": "allow"
+ },
+ {
+  "path": "/x/.agents/protected-paths.txt",
+  "want": "ask"
+ },
+ {
+  "path": "/x/.claude/protected-paths.txt",
+  "want": "ask"
+ },
+ {
+  "path": "/x/.git/hooks/pre-commit",
+  "want": "ask"
+ },
+ {
+  "path": "/etc/claude-code/managed-settings.json",
+  "want": "ask"
+ },
+ {
+  "path": "/x/eslint.config.ts",
+  "want": "allow"
+ },
+ {
+  "path": "/x/.github/workflows/verify.yml",
+  "want": "allow"
+ },
+ {
+  "path": "/x/apps/api/src/a.ts",
+  "want": "allow"
+ },
+ {
+  "path": "/x/pyproject.toml",
+  "want": "allow"
+ },
+ {
+  "path": "/x/go.mod",
+  "want": "allow"
+ },
+ {
+  "path": "/x/apps/web/package.json",
+  "want": "allow"
+ },
+ {
+  "path": "/x/src/package_json.py",
+  "want": "allow"
+ },
+ {
+  "path": "/x/.claude/agents/reviewer.md",
+  "want": "allow"
+ },
+ {
+  "path": "/x/analysis_options.yaml",
+  "want": "allow"
+ },
+ {
+  "path": "/x/scripts/checks/side-effects.mjs",
+  "want": "allow"
+ },
+ {
+  "path": "/x/src/services/checkout.service.ts",
+  "want": "allow"
+ },
+ {
+  "path": "/x/AGENTS.md",
+  "want": "allow"
+ },
+ {
+  "path": "/x/agent-setup.json",
+  "want": "allow"
+ },
+ {
+  "path": "/x/.agents/setup.json",
+  "want": "allow"
+ },
+ {
+  "path": "/x/apps/web/CLAUDE.md",
+  "want": "allow"
+ },
+ {
+  "path": "/x/GEMINI.md",
+  "want": "allow"
+ },
+ {
+  "path": "/x/.cursor/rules/standards.mdc",
+  "want": "allow"
+ },
+ {
+  "path": "/x/docs/DECISIONS.md",
+  "want": "allow"
+ },
+ {
+  "path": "/x/TASK.md",
+  "want": "allow"
+ },
+ {
+  "path": "/x/.gitleaksignore",
+  "want": "allow"
+ },
+ {
+  "path": "/x/scripts/checks/semgrep.yml",
+  "want": "allow"
+ },
+ {
+  "path": "/x/scripts/checks/rules-allow.txt",
+  "want": "allow"
+ },
+ {
+  "path": "/x/.agents/hooks.json",
+  "want": "ask"
+ },
+ {
+  "path": "/x/.agents/rules/standards.md",
+  "want": "allow"
+ },
+ {
+  "path": "/x/.cursor/hooks.json",
+  "want": "ask"
+ },
+ {
+  "path": "/x/.cursor/skills/agentic-engineering-standard/SKILL.md",
+  "want": "allow"
+ },
+ {
+  "path": "/x/vitest.config.ts",
+  "want": "allow"
+ },
+ {
+  "path": "/x/playwright.config.mjs",
+  "want": "allow"
+ },
+ {
+  "path": "/x/pytest.ini",
+  "want": "allow"
+ },
+ {
+  "path": "/x/agentic-engineering-standard/scripts/check-skills.sh",
+  "want": "allow"
+ },
+ {
+  "path": "/x/agentic-engineering-standard/rules/code-invariants.md",
+  "want": "allow"
+ },
+ {
+  "path": "/x/agentic-engineering-standard/agents/standards-reviewer.md",
+  "want": "ask"
+ },
+ {
+  "path": "/x/agentic-engineering-standard/agents/runtime-qa-verifier.md",
+  "want": "ask"
+ },
+ {
+  "path": "/x/agentic-engineering-standard/tools/internal/review/gate.go",
+  "want": "ask"
+ },
+ {
+  "path": "/x/agentic-engineering-standard/scripts/managed-layer.sh",
+  "want": "allow"
+ },
+ {
+  "path": "/x/agentic-engineering-standard/tools/internal/hooks/guard/decide.go",
+  "want": "ask"
+ },
+ {
+  "path": "/x/.git/config",
+  "want": "ask"
+ }
+]

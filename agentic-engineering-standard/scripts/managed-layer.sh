@@ -15,7 +15,7 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
 is_complete() {
-  [ -f "$1/managed-settings.json" ] && [ -f "$1/hooks/guard.py" ]
+  [ -f "$1/managed-settings.json" ] && { [ -f "$1/bin/agent-standards" ] || [ -f "$1/hooks/guard.py" ]; }
 }
 
 restore_saved() {
@@ -34,9 +34,15 @@ prepare_next() {
 }
 
 fill_next() {
+  local folder
   prepare_next
-  sudo install -d -m 755 "$NEXT/hooks"
-  sudo install -m 755 "$1"/hooks/*.py "$NEXT/hooks/"
+  if [ -d "$TARGET/bin" ]; then sudo rm -rf "$NEXT/hooks"; fi
+  for folder in bin hooks; do
+    [ -d "$1/$folder" ] || continue
+    sudo rm -rf "$NEXT/$folder"
+    sudo install -d -m 755 "$NEXT/$folder"
+    sudo install -m 755 "$1/$folder"/* "$NEXT/$folder/"
+  done
   sudo install -m 644 "$1/managed-settings.json" "$NEXT/managed-settings.json"
 }
 
@@ -55,20 +61,16 @@ swap_in_next() {
 }
 
 build_new() {
-  local hook
-  mkdir "$STAGE/hooks"
-  for hook in hook_utils guard session-check inspection-log post-edit-check stop-check rule-changes context-budget; do
-    cp "$ENFORCEMENT/hooks/$hook.py" "$STAGE/hooks/"
-  done
+  local built
+  command -v go >/dev/null || { echo "Go is required (https://go.dev/dl). Install it and run again." >&2; exit 1; }
+  built=$(cd "$SCRIPTS/../tools" && go run ./cmd/agent-standards fingerprint .)
+  (cd "$SCRIPTS/../tools" && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X agent-standards/internal/source.Built=$built" -o "$STAGE/bin/agent-standards" ./cmd/agent-standards)
+  AGENT_GUARD_ALWAYS_ON=1 "$STAGE/bin/agent-standards" guard <<<'{"cwd":"/","tool_name":"Bash","tool_input":{"command":"git push"}}' | grep -q '"deny"' || { echo "The new guard does not refuse git push, so nothing was installed" >&2; exit 1; }
   sed "s#/etc/claude-code#$TARGET#g" "$ENFORCEMENT/managed-settings.json" > "$STAGE/managed-settings.json"
 }
 
 is_installed() {
-  local hook
-  cmp -s "$STAGE/managed-settings.json" "$TARGET/managed-settings.json" || return 1
-  for hook in "$STAGE"/hooks/*.py; do
-    cmp -s "$hook" "$TARGET/hooks/${hook##*/}" || return 1
-  done
+  cmp -s "$STAGE/managed-settings.json" "$TARGET/managed-settings.json" && cmp -s "$STAGE/bin/agent-standards" "$TARGET/bin/agent-standards"
 }
 
 restore_saved
@@ -88,7 +90,7 @@ case "${1:-}" in
     ;;
   remove)
     prepare_next
-    sudo rm -rf "$NEXT/managed-settings.json" "$NEXT/hooks"
+    sudo rm -rf "$NEXT/managed-settings.json" "$NEXT/hooks" "$NEXT/bin"
     swap_in_next
     echo "Removed the global hooks and settings; bring them back with: $0 rollback"
     ;;
