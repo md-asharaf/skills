@@ -20,7 +20,11 @@
       "Edit(**/.cursor/hooks.json)",
       "Write(**/.cursor/hooks.json)",
       "Edit(**/agentic-engineering-standard/enforcement/hooks/**)",
-      "Write(**/agentic-engineering-standard/enforcement/hooks/**)"
+      "Write(**/agentic-engineering-standard/enforcement/hooks/**)",
+      "Edit(**/agentic-engineering-standard/agents/**)",
+      "Write(**/agentic-engineering-standard/agents/**)",
+      "Edit(**/agentic-engineering-standard/scripts/review-gate.py)",
+      "Write(**/agentic-engineering-standard/scripts/review-gate.py)"
     ],
     "disableBypassPermissionsMode": "disable"
   },

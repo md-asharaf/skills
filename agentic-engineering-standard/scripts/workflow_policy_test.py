@@ -57,7 +57,9 @@ def subagent_checks(standard: Path) -> list[tuple[str, bool]]:
             ("runtime-qa-verifier checks 404 isolation", "404" in qa_text and "403" in qa_text),
         ])
     review_gate = (standard / "scripts/review-gate.py").read_text(encoding="utf-8")
+    managed = (standard / "enforcement/managed-settings.json").read_text(encoding="utf-8")
     checks.extend([
+        ("managed-settings asks before edits to the reviewers and review-gate.py", all(f"{tool}(**/agentic-engineering-standard/{path})" in managed for tool in ("Edit", "Write") for path in ("agents/**", "scripts/review-gate.py"))),
         ("review-gate.py needs a review of changes to agentic-engineering-standard/agents", '"agentic-engineering-standard/agents/' in review_gate),
         ("quality-loop skill exists with cross-CLI dispatch", (standard.parent / "quality-loop" / "SKILL.md").is_file()),
     ])

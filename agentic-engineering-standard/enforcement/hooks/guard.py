@@ -48,7 +48,9 @@ PROTECTED_PATHS = [
     r"/Library/Application Support/ClaudeCode",
     r"(^|/)\.claude/settings(\.local)?\.json$",
     r"(^|/)\.(?:agents|cursor)/hooks\.json$",
-    r"agentic-engineering-standard/enforcement/hooks(?:/|$)",
+    r"agentic-engineering-standard/(?:enforcement/hooks|agents)(?:/|$)",
+    r"agentic-engineering-standard/scripts/review-gate\.py$",
+    r"agentic-engineering-standard/scripts/(?:r[^\s'\";|&)/]*)?[*?\[{]",
     r"(^|/)\.(?:agents|claude|cursor)/?$",
     r"(^|/)\.(?:agents|claude|cursor)/[^\s'\";|&)/]*[*?\[{]",
     r"(^|/)\.(?:agents|claude)/protected-paths\.txt$",
@@ -208,6 +210,12 @@ def resolve_operand(directory: str, operand: str) -> str:
     return re.sub(r"^.*\.claude/worktrees/[^/]+(?:/|$)", "", joined)
 
 
+def link_target(directory: str, path: str) -> str:
+    written = os.path.normpath(os.path.join(os.path.expanduser(directory), os.path.expandvars(os.path.expanduser(path))))
+    actual = os.path.realpath(written)
+    return "" if actual == written else actual
+
+
 def writes_protected(segment: str, directory: str, protected: list[str]) -> bool:
     text = COMMIT_MSG_ARG.sub("", DEVNULL_REDIRECT.sub("", segment))
     markers = [marker for marker in WRITE_MARKERS if re.search(marker, text)]
@@ -221,7 +229,7 @@ def writes_protected(segment: str, directory: str, protected: list[str]) -> bool
         return True
     for operand in shell_write_operands(text):
         located = operand if operand.startswith(("/", "~", "$")) else resolve_operand(directory, operand)
-        if matches_protected(operand, protected) or matches_protected(located, protected):
+        if any(matches_protected(path, protected) for path in (operand, located, link_target(directory, operand))):
             return True
     return False
 
@@ -238,7 +246,7 @@ def changes_protected_file(command: str, segments: list[str], protected: list[st
     for segment in segments:
         words = shell_words(segment)
         if len(words) > 1 and words[0] in ("cd", "pushd"):
-            directory = posixpath.normpath(posixpath.join(directory, words[-1]))
+            directory = posixpath.normpath(posixpath.join(directory, os.path.expanduser(words[-1])))
         elif writes_protected(segment, directory, protected):
             return True
     return script_writes_protected(command, protected)
@@ -274,7 +282,7 @@ def decide(command: str, protected: list[str], cwd: str = "") -> tuple[str, str]
             if re.search(pattern, inspectable):
                 return "deny", reason
     if changes_protected_file(command, segments, protected, cwd):
-        return "ask", "This command may change a git hook or a permission file. Only the user approves such changes."
+        return "ask", "This command may change a git hook, a permission file or part of the review. Only the user approves such changes."
     reason = git_verdict(segments, GIT_ASK, command)
     if reason:
         return "ask", reason
@@ -291,9 +299,9 @@ def decide(command: str, protected: list[str], cwd: str = "") -> tuple[str, str]
     return None
 
 
-def decide_file(file_path: str, protected: list[str]) -> tuple[str, str] | None:
-    if any(re.search(path, file_path) for path in protected):
-        return "ask", "This file is a git hook or a permission file. Only the user approves changes to it."
+def decide_file(file_path: str, protected: list[str], cwd: str = "") -> tuple[str, str] | None:
+    if matches_protected(file_path, protected) or matches_protected(link_target(cwd, file_path), protected):
+        return "ask", "This file is a git hook, a permission file or part of the review. Only the user approves changes to it."
     return None
 
 
@@ -315,7 +323,7 @@ def evaluate_tool(payload: dict[str, object], protected: list[str]) -> tuple[str
             paths.append(single)
         paths.extend(extract_patch_paths(args))
         for path in paths:
-            verdict = decide_file(path, protected)
+            verdict = decide_file(path, protected, str(extract_cwd(payload)))
             if verdict is not None:
                 return verdict
         return None

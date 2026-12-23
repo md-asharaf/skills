@@ -251,6 +251,16 @@ CASES = [
     ("cp a.md .agents/rules/a.md", "allow"),
     ("cd agentic-engineering-standard/enforcement/hooks && sed -i s/a/b/ guard.py", "ask"),
     ("cp guard.py agentic-engineering-standard/enforcement/hooks/", "ask"),
+    ("sed -i s/a/b/ agentic-engineering-standard/agents/standards-reviewer.md", "ask"),
+    ("cp a.md ~/coding/skills/agentic-engineering-standard/agents/", "ask"),
+    ("sed -i s/a/b/ agentic-engineering-standard/scripts/review-gate.py", "ask"),
+    ("sed -i s/a/b/ agentic-engineering-standard/scripts/*.py", "ask"),
+    ("rm agentic-engineering-standard/scripts/review-gate*", "ask"),
+    ("rm agentic-engineering-standard/scripts/setup-*", "allow"),
+    ("cat agentic-engineering-standard/agents/standards-reviewer.md", "allow"),
+    ("python3 agentic-engineering-standard/scripts/review-gate.py check", "allow"),
+    ("python3 agentic-engineering-standard/scripts/review-gate.py record --report /tmp/report.md", "allow"),
+    ("git add agentic-engineering-standard/agents/standards-reviewer.md", "allow"),
     ("python3 agentic-engineering-standard/enforcement/hooks/guard_test.py > /tmp/log.txt 2>&1", "allow"),
     ("cat .husky/pre-commit > /tmp/copy", "allow"),
     ("cat /tmp/copy > .husky/pre-commit", "ask"),
@@ -311,8 +321,10 @@ FILE_CASES = [
     ("/x/pytest.ini", "allow"),
     ("/x/agentic-engineering-standard/scripts/check-rules.py", "allow"),
     ("/x/agentic-engineering-standard/rules/code-invariants.md", "allow"),
-    ("/x/agentic-engineering-standard/agents/standards-reviewer.md", "allow"),
-    ("/x/agentic-engineering-standard/agents/runtime-qa-verifier.md", "allow"),
+    ("/x/agentic-engineering-standard/agents/standards-reviewer.md", "ask"),
+    ("/x/agentic-engineering-standard/agents/runtime-qa-verifier.md", "ask"),
+    ("/x/agentic-engineering-standard/scripts/review-gate.py", "ask"),
+    ("/x/agentic-engineering-standard/scripts/review_gate_test.py", "allow"),
 ]
 
 
@@ -520,6 +532,45 @@ def special_cases() -> list:
     return extra_cases
 
 
+def verify_links() -> None:
+    global total
+    with tempfile.TemporaryDirectory() as tmp:
+        home, project = Path(tmp, "home"), Path(tmp, "project")
+        reviewers = home / "skills/agentic-engineering-standard/agents"
+        for folder in (reviewers, home / ".claude/agents", project / ".agents/agents", project / ".claude", project / "src"):
+            folder.mkdir(parents=True)
+        (reviewers / "reviewer.md").write_text("x")
+        (home / ".claude/agents/reviewer.md").symlink_to(reviewers / "reviewer.md")
+        (project / ".agents/agents/reviewer.md").symlink_to(reviewers / "reviewer.md")
+        (project / ".agents/agents/own.md").write_text("x")
+        (project / ".claude/agents").symlink_to("../.agents/agents")
+        paths = [
+            ("~/.claude/agents/reviewer.md", "ask"),
+            (".agents/agents/reviewer.md", "ask"),
+            (".claude/agents/reviewer.md", "ask"),
+            (str(project / ".claude/agents/reviewer.md"), "ask"),
+            (".agents/agents/own.md", "allow"),
+            (".claude/agents/own.md", "allow"),
+            (".claude/agents/new.md", "allow"),
+        ]
+        commands = [(f"echo x > {path}", want) for path, want in paths]
+        commands += [
+            ("cd .claude/agents && sed -i s/a/b/ reviewer.md", "ask"),
+            ("cd ~/.claude/agents && sed -i s/a/b/ reviewer.md", "ask"),
+            ("cp src/a.md .claude/agents/reviewer.md", "ask"),
+            ("cat .claude/agents/reviewer.md", "allow"),
+            ("cp .claude/agents/reviewer.md src/a.md", "allow"),
+        ]
+        cases = [({"tool_name": "Edit", "tool_input": {"file_path": path}}, want) for path, want in paths]
+        cases += [({"tool_name": "Bash", "tool_input": {"command": command}}, want) for command, want in commands]
+        with mock.patch.dict(os.environ, {"HOME": str(home)}):
+            for call, want in cases:
+                total += 1
+                got = claude_verdict(call | {"cwd": str(project)})
+                if got != want:
+                    failures.append(f"through a link want={want} got={got}: {call['tool_input']}")
+
+
 def verify_switch() -> None:
     global total
     with tempfile.TemporaryDirectory() as tmp:
@@ -589,6 +640,7 @@ def main() -> int:
 
     verify_files()
     extra_cases = special_cases()
+    verify_links()
     verify_switch()
     verify_failures_and_log()
     for label, check, want in extra_cases:
