@@ -26,7 +26,7 @@ Then run `scripts/managed-layer.sh install` (it asks for `sudo`) and `install-ma
 
 | Situation | Action |
 | :--- | :--- |
-| New or unconfigured repo | Run `/project-setup` (then write `SPEC.md` before features if new) |
+| New or unconfigured repo | Run `/project-setup`; it suggests a level first |
 | Script, library or prototype | `/project-setup --level light` |
 | Skill/language/stack drift | Rerun `/project-setup` (adds only missing pieces) |
 | Detection missed a subfolder | `/project-setup --backend <dir> --frontend <dir>` |
@@ -35,13 +35,21 @@ Then run `scripts/managed-layer.sh install` (it asks for `sudo`) and `install-ma
 
 ## Setup Levels
 
-| Level | For | Required | Reported only |
+Few things are required, and only for safety or continuity. Everything else is a recommendation chosen for what the project is.
+
+| Level | For | Required | Recommended |
 | :--- | :--- | :--- | :--- |
-| `full` (default) | The owner's products | Memory files, guides, gates, CI, commit format, strict types and lint | Spelling |
-| `light` | Scripts, libraries, prototypes | `AGENTS.md`, agent links, secret scan before commit | Everything else |
+| `full` | The owner's products | Memory files, guides, secret scans, one check command at commit and in CI, commit format | Type, lint, architecture, migration and UI tools for the languages and parts found; spelling |
+| `light` | Scripts, libraries, prototypes | `AGENTS.md`, agent links, secret scan before commit | Tools for what is there, tests, one check command |
 | `client` | Other people's repositories | Agent links and a local secret scan, hidden through `.git/info/exclude` | Nothing |
 
-The tracked `agent-setup.json` holds `level`, `checks` (the project's own check command, used instead of `scripts/gates.sh`) and `exceptions` (check name to reason); client repositories use the local `.agents/setup.json`. The tracked file wins. The secret scans and agent links cannot be excepted. With `checks`, setup confirms that the pre-commit hook and CI run that command, not what is inside it. Agents propose an exception; only the owner approves it. `--level` never changes a saved level or lowers a project already set up as `full`; the owner edits the file. A linked worktree of a client repository uses the main folder's level. Edit-time rule checks (`post-edit-check.py`, `stop-check.py`) run in `full` projects only. `claude-guard projects` shows every project's level, gaps, outdated copies and exceptions.
+* **Choosing:** without a level, `setup-project.sh` creates nothing; it suggests one with a reason (`client` when none of the recent commits are yours, `full` when there is a server or UI, otherwise `light`). `--check --level <level>` shows what a level would need. `--level` never changes a saved level or lowers a project already set up as `full`; the owner edits the file. A linked worktree of a client repository uses the main folder's level.
+* **The project's own checks are its own:** setup never compares `scripts/gates.sh`, `semgrep.yml`, `cspell.json` or `check-rules.py` with the skills copies. `semgrep.yml` starts with only the rules that fit the languages and parts found. Only the agent hook files (`.agents/hooks.json`, `.cursor/hooks.json`) are compared, because they are copies of machine-wide wiring.
+* **`agent-setup.json` (tracked):** `level`; `checks`, the project's own check command, used instead of `scripts/gates.sh` (setup confirms that the pre-commit hook and CI run it, not what is inside it); and `exceptions`, a name mapped to a reason. A code rule (`comment`, `fn-length`, `params`, ...) that is excepted is no longer checked while editing or at commit. Use `scripts/checks/rules-allow.txt` to except one path. Secret scans and agent links cannot be excepted. Agents propose; only the owner approves.
+* **Existing code:** when `full` is added to a project with code, its existing rule problems are counted per file and rule in `scripts/checks/known-problems.json`, and only new ones are reported. The list holds counts, so two limits apply: a new problem stays hidden while the file has no more of that rule than recorded, and a renamed file shows its old problems again. Setup records by itself only when a project gets its first level. When a `light` or `client` project moves to `full`, setup asks the owner to approve it. After fixing old code, run `check-rules.py --record-known` with the owner's approval to lower the list. The commit check reads this list, the exceptions and `rules-allow.txt` from the staged files, so a change to them is always part of the reviewed diff.
+* **Where rules run:** `post-edit-check.py` and `stop-check.py` run in `full` projects only. `claude-guard projects` shows every project's level, gaps, outdated hook copies and exceptions.
+
+This follows common practice: requirements grow with maturity ([OpenSSF Baseline](https://baseline.openssf.org/)), few hard stops and optional paths ([Google Cloud](https://cloud.google.com/blog/products/application-modernization/platform-engineering-control-mechanisms)), exceptions with a reason ([OpenSSF Scorecard](https://github.com/ossf/scorecard/blob/main/config/README.md)), and new rules for new code ([ESLint](https://eslint.org/blog/2025/04/introducing-bulk-suppressions/)).
 
 ## Adding a Rule
 
@@ -49,7 +57,7 @@ A new rule needs a real mistake it would have caught, a test, and one place that
 
 ## Hook Responsibilities
 
-* **`session-check.py` (`SessionStart`):** Lazily activates missing gitignored local CLI shims (`--shims-only`) when an already-configured repo whose `.skills` links to the owner's clone opens in Claude or Antigravity (a project-supplied `.skills` is never executed), and detects missing `/project-setup` files, managed-layer staleness (Claude), unpushed skills commits, broken `.agents/skills` / `.claude/agents` bridges, untracked/gitignored memory files, `check-rules.py` drift, and `TASK.md > 40` lines.
+* **`session-check.py` (`SessionStart`):** Lazily activates missing gitignored local CLI shims (`--shims-only`) when an already-configured repo whose `.skills` links to the owner's clone opens in Claude or Antigravity (a project-supplied `.skills` is never executed), and detects missing `/project-setup` files, managed-layer staleness (Claude), unpushed skills commits, broken `.agents/skills` / `.claude/agents` bridges, untracked/gitignored memory files, and `TASK.md > 40` lines.
 * **`guard.py` (`PreToolUse`):** Denies `git push`, `--no-verify`, `git commit -n`, `HUSKY=0`, `core.hooksPath`, history rewrites, DB migration runs, and bypass mode; asks before editing gate/hook/lint/CI/dependency/agent config files, executing `/tmp/` scripts or `curl|sh`, `git reset --hard`/`rebase`/`clean -f`, recursive `rm`, `find -delete`, discarding checkouts, `git stash drop`/`clear`, DB CLI runs, or adding dependencies. Sees through command wrappers (`sudo`, `timeout`, `xargs`), subshells, background jobs, `cd`, and heredocs fed to an interpreter; asks when the tool call cannot be read.
 * **Guard switch:** `claude-guard on|off|status` turns `guard.py` on or off for every project and CLI on this machine. The switch is the root-owned file `/etc/claude-code/guard.off`, so the `sudo` password is the real lock; `guard.py` also refuses the plain commands that turn it off. Session start says when it is off. Permission deny rules and the other hooks stay on. `AGENT_GUARD_ALWAYS_ON=1` ignores the switch and can only make the guard stricter; tests and the setup check use it.
 * **A hook that crashes or times out lets the command run** (checked in Claude Code on 2026-12-23), so `guard.py` answers `ask` itself after 5 seconds or on any error.

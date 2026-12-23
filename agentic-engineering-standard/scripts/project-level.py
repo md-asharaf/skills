@@ -11,7 +11,10 @@ from pathlib import Path
 from types import ModuleType
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "enforcement" / "hooks"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hook_utils import LEVELS, project_level, project_settings
+from project_advice import FULL_MEMORY, advice, level_question
+from rule_exceptions import CODE_RULES, settings_problems
 
 REQUIRED, RECOMMENDED, SKIPPED = "required", "recommended", "skipped"
 RULES = (
@@ -19,23 +22,20 @@ RULES = (
     ("ci", re.compile(r"^CI does not run `"), (REQUIRED, RECOMMENDED, SKIPPED)),
     ("ci-secret-scan", re.compile(r"^CI does not run gitleaks"), (REQUIRED, RECOMMENDED, SKIPPED)),
     ("secret-scan", re.compile(r"gitleaks|^secret scan"), (REQUIRED, REQUIRED, REQUIRED)),
-    ("types-and-lint", re.compile(r"^(typescript|javascript|python|go|rust|jvm|dotnet|php|ruby|dart|swift): "), (REQUIRED, RECOMMENDED, SKIPPED)),
-    ("architecture", re.compile(r"^backend: "), (REQUIRED, RECOMMENDED, SKIPPED)),
-    ("migrations", re.compile(r"^migrations: "), (REQUIRED, RECOMMENDED, SKIPPED)),
-    ("ui-checks", re.compile(r"^frontend: "), (REQUIRED, RECOMMENDED, SKIPPED)),
-    ("spelling", re.compile(r"cspell|^jargon"), (RECOMMENDED, RECOMMENDED, SKIPPED)),
-    ("rule-check", re.compile(r"^project rules|check-rules\.py"), (REQUIRED, RECOMMENDED, SKIPPED)),
-    ("project-memory", re.compile(r"^(TASK|SPECS?)\.md|^docs/"), (REQUIRED, RECOMMENDED, SKIPPED)),
+    ("types-and-lint", re.compile(r"^(typescript|javascript|python|go|rust|jvm|dotnet|php|ruby|dart|swift): "), (RECOMMENDED, RECOMMENDED, SKIPPED)),
+    ("architecture", re.compile(r"^backend: |semgrep"), (RECOMMENDED, RECOMMENDED, SKIPPED)),
+    ("migrations", re.compile(r"^migrations: "), (RECOMMENDED, RECOMMENDED, SKIPPED)),
+    ("ui-checks", re.compile(r"^frontend: "), (RECOMMENDED, RECOMMENDED, SKIPPED)),
+    ("spelling", re.compile(r"cspell|^jargon"), (RECOMMENDED, SKIPPED, SKIPPED)),
+    ("rule-check", re.compile(r"^project rules|check-rules\.py"), (REQUIRED, SKIPPED, SKIPPED)),
+    ("project-memory", re.compile(r"^(TASK|SPECS?)\.md|^docs/"), (REQUIRED, SKIPPED, SKIPPED)),
     ("guides", re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI)\.md|^\.github/copilot-instructions|^\.cursor/rules/standards"), (REQUIRED, REQUIRED, SKIPPED)),
-    ("ci", re.compile(r"^CI "), (REQUIRED, RECOMMENDED, SKIPPED)),
-    ("commit-message", re.compile(r"commit-msg"), (REQUIRED, RECOMMENDED, SKIPPED)),
-    ("gates", re.compile(r"gates\.sh|semgrep|pre-commit"), (REQUIRED, RECOMMENDED, SKIPPED)),
+    ("ci", re.compile(r"^CI "), (REQUIRED, SKIPPED, SKIPPED)),
+    ("commit-message", re.compile(r"commit-msg"), (REQUIRED, SKIPPED, SKIPPED)),
+    ("gates", re.compile(r"gates\.sh|pre-commit"), (REQUIRED, SKIPPED, SKIPPED)),
     ("agent-links", re.compile(r"^\.(skills|agents|claude|cursor|codex|github)\b|^git repository|^hook smoke"), (REQUIRED, REQUIRED, REQUIRED)),
 )
-NEVER_EXCEPTED = ("secret-scan", "ci-secret-scan", "agent-links")
-SETTINGS = ("level", "checks", "exceptions")
 MANAGED_HOOKS = (".husky/pre-commit", "lefthook.yml", "lefthook.yaml", ".pre-commit-config.yaml")
-FULL_MEMORY = ("TASK.md", "docs/AUDIT_BACKLOG.md")
 STAGED_SCAN = re.compile(r"\bgitleaks\s+(git|protect)\b.*\s--staged\b|^-?\s*id:\s*gitleaks\b")
 STARTS_LEFTHOOK = re.compile(r"lefthook[\"']?\s+run\b")
 STARTS_PRE_COMMIT = re.compile(r"\bpre_commit\b|\bhook-impl\b|\bpre-commit\s+run\b")
@@ -57,28 +57,6 @@ def load_audit() -> ModuleType:
 
 
 AUDIT = load_audit()
-
-
-def settings_problems(settings: dict[str, object], read_problem: str) -> list[str]:
-    problems = [read_problem] if read_problem else []
-    problems += [f"unknown setting {name!r} (expected {', '.join(SETTINGS)})" for name in settings if name not in SETTINGS]
-    if settings.get("level", "full") not in LEVELS:
-        problems.append(f"level must be one of {', '.join(LEVELS)}")
-    checks = settings.get("checks", "x")
-    if not isinstance(checks, str) or not checks.strip():
-        problems.append("checks must be the command that runs this project's checks")
-    exceptions = settings.get("exceptions", {})
-    if not isinstance(exceptions, dict):
-        return [*problems, "exceptions must map a check name to a reason"]
-    known = list(dict.fromkeys(name for name, _, _ in RULES))
-    for name, reason in exceptions.items():
-        if name not in known:
-            problems.append(f"unknown exception {name!r} (expected one of {', '.join(known)})")
-        elif name in NEVER_EXCEPTED:
-            problems.append(f"{name} cannot be excepted")
-        elif not isinstance(reason, str) or not reason.strip():
-            problems.append(f"exception {name} needs a reason")
-    return problems
 
 
 def classify(item: str) -> tuple[str, tuple[str, str, str]]:
@@ -128,12 +106,23 @@ def adapted_items(root: Path, checks: object, items: list[str]) -> list[str]:
     return adapted
 
 
-def sort_items(root: Path, items: list[str]) -> list[tuple[str, str]]:
+def code_exceptions(root: Path, reasons: dict[str, str]) -> list[tuple[str, str]]:
+    named = [name for name in CODE_RULES if name in reasons]
+    result = [("excepted", f"{name}: {reasons[name]} (not checked while editing or at commit)") for name in named]
+    checker = root / "scripts/checks/check-rules.py"
+    if named and checker.is_file() and not ("rule_exceptions" in AUDIT.read_safe(checker) and checker.with_name("rule_exceptions.py").is_file()):
+        source = Path(__file__).resolve().parent
+        result.append((RECOMMENDED, f"scripts/checks/check-rules.py ignores the exceptions at commit: copy check-rules.py and rule_exceptions.py from {source}"))
+    return result
+
+
+def sort_items(root: Path, items: list[str], level: str) -> list[tuple[str, str]]:
     settings, read_problem = project_settings(root)
-    problems = settings_problems(settings, read_problem)
-    level = project_level(root)
+    problems = [read_problem] if read_problem else settings_problems(settings)
+    if settings.get("exceptions") and level != "client" and not (root / "agent-setup.json").is_file():
+        problems.append("exceptions belong in the tracked agent-setup.json, not in .agents/setup.json")
     exceptions = settings.get("exceptions")
-    reasons = exceptions if isinstance(exceptions, dict) and not problems else {}
+    reasons = {str(name): str(reason) for name, reason in exceptions.items()} if isinstance(exceptions, dict) and not problems else {}
     result = [(REQUIRED, f"agent-setup.json: {problem}") for problem in problems]
     for item in adapted_items(root, settings.get("checks"), items):
         name, needs = classify(item)
@@ -142,6 +131,10 @@ def sort_items(root: Path, items: list[str]) -> list[tuple[str, str]]:
             result.append(("excepted", f"{name}: {reasons[name]} ({item})"))
         elif need != SKIPPED:
             result.append((need, item))
+    if level != "client":
+        commands = with_gate_lines(root, [*installed_hooks(root), *AUDIT.existing_glob(root, AUDIT.CI_PATTERNS)], ("staged", "ci", "static", "runtime"))
+        has_checks = bool(settings.get("checks")) or level == "full"
+        result += code_exceptions(root, reasons) + [(RECOMMENDED, item) for item in advice(root, commands, has_checks)]
     return result
 
 
@@ -171,18 +164,21 @@ def save_level(root: Path, level: str) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Read a project's setup level and sort setup gaps by it")
-    parser.add_argument("command", choices=("level", "save", "sort"))
+    parser = argparse.ArgumentParser(description="Read a project's setup level and sort setup gaps by it", allow_abbrev=False)
+    parser.add_argument("command", choices=("ask", "level", "checks", "save", "sort"))
     parser.add_argument("--root", type=Path, default=Path())
     parser.add_argument("--level", choices=LEVELS)
     options = parser.parse_args()
-    if options.command == "level":
-        print(project_level(options.root))
-    elif options.command == "save":
-        return save_level(options.root, options.level)
-    else:
-        for need, item in sort_items(options.root, [line for line in sys.stdin.read().splitlines() if line]):
-            print(f"{need}\t{item}")
+    level = options.level or project_level(options.root)
+    if options.command == "save":
+        return save_level(options.root, level)
+    if options.command == "sort":
+        lines = [line for line in sys.stdin.read().splitlines() if line]
+        print("\n".join(f"{need}\t{item}" for need, item in sort_items(options.root, lines, level)))
+        return 0
+    checks = project_settings(options.root)[0].get("checks")
+    answers = {"ask": level_question(options.root), "level": level, "checks": checks if isinstance(checks, str) else ""}
+    print(answers[options.command])
     return 0
 
 

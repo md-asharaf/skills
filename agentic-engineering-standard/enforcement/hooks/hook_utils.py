@@ -461,15 +461,16 @@ def run_check_rules_inprocess(root: Path, checker: Path, rel_paths: list[str]) -
         return []
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    if not (hasattr(module, "load_allowlist") and hasattr(module, "should_check_memory")):
+    if not (hasattr(module, "drop_known") and hasattr(module, "should_check_memory")):
         file_args = [arg for path in rel_paths for arg in ("--file", path)]
         res = subprocess.run([sys.executable, str(checker), *file_args, str(root)], cwd=root, capture_output=True, text=True)
         return [] if res.returncode == 0 else [l for l in res.stdout.splitlines() if l.strip() and not l.startswith("check-rules:")]
-    allow = module.load_allowlist(root / "scripts" / "checks" / "rules-allow.txt")
+    allow = module.read_allowlist(root, "scripts/checks/rules-allow.txt") + module.project_exceptions(root)
     files = module.resolve_explicit_files(root, rel_paths[:200])
     run_task, run_docs, run_agents = module.should_check_memory(root, files)
     quality_limits = (80, 4, 5, 800)
     problems = list(module.check_code(root, files, allow, staged=False, quality_limits=quality_limits))
+    problems = module.drop_known(root, problems)
     if run_agents:
         problems.extend(module.check_agent_files(root, 12000, allow))
     if run_task:

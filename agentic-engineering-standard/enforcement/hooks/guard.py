@@ -156,6 +156,7 @@ DENY = [
 ]
 
 ASK = [
+    (r"(?:^|\s)--record-known\b", "Records existing rule problems so that they are no longer reported."),
     (LEVEL_CHOSEN, "Chooses how strict this project's setup is."),
     (
         r"\brm\s+(?=(?:.*\s)?(?:-[a-zA-Z]*[rR]|--recursive\b))(?=(?:.*\s)?(?:-[a-zA-Z]*f|--force\b))"

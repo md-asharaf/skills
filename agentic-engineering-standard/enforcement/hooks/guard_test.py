@@ -70,6 +70,7 @@ CASES = [
     ('git log --grep "managed-layer.sh remove"', "allow"),
     ("~/coding/skills/agentic-engineering-standard/scripts/setup-project.sh --level client .", "ask"),
     ("setup-project.sh --check .", "allow"),
+    ("python3 scripts/checks/check-rules.py --record-known", "ask"),
     ("setup-project.sh \\\n  --level client .", "ask"),
     ("python3 scripts/project-level.py save --level client", "ask"),
     ("python3 scripts/project-level.py level", "allow"),

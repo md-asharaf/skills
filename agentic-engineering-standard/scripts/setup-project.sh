@@ -67,6 +67,15 @@ if [ ! -d .git ] && ! git rev-parse --git-dir >/dev/null 2>&1; then
   fi
 fi
 
+LEVEL_QUESTION=""
+if [ "$SHIMS_ONLY" -eq 0 ]; then
+  LEVEL_QUESTION=$(python3 "${SCRIPTS}/project-level.py" ask)
+  if [ -n "$LEVEL_QUESTION" ] && [ -z "$LEVEL_CHOICE" ]; then
+    printf '%s\n' "$LEVEL_QUESTION"
+    exit 1
+  fi
+fi
+
 MONTH=$(date +"%Y_%m")
 MONTH_DASH=$(date +"%Y-%m")
 TODAY=$(date +"%Y-%m-%d")
@@ -107,7 +116,8 @@ fi
 if [ "$MODE" = "setup" ] && [ -n "$LEVEL_CHOICE" ]; then
   python3 "${SCRIPTS}/project-level.py" save --level "$LEVEL_CHOICE" || exit 2
 fi
-LEVEL=$(python3 "${SCRIPTS}/project-level.py" level)
+LEVEL=${LEVEL_CHOICE:-$(python3 "${SCRIPTS}/project-level.py" level)}
+CHECKS=$(python3 "${SCRIPTS}/project-level.py" checks)
 HOOKS_DIR=""
 if [ ! -d .husky ] && [ ! -f lefthook.yml ] && [ ! -f lefthook.yaml ] && [ ! -f .pre-commit-config.yaml ]; then
   HOOKS_DIR=$(git rev-parse --git-path hooks 2>/dev/null || true)
@@ -116,6 +126,10 @@ if [ ! -d .husky ] && [ ! -f lefthook.yml ] && [ ! -f lefthook.yaml ] && [ ! -f 
 fi
 install_hook() {
   [ -n "$HOOKS_DIR" ] || return 0
+  if [ "$1" = "pre-commit" ] && [ -n "$CHECKS" ]; then
+    if create "${HOOKS_DIR}/$1" < <(sed 's/^exec //' "${ENFORCEMENT}/templates/pre-commit-secrets"; printf '%s\n' "$CHECKS"); then chmod +x "${HOOKS_DIR}/$1"; fi
+    return 0
+  fi
   if create_from_template "${HOOKS_DIR}/$1" "${ENFORCEMENT}/templates/$2"; then chmod +x "${HOOKS_DIR}/$1"; fi
 }
 IGNORE_FILE=".gitignore"
@@ -538,18 +552,33 @@ create "docs/archive/COMPLETED_${MONTH}.md" <<EOF || true
 EOF
 
 if [ ! -f scripts/checks/check-rules.py ]; then
-  if [ "$MODE" = "check" ]; then MISSING+=("scripts/checks/check-rules.py (language-independent rule check)"); else mkdir -p scripts/checks; cp "${SCRIPTS}/check-rules.py" scripts/checks/check-rules.py; chmod +x scripts/checks/check-rules.py; CREATED+=("scripts/checks/check-rules.py"); fi
-elif ! cmp -s "${SCRIPTS}/check-rules.py" scripts/checks/check-rules.py; then
-  OWNER+=("Optional update: scripts/checks/check-rules.py differs from the skills copy (cp ${SCRIPTS}/check-rules.py scripts/checks/ after reviewing diff)")
+  if [ "$MODE" = "check" ]; then
+    MISSING+=("scripts/checks/check-rules.py (language-independent rule check)")
+  else
+    mkdir -p scripts/checks
+    cp "${SCRIPTS}/check-rules.py" "${SCRIPTS}/rule_exceptions.py" scripts/checks/
+    CREATED+=("scripts/checks/check-rules.py" "scripts/checks/rule_exceptions.py")
+    KNOWN=""
+    if [ -n "$LEVEL_QUESTION" ] && [ ! -f scripts/checks/known-problems.json ]; then
+      KNOWN=$(python3 scripts/checks/check-rules.py --include-untracked --record-known .)
+    fi
+    if [ -n "$KNOWN" ] && [ -f scripts/checks/known-problems.json ]; then
+      CREATED+=("scripts/checks/known-problems.json")
+      OWNER+=("Existing code: ${KNOWN} in scripts/checks/known-problems.json, so only new ones are reported. Lower the list as old code is fixed")
+    elif [ ! -f scripts/checks/known-problems.json ] && [[ "$(python3 scripts/checks/check-rules.py --include-untracked .)" =~ :[0-9]+\ (comment|suppression|type-bypass|fn-length|nesting|params|file-length|duplication|test-path|test-quality):\  ]]; then
+      OWNER+=("Existing code already breaks some rules: approve running scripts/checks/check-rules.py --record-known, so only new problems are reported")
+    fi
+  fi
 fi
 if [ ! -f scripts/checks/semgrep.yml ]; then
-  if [ "$MODE" = "check" ]; then MISSING+=("scripts/checks/semgrep.yml (AST architecture/security rules)"); else mkdir -p scripts/checks; cp "${ENFORCEMENT}/templates/semgrep.yml" scripts/checks/semgrep.yml; CREATED+=("scripts/checks/semgrep.yml"); fi
-else
-  SEMGREP_DRIFT=$(python3 "$AUDIT_PY" semgrep-drift --project scripts/checks/semgrep.yml --template "${ENFORCEMENT}/templates/semgrep.yml")
-  [ -z "$SEMGREP_DRIFT" ] || OWNER+=("$SEMGREP_DRIFT")
+  SEMGREP_ARGS=(semgrep-rules --template "${ENFORCEMENT}/templates/semgrep.yml" --ecosystems "$ECOSYSTEMS")
+  [ ${#BACKEND_DIRS[@]} -eq 0 ] || SEMGREP_ARGS+=(--server)
+  [ ${#FRONTEND_DIRS[@]} -eq 0 ] || SEMGREP_ARGS+=(--ui)
+  SEMGREP_RULES=$(python3 "$AUDIT_PY" "${SEMGREP_ARGS[@]}")
+  if [ -n "$SEMGREP_RULES" ]; then create scripts/checks/semgrep.yml <<<"$SEMGREP_RULES" || true; fi
 fi
 if [ "$MODE" = "setup" ]; then
-  if create_from_template scripts/gates.sh "${ENFORCEMENT}/templates/gates.sh"; then
+  if [ -z "$CHECKS" ] && create_from_template scripts/gates.sh "${ENFORCEMENT}/templates/gates.sh"; then
     chmod +x scripts/gates.sh
   fi
   if [ ! -f cspell.json ] && [ ! -f .cspell.json ] && ! ls cspell.config.* >/dev/null 2>&1; then
@@ -629,7 +658,7 @@ done < <(python3 "$AUDIT_PY" "${AUDIT_ARGS[@]}")
 
 RECOMMENDED=()
 EXCEPTED=()
-SORTED=$(printf '%s\n' ${MISSING[@]+"${MISSING[@]}"} | python3 "${SCRIPTS}/project-level.py" sort)
+SORTED=$(printf '%s\n' ${MISSING[@]+"${MISSING[@]}"} | python3 "${SCRIPTS}/project-level.py" sort --level "$LEVEL")
 MISSING=()
 while IFS=$'\t' read -r need item; do
   case "$need" in
@@ -638,10 +667,6 @@ while IFS=$'\t' read -r need item; do
     excepted) EXCEPTED+=("$item") ;;
   esac
 done <<<"$SORTED"
-if [ ! -f agent-setup.json ] && [ ! -f .agents/setup.json ] && [ ${#BACKEND_DIRS[@]} -eq 0 ] && [ ${#FRONTEND_DIRS[@]} -eq 0 ]; then
-  OWNER+=("No setup level is chosen, so full applies. No server or UI was found; for a script or library run setup-project.sh --level light")
-fi
-
 echo "Project setup report ($(pwd), mode: ${MODE}, level: ${LEVEL}, clis: ${CLIS_CSV})"
 echo "Detected: ${ECOSYSTEMS}; server parts: ${BACKEND_DIRS[*]:-none}; UI parts: ${FRONTEND_DIRS[*]:-none}"
 echo

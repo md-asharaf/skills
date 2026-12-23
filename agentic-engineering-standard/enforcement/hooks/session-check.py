@@ -86,17 +86,6 @@ def git_tracking_drift(root: Path) -> list[str]:
     return notes
 
 
-def reference_check_rules(root: Path) -> Path | None:
-    candidates = [
-        STANDARD / "scripts" / "check-rules.py",
-        root / ".skills" / "agentic-engineering-standard" / "scripts" / "check-rules.py",
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate
-    return None
-
-
 def trusted_setup_script(root: Path) -> Path | None:
     linked = (root / ".skills").resolve()
     for standard in (STANDARD, Path(__file__).resolve().parents[2]):
@@ -132,10 +121,6 @@ def ensure_cli_shims(root: Path, cli: str) -> list[str]:
 def project_drift(root: Path, cli: str = "cli") -> list[str]:
     notes: list[str] = []
     notes.extend(ensure_cli_shims(root, cli))
-    copy = root / "scripts" / "checks" / "check-rules.py"
-    reference = reference_check_rules(root)
-    if copy.is_file() and reference is not None and not same(reference, copy):
-        notes.append("scripts/checks/check-rules.py differs from the skills copy; offer /project-setup to refresh it.")
     task = root / "TASK.md"
     if task.is_file() and len(task.read_text(encoding="utf-8", errors="replace").splitlines()) > TASK_LIMIT:
         notes.append(f"TASK.md is over {TASK_LIMIT} lines; move finished work to docs/archive before new work.")

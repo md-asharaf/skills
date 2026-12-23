@@ -4,6 +4,10 @@ from __future__ import annotations
 import argparse, ast, fnmatch, hashlib, os, re, subprocess, sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+from rule_exceptions import allowed, drop_known, read_allowlist, project_exceptions, record_known
+
 SLASH = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java", ".kt", ".kts", ".scala", ".cs", ".dart", ".swift", ".c", ".h", ".cc", ".cpp", ".hpp", ".php"}
 HASH = {".py", ".rb", ".sh", ".bash", ".zsh", ".ex", ".exs", ".php"}
 DASH = {".sql"}
@@ -204,10 +208,6 @@ def resolve_explicit_files(root: Path, raw_files: list[str]) -> list[Path]:
 def read_staged_blob(root: Path, relative: str) -> str | None:
     res = subprocess.run(["git", "show", f":{relative}"], cwd=root, capture_output=True)
     return res.stdout.decode("utf-8", errors="replace") if res.returncode == 0 else None
-
-
-def allowed(path: str, rule: str, allow: list[str]) -> bool:
-    return any(fnmatch.fnmatch(path, tokens[0]) and tokens[1:2] in ([], [rule]) for entry in allow if (tokens := entry.split()))
 
 
 def ts_script_chunks(suffix: str, text: str) -> list[tuple[int, str]]:
@@ -529,7 +529,7 @@ def check_duplication(root: Path, files: list[Path], allow: list[str], staged: b
     resolved_root, seen, problems, reported = root.resolve(), {}, [], set()
     target_rels = {p.resolve().relative_to(resolved_root).as_posix() for p in files}
     scan_files = tracked_files(root, staged=False) if staged else files
-    for path in scan_files:
+    for path in sorted(scan_files):
         suffix = path.suffix.lower()
         if suffix not in (SLASH | HASH):
             continue
@@ -746,10 +746,6 @@ def check_docs(root: Path, allow: list[str]) -> list[str]:
     return problems
 
 
-def load_allowlist(allow_file: Path) -> list[str]:
-    return [c for line in allow_file.read_text(encoding="utf-8", errors="replace").splitlines() if (c := line.split("#", 1)[0].strip())] if allow_file.is_file() else []
-
-
 def should_check_memory(root: Path, explicit_files: list[Path]) -> tuple[bool, bool, bool]:
     rels = [p.resolve().relative_to(root.resolve()) for p in explicit_files]
     run_task = any(rel.as_posix() == "TASK.md" for rel in rels)
@@ -765,8 +761,8 @@ def check_diff_tests(root: Path, files: list[Path], allow: list[str]) -> list[st
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Language-independent checks of code invariants and memory.")
-    for flag, action, extra in (("--staged", "store_true", "check only staged files"), ("--include-untracked", "store_true", "also check untracked non-ignored files"), ("--skip-code", "store_true", "skip code checks"), ("--skip-quality", "store_true", "skip complexity and size limits"), ("--require-tests", "store_true", "fail when application source files change without tests")):
+    parser = argparse.ArgumentParser(description="Language-independent checks of code invariants and memory.", allow_abbrev=False)
+    for flag, action, extra in (("--staged", "store_true", "check only staged files"), ("--include-untracked", "store_true", "also check untracked non-ignored files"), ("--skip-code", "store_true", "skip code checks"), ("--record-known", "store_true", "record existing code problems, so that only new ones are reported"), ("--skip-quality", "store_true", "skip complexity and size limits"), ("--require-tests", "store_true", "fail when application source files change without tests")):
         parser.add_argument(flag, action=action, help=extra)
     parser.add_argument("--file", dest="files", action="append", default=None, help="check only specific path (repeatable)")
     for flag, val in (("--max-fn-lines", 80), ("--max-nesting", 4), ("--max-params", 5), ("--max-file-lines", 800), ("--task-max", 40), ("--agents-max-bytes", 12000)):
@@ -775,13 +771,17 @@ def main() -> int:
     parser.add_argument("root", nargs="?", default=".")
     args = parser.parse_args()
     root = Path(args.root).resolve()
-    allow = load_allowlist(root / args.allow)
+    allow = read_allowlist(root, args.allow, args.staged) + project_exceptions(root, args.staged)
     quality_limits = None if args.skip_quality else (args.max_fn_lines, args.max_nesting, args.max_params, args.max_file_lines)
     files = resolve_explicit_files(root, args.files) if args.files is not None else tracked_files(root, args.staged, args.include_untracked)
     run_task, run_docs, run_agents = should_check_memory(root, files) if args.files is not None else (True, True, True)
     problems = [] if args.skip_code else check_code(root, files, allow, staged=args.staged, quality_limits=quality_limits)
     if not args.skip_code and not args.skip_quality and args.files is None:
         problems += check_duplication(root, files, allow, staged=args.staged)
+    if args.record_known:
+        print("recorded {} existing problem(s) in {} file(s)".format(*record_known(root, problems)))
+        return 0
+    problems = drop_known(root, problems, args.staged)
     if args.require_tests:
         problems += check_diff_tests(root, files, allow)
     if run_agents:

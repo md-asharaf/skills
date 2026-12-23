@@ -75,9 +75,9 @@ def verify_light(base: Path) -> None:
 
 def verify_full(base: Path) -> None:
     root = new_repo(base, "full", {"tool.py": "print(1)\n", "requirements.txt": "rich\n"})
-    code, output = setup(root, "--check")
-    check(code == 1 and "level: full" in output and "SPEC.md" in section(output, "Still missing"), f"full stays the default: {output}")
-    check("--level light" in section(output, "Owner actions"), f"a repo without a server or UI must suggest light: {output}")
+    code, output = setup(root, "--check", "--level", "full")
+    check(code == 1 and "level: full" in output and "SPEC.md" in section(output, "Still missing"), f"--check --level must show what a level would need: {output}")
+    check(len(list(root.iterdir())) == 3, "looking at a level must create nothing")
     check("cspell" in section(output, "Recommended") and "cspell" not in section(output, "Still missing"), f"spelling must be a recommendation: {output}")
     (root / "agent-setup.json").write_text(json.dumps({"exceptions": {"types-and-lint": "generated prototype"}}))
     _, output = setup(root, "--check")

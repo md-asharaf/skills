@@ -78,7 +78,7 @@ def main() -> int:
         checker.parent.mkdir(parents=True, exist_ok=True)
         checker.write_text("old\n")
         out = run_hook(stale_repo, home)
-        check("differs from the skills copy" in out, f"stale check-rules drift: got {out!r}")
+        check("differs from the skills copy" not in out, f"a project's own rule check must not be compared: got {out!r}")
         check("TASK.md is over 40 lines" in out, f"overlong TASK.md: got {out!r}")
         check(".agents/skills bridge is missing" in out, f"missing .agents/skills note: got {out!r}")
 
@@ -145,7 +145,7 @@ def main() -> int:
         skills_source = Path(__file__).resolve().parents[3]
         subprocess.run(["git", "init", "-q"], cwd=lazy_repo, env=CLEAN_ENV, check=True)
         subprocess.run(
-            ["bash", str(skills_source / "agentic-engineering-standard" / "scripts" / "setup-project.sh"), "--cli", "antigravity", str(lazy_repo)],
+            ["bash", str(skills_source / "agentic-engineering-standard" / "scripts" / "setup-project.sh"), "--level", "full", "--cli", "antigravity", str(lazy_repo)],
             env=CLEAN_ENV | {"SKILLS_SOURCE": str(skills_source), "HOME": str(home)},
             capture_output=True,
             text=True,

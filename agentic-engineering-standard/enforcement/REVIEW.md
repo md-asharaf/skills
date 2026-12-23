@@ -9,6 +9,8 @@ Used by the reviewer agent (a project's own, which only adds project rules, or `
 3. For every new query, side effect, component or file, find the existing pattern the project names (the "Patterns to copy" table) and compare.
 4. Report findings most severe first. No finding without a line; no style opinions outside these rules.
 
+Read the project's `agent-setup.json` first. In `light` and `client` projects the project's own style, comments, test layout and commit format decide, and the memory-file rules do not apply. Rules for a technology the project does not use never apply.
+
 ## Every change
 
 - [ ] **Inspection log:** the conversation or PR shows the sections read and the pattern file followed, before the first edit.

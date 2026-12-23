@@ -5,7 +5,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 ## Gate Runner & CI Wiring
 
 * **`scripts/gates.sh`** (`templates/gates.sh`): single entrypoint supporting `staged` (`gitleaks`, `check-rules.py --staged --require-tests`, `cspell`, `semgrep`, `fast_gates`) and `ci` (`check-rules.py`, `cspell`, `semgrep`, `all_gates` — or `static` + `runtime`). Existing runners (`verify-all.mjs`, `make check`, `nox`, `mage`) are wrapped here.
-* **Standalone scripts:** `scripts/checks/check-rules.py` and `scripts/checks/semgrep.yml` copy into each repo so CI needs no `.skills` symlink. Named allowlist exceptions go in `scripts/checks/rules-allow.txt` (`<glob> [rule] [# reason]`).
+* **Standalone scripts:** `scripts/checks/check-rules.py` and `scripts/checks/semgrep.yml` copy into each repo so CI needs no `.skills` symlink. They belong to the project after that and are never compared with the skills copies. `rule_exceptions.py` travels with `check-rules.py`. Exceptions for one path go in `scripts/checks/rules-allow.txt` (`<glob> [rule] [# reason]`).
 * **CI toolchains:** `ci/verify.yml` (plus `gitlab-ci.yml`, `bitbucket-pipelines.yml`, `Jenkinsfile`) pin checkout commits/checksums and require replacing `REPLACE_WITH_TOOLCHAIN` with language setups (`setup-node`+`pnpm`, `setup-uv`, `setup-go`, `setup-java`, `rust-toolchain`, `setup-php`, `setup-dotnet`, `flutter-action`, `setup-ruby`) plus needed services (`postgres`, `redis`).
 * **Adding a new gate:** Measure existing violations first; fix or log counted items in `docs/AUDIT_BACKLOG.md` (or use a named allowlist / non-increasing per-file baseline, never blanket excludes).
 
@@ -63,6 +63,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Memory schemas & pointer token budgets | `check-rules.py` (`TASK.md <=40`, `AGENTS.md <=12KB` / `32KiB` chain, `GEMINI.md <=24KB`, `CLAUDE.md <=40KB`, Antigravity `<=18k` tokens, `docs/` schemas) |
 | Inspection log, instant edit check & stop gate | `hooks/inspection-log.py`, `hooks/post-edit-check.py`, `hooks/stop-check.py`, `hooks/context-budget.py` |
 | Setup level and exceptions | `scripts/project-level.py` (`agent-setup.json`), shown by `setup-project.sh --check` |
+| Only new problems in existing code | `scripts/rule_exceptions.py` (`scripts/checks/known-problems.json`) |
 | Installed guards really refuse | `scripts/protection-check.py` (`claude-guard test`) |
 | Gate and hook changes reviewed (skills repository) | `scripts/review-gate.py` in the `pre-commit` and `pre-merge-commit` hooks from `install-machine.sh` |
 | Session setup & cross-CLI parity | `hooks/session-check.py`, `scripts/check-hooks-config.py`, `scripts/review-diff.py` + `REVIEW.md` (`standards-reviewer`, `codebase-researcher`, `runtime-qa-verifier`) |

@@ -299,7 +299,7 @@ def init_fixture_repo(root: Path, home_dir: Path) -> None:
     env = CLEAN_ENV | {"SKILLS_SOURCE": str(SKILLS_ROOT), "HOME": str(home_dir)}
     subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True)
     write_fixture_files(root)
-    subprocess.run(["bash", str(SETUP_SCRIPT), "--cli", "all", str(root)], env=env, check=True, capture_output=True, text=True)
+    subprocess.run(["bash", str(SETUP_SCRIPT), "--level", "full", "--cli", "all", str(root)], env=env, check=True, capture_output=True, text=True)
     (root / "scripts" / "checks" / "rules-allow.txt").write_text("")
     gates = root / "scripts" / "gates.sh"
     gates.write_text(
