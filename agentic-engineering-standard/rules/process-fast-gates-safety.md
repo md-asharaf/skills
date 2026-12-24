@@ -22,6 +22,7 @@ enforced_by: agent-standards guard, post-edit and stop + managed-settings.json
 - **Run once, read many times:** save the output of a slow run to a file and search that file; never run a suite again only to see other lines of its output.
 - **Clean up:** remove your own containers and servers when a run ends, also when it fails or is stopped (test databases: `backend-engineering-standard` §10.3).
 - **Leave time to spare:** a test timeout plus the other steps stays below the job timeout, and allows at least twice the normal run time.
+- **One version of each check tool:** linters, scanners, formatters and compilers have their version named in the repository (several where the project supports several), and the laptop and CI use what is named; the checks report a difference. Otherwise a new release changes a result without a change in the code.
 - **Unstable means broken:** a check that passes only sometimes is a defect; never hide it with retries. Close it only after it passes, under the same load, many more times in a row than it used to take to fail.
 
 ### Stop and Ask Escalation Matrix (§5.1)
