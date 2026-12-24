@@ -31,6 +31,7 @@ var (
 	schemaPath   = regexp.MustCompile(`(?i)(^|/)(migrations?|drizzle|alembic|prisma)(/|$)|\.sql$`)
 	testPath     = regexp.MustCompile(`(?i)(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.`)
 	environment  = regexp.MustCompile(`\b(?:process\.env\.|os\.environ(?:\.get)?[\[(]["']|os\.(?:getenv|Getenv)\(["']|env::var\(["'])([A-Z][A-Z0-9_]+)`)
+	settingName  = regexp.MustCompile(`^#?\s*(?:export\s+)?([A-Z][A-Z0-9_]*)=`)
 	reviewLaw    = regexp.MustCompile(`(?i)enforced by:\s*[^|\n]*review`)
 	openFixes    = regexp.MustCompile(`(?m)^- FIX:\s*(\d+)\s*\|`)
 	standardsFor = []struct {
@@ -281,6 +282,42 @@ func (c change) addedText() string {
 	return added.String()
 }
 
+func (c change) newSettings() []string {
+	var found []string
+	for _, part := range strings.Split("\n"+c.text, "\ndiff --git ") {
+		name, body, _ := strings.Cut(part, "\n")
+		if isSettingsExample(name) {
+			found = append(found, addedSettings(body)...)
+		}
+	}
+	for _, name := range c.untracked {
+		if isSettingsExample(name) {
+			found = append(found, settingNames(detect.Read(c.root, name), "")...)
+		}
+	}
+	return found
+}
+
+func isSettingsExample(name string) bool {
+	return strings.HasSuffix(name, ".env.example")
+}
+
+func addedSettings(diff string) []string {
+	removed := settingNames(diff, "-")
+	return slices.DeleteFunc(settingNames(diff, "+"), func(name string) bool { return slices.Contains(removed, name) })
+}
+
+func settingNames(text, prefix string) []string {
+	var found []string
+	for line := range strings.Lines(text) {
+		rest, isWanted := strings.CutPrefix(line, prefix)
+		if match := settingName.FindStringSubmatch(rest); isWanted && match != nil {
+			found = append(found, match[1])
+		}
+	}
+	return found
+}
+
 func (c change) reminders() []string {
 	var reminders, variables []string
 	if !slices.Contains(c.files, ".env.example") {
@@ -293,6 +330,9 @@ func (c change) reminders() []string {
 	}
 	if len(variables) > 0 {
 		reminders = append(reminders, "env-sync: new env lookup(s) ("+strings.Join(variables[:min(len(variables), mostNames)], ", ")+") without .env.example entry (agentic §8)")
+	}
+	if settings := c.newSettings(); len(settings) > 0 {
+		reminders = append(reminders, "env-approval: new setting(s) ("+strings.Join(settings[:min(len(settings), mostNames)], ", ")+") in .env.example; a finding unless the owner approved the new setting (agentic §5.1)")
 	}
 	if reminder := c.acceptanceReminder(); reminder != "" {
 		reminders = append(reminders, reminder)

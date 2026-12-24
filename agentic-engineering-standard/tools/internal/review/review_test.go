@@ -217,6 +217,37 @@ func TestDiffContext(t *testing.T) {
 	}
 }
 
+func TestDiffAsksWhoApprovedNewSettings(t *testing.T) {
+	root := hooktest.Repo(t, map[string]string{"apps/api/.env.example": "PORT=1\nOLD_NAME=1\n", "docs/setup.md": "x\n"})
+	hooktest.Commit(t, root)
+	for _, item := range []struct{ name, body, want string }{
+		{"apps/api/.env.example", "PORT=2\n", ""},
+		{"docs/setup.md", "SHARE_PERCENT=1\n", ""},
+		{"apps/api/.env.example", "PORT=2\nOLD_NAME=1\nSHARE_PERCENT=25\n# export EXTRA_KEY=\n", "(SHARE_PERCENT, EXTRA_KEY)"},
+	} {
+		stage(t, root, item.name, item.body)
+		_, got := diff(t, root, "--no-diff")
+		if strings.Contains(got, "env-approval:") != (item.want != "") || !strings.Contains(got, item.want) {
+			t.Errorf("%q: wanted %q in %s", item.body, item.want, got)
+		}
+	}
+}
+
+func TestDiffReadsEachSettingsFile(t *testing.T) {
+	root := hooktest.Repo(t, map[string]string{"apps/api/.env.example": "PORT=1\nMOVED=1\n", "apps/web/.env.example": "PORT=1\n"})
+	hooktest.Commit(t, root)
+	stage(t, root, "apps/api/.env.example", "PORT=1\n")
+	stage(t, root, "apps/web/.env.example", "PORT=1\nMOVED=1\n")
+	if _, got := diff(t, root, "--no-diff"); !strings.Contains(got, "env-approval: new setting(s) (MOVED)") {
+		t.Errorf("a name removed in one part is new in another: %s", got)
+	}
+	hooktest.Git(t, root, "reset", "-q", "--hard")
+	hooktest.Put(t, root, "apps/jobs/.env.example", "FRESH=1\n")
+	if _, got := diff(t, root, "--no-diff"); !strings.Contains(got, "env-approval: new setting(s) (FRESH)") {
+		t.Errorf("a new file counts: %s", got)
+	}
+}
+
 func TestDiffShowsTheAcceptanceList(t *testing.T) {
 	const service, design = "apps/api/orders.service.ts", "docs/designs/orders.md"
 	root := hooktest.Repo(t, map[string]string{service: "export const ok = 1;\n", "tests/api/orders.test.ts": "x\n", "docs/designs/old.md": "- [x] Must: old | fails when: x | proof: y\n"})

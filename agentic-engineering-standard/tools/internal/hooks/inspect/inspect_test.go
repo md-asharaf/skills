@@ -75,13 +75,49 @@ func TestOneReminderForEachArea(t *testing.T) {
 	}
 }
 
+func TestFirstReminderNamesEveryArea(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := hooktest.Repo(t, nil)
+	got := hooktest.Ask(t, Run, hook.Claude, map[string]string{"tool_name": "Write", "file_path": "src/x.ts", "cwd": root, "session_id": "one"})
+	for _, want := range []string{"in the same log", "backend-engineering-standard/SKILL.md", "frontend-engineering-standard/SKILL.md", "process-tdd-decisions.md"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}
+
+func TestOneLogForEveryArea(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	log := said(t, "Inspection Log: backend-engineering-standard/rules/db.md, frontend-engineering-standard/rules/ui.md, process-tdd-decisions.md, pattern `src/b.ts`")
+	root := hooktest.Repo(t, map[string]string{"talk.jsonl": log + "\n"})
+	for _, name := range []string{"src/x.ts", "src/api/a.ts", "src/components/a.tsx", "tests/unit/a.test.ts"} {
+		got := hooktest.Ask(t, Run, hook.Claude, map[string]string{"tool_name": "Write", "file_path": name, "cwd": root, "session_id": "one", "transcript_path": filepath.Join(root, "talk.jsonl")})
+		if strings.Contains(got, `"deny"`) {
+			t.Errorf("%s: the log names its rules: %s", name, got)
+		}
+	}
+}
+
+func TestMethodNamesInScriptsAreNoFiles(t *testing.T) {
+	for name, want := range map[string]bool{"assert.Less(t, a, b)": false, "open('main.less', 'w')": true, "open('MAIN.LESS', 'w')": true} {
+		t.Setenv("HOME", t.TempDir())
+		root := hooktest.Repo(t, nil)
+		script := "python3 - <<'E'\nopen('notes.md', 'w').write('x')\n" + name + "\nE"
+		got := hooktest.Ask(t, Run, hook.Claude, map[string]string{"tool_name": "Bash", "command": script, "cwd": root, "session_id": "one"})
+		if strings.Contains(got, `"deny"`) != want {
+			t.Errorf("%s: wanted %v, got %s", name, want, got)
+		}
+	}
+}
+
 func TestReminderNamesTheTestRules(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root := hooktest.Repo(t, nil)
 	got := hooktest.Ask(t, Run, hook.Claude, map[string]string{"tool_name": "Write", "file_path": "tests/api/a.test.ts", "cwd": root, "session_id": "one"})
-	for _, want := range []string{"process-fast-gates-safety.md", "process-tdd-decisions.md", "backend-engineering-standard/SKILL.md"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in %s", want, got)
+	_, named, _ := strings.Cut(got, "Area standard(s) to check for this target:")
+	for want, isNamed := range map[string]bool{"process-fast-gates-safety.md": true, "process-tdd-decisions.md": true, "backend-engineering-standard/SKILL.md": true, "frontend-engineering-standard": false} {
+		if strings.Contains(named, want) != isNamed {
+			t.Errorf("%q: wanted %v in %q", want, isNamed, named)
 		}
 	}
 }

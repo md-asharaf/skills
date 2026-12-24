@@ -25,7 +25,10 @@ const (
 	reason      = "Inspection log first (owner rule 1, hard rule 2): before the first code edit of this session, " +
 		"write the Primary Source Inspection Log in chat, naming the standard or spec sections you read " +
 		"and the existing pattern file you follow (with its path). Send it as its own message, then retry this edit. " +
-		"This reminder is shown once per session and area, and again after each compaction."
+		"This reminder is shown once per session and area, and again after each compaction. " +
+		"When the task will also touch other kinds of files, read and name their rules in the same log, and it will not stop you again for them: " +
+		"server .skills/backend-engineering-standard/SKILL.md; UI .skills/frontend-engineering-standard/SKILL.md; tests and CI " +
+		".skills/agentic-engineering-standard/rules/process-fast-gates-safety.md or process-tdd-decisions.md."
 )
 
 var (
@@ -88,12 +91,17 @@ func codeTargets(call hook.Call) []string {
 	for _, command := range commands {
 		found = append(found, codeFiles(command.WriteTargets(), command.Dirs)...)
 		for _, path := range codeFiles(command.ScriptPaths(), command.Dirs) {
-			if slices.ContainsFunc(command.Located(path), func(place string) bool { return project.Exists(filepath.Dir(place)) }) {
+			if !isMethod(path) && slices.ContainsFunc(command.Located(path), func(place string) bool { return project.Exists(filepath.Dir(place)) }) {
 				found = append(found, path)
 			}
 		}
 	}
 	return found
+}
+
+func isMethod(path string) bool {
+	suffix := filepath.Ext(path)
+	return suffix != strings.ToLower(suffix) && suffix != strings.ToUpper(suffix)
 }
 
 func codeFiles(paths, dirs []string) []string {
