@@ -8,26 +8,14 @@ description: UI component reuse, strict prop contracts, 5 view lifecycle states,
 **Applies to:** Web and mobile UIs (React, Next.js, Vue, Svelte, Vite, React Native, Tailwind, Flutter).
 **Shared laws:** Agent workflow and code invariants live in `agentic-engineering-standard`. Server: `backend-engineering-standard`. Monorepo: `monorepo-engineering-standard`.
 
-## When to Apply (Read Matching Rules Before Editing)
+## Rules (Read the Matching Files Before Editing)
 
-| Task / File Kind | Read These Atomic Rule Files First |
-| :--- | :--- |
-| Components, buttons, forms, tables, modals, styling | `ui-primitives-props`, `ui-design-tokens` |
-| Pages, async views, data tables, mutations, empty/error UI | `ui-five-view-states`, `ui-ux-golden-rules`, `ui-plain-copy` |
-| Layouts, responsive styling, SSR/RSC, navigation, contrast | `ui-a11y-rendering` |
-| Component tests, Playwright/golden checks, UI review | `ui-visual-testing` |
-
-## Rule Catalog by Priority
-
-### 1. Design System, Tokens & Accessibility (`CRITICAL`)
-- `rules/ui-primitives-props.md` — Shared primitives over raw HTML controls, centralized a11y, typed variants (no inline `className` overrides), strict prop contracts (`icon`, `isLoading`, `LinkButton`, `aria-label`)
-- `rules/ui-design-tokens.md` — Semantic CSS/theme tokens only, zero raw hex/RGB or Tailwind arbitrary bracket values
-- `rules/ui-five-view-states.md` — Mandatory `Loading` (`Skeleton`, zero CLS), `Success`, `Empty`, `Pending` (`<100ms`, safe optimistic rules), `Error` (plain text + `[Retry]`, Error Boundaries)
-- `rules/ui-a11y-rendering.md` — WCAG 2.2 AA contrast (`4.5:1` / `3:1`), non-color cues, keyboard nav, touch targets, landmarks, server-first RSC, `>= 320px` responsive integrity
-
-### 2. UX & Copy (`HIGH`)
-- `rules/ui-ux-golden-rules.md` — Settings locality, grouping by dependency, recognition over recall, 1 primary CTA, escape/unsaved guard, canonical names, inline help, URL-as-state, floating bulk bar
-- `rules/ui-plain-copy.md` — Plain human language and banned developer jargon (`UUID`, `Slug`, `Database`, `Tenant`, `500 Internal Server Error`)
-
-### 3. Visual & Automated Verification (`HIGH`)
-- `rules/ui-visual-testing.md` — Desktop/mobile + light/dark + state screenshots, 5-state component tests, `getByRole`/`getByLabelText` keyboard assertions
+| Read when you touch | File in `rules/` | Covers |
+| :--- | :--- | :--- |
+| Components, buttons, forms, tables, modals | `ui-primitives-props.md` | Shared primitives, typed variants, `icon`, `isLoading`, `LinkButton`, `aria-label` |
+| Styling, colours, spacing | `ui-design-tokens.md` | Semantic tokens only, no raw hex/RGB or arbitrary Tailwind values |
+| Pages, async views, data tables, mutations, empty or error UI | `ui-five-view-states.md` | Loading, Success, Empty, Pending, Error; optimistic updates |
+| Pages, forms, settings, navigation, dialogs, bulk actions | `ui-ux-golden-rules.md` | Settings locality, one primary action, unsaved guard, URL as state, bulk bar |
+| Any text people read | `ui-plain-copy.md` | Plain language, banned developer words |
+| Layouts, responsive styling, SSR/RSC, navigation, contrast | `ui-a11y-rendering.md` | WCAG 2.2 AA, keyboard, touch targets, `>= 320px`, server-first rendering |
+| UI tests, screenshots, UI review | `ui-visual-testing.md` | Viewports, themes, 5-state tests, role and keyboard queries |
