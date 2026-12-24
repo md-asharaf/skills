@@ -51,6 +51,11 @@ func AcceptanceLines(text string) []AcceptanceLine {
 	return found
 }
 
+func (l AcceptanceLine) WasRun() bool {
+	seen, isRun := strings.CutPrefix(l.parts["proof"], "run:")
+	return isRun && strings.TrimSpace(seen) != ""
+}
+
 func (l AcceptanceLine) problem() string {
 	switch {
 	case l.isMalformed:

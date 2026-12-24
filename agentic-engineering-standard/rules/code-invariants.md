@@ -24,5 +24,6 @@ enforced_by: agent-standards check + cspell (flagWords, single words) + language
 ### Plain English Naming — Zero Jargon (§13.4)
 - Use plain everyday words in code, DB identifiers, errors, and UI text.
 - **Banned jargon:** `telemetry`, `control plane`, `mutation payload`, `holistic`, `seal`, and `tenant` in code/DB/UI copy (name the real domain boundary: `project`, `workspace`, `organisation`, `shop`; "tenant" appears only in standards docs to name the concept).
+- **Default, not law:** a project whose domain really uses one of these words (a monitoring product and `telemetry`) takes it out of its own `flagWords` and says so in `AGENTS.md`.
 - **Banned migration tags:** `new`, `old`, `legacy`, `v2`, `core`, `enhanced`, `modern` used to contrast old vs. new implementations. `epoch`, `legacy` and `enterprise` are fine as the correct technical term (Unix epoch, a vendor's plan name); the review catches the rest. When a replacement completes, the surviving code takes the plain name.
 - **Code-only exception:** `purge` (permanent delete) and `upsert` (create or update) are permitted in internal repository code, never in user-facing text.

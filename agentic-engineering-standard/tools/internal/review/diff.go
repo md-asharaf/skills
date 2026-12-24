@@ -78,7 +78,7 @@ func Diff(args []string, out io.Writer) (int, error) {
 		return 0, err
 	}
 	warnings := c.scopeWarnings(*limit)
-	text := strings.TrimPrefix(list("Changed files", c.files)+list("Required review specs", c.standards())+list("Suggested atomic rules", c.rules())+c.projectNotes()+list("Acceptance list", c.acceptance())+list("Scope warnings", warnings)+list("Sync reminders", c.reminders()), "\n")
+	text := strings.TrimPrefix(list("Changed files", c.files)+list("Required review specs", c.standards())+list("Suggested atomic rules", c.rules())+c.projectNotes()+list("Acceptance list", c.acceptanceTexts())+list("Scope warnings", warnings)+list("Sync reminders", c.reminders()), "\n")
 	if fixes := openFixes.FindStringSubmatch(detect.Read(root, "docs/AUDIT_BACKLOG.md")); fixes != nil && fixes[1] != "0" {
 		text += "\nAudit backlog open FIX items: " + fixes[1] + "\n"
 	}
@@ -200,12 +200,17 @@ func (c change) projectNotes() string {
 	return list("Project review-only laws", some(laws)) + list("Patterns to copy", some(patterns)) + list("Touched directory guides", some(guides))
 }
 
-func (c change) acceptance() []string {
-	var found []string
+type acceptanceLine struct {
+	rules.AcceptanceLine
+	file string
+}
+
+func (c change) acceptance() []acceptanceLine {
+	var found []acceptanceLine
 	isTaskChanged := slices.Contains(c.files, "TASK.md")
 	for _, line := range rules.AcceptanceLines(detect.Read(c.root, "TASK.md")) {
 		if isTaskChanged || !line.IsDone {
-			found = append(found, "TASK.md: "+line.Text)
+			found = append(found, acceptanceLine{line, "TASK.md"})
 		}
 	}
 	for _, name := range c.files {
@@ -213,10 +218,32 @@ func (c change) acceptance() []string {
 			continue
 		}
 		for _, line := range rules.AcceptanceLines(detect.Read(c.root, name)) {
-			found = append(found, name+": "+line.Text)
+			found = append(found, acceptanceLine{line, name})
 		}
 	}
 	return found
+}
+
+func (c change) acceptanceTexts() []string {
+	var texts []string
+	for _, line := range c.acceptance() {
+		texts = append(texts, line.file+": "+line.Text)
+	}
+	return texts
+}
+
+func (c change) acceptanceReminder() string {
+	if !c.needsAcceptance() {
+		return ""
+	}
+	lines := c.acceptance()
+	if len(lines) == 0 {
+		return "acceptance: server or UI code changed and neither TASK.md nor a changed docs/designs/ file has `Must:` lines (agentic §7.1); fine only for a small fix with a regression test"
+	}
+	if slices.ContainsFunc(lines, func(line acceptanceLine) bool { return !line.IsDone || line.WasRun() }) {
+		return ""
+	}
+	return "run: every line is ticked, but none was seen working on the running system (`proof: run: <what was done and seen>`, agentic §7.3); fine for a small fix outside auth, APIs and money, or when a named test goes through the running system"
 }
 
 func (c change) needsAcceptance() bool {
@@ -267,8 +294,8 @@ func (c change) reminders() []string {
 	if len(variables) > 0 {
 		reminders = append(reminders, "env-sync: new env lookup(s) ("+strings.Join(variables[:min(len(variables), mostNames)], ", ")+") without .env.example entry (agentic §8)")
 	}
-	if len(c.acceptance()) == 0 && c.needsAcceptance() {
-		reminders = append(reminders, "acceptance: server or UI code changed and neither TASK.md nor a changed docs/designs/ file has `Must:` lines (agentic §7.1); fine only for a small fix with a regression test")
+	if reminder := c.acceptanceReminder(); reminder != "" {
+		reminders = append(reminders, reminder)
 	}
 	if c.touches(schemaPath) {
 		reminders = append(reminders, "migration-sync: schema/SQL changed — verify forward-only expand/contract, SPEC.md, and throwaway DB check")

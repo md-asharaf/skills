@@ -256,3 +256,29 @@ func TestDiffShowsTheAcceptanceList(t *testing.T) {
 		t.Errorf("only full projects keep lists in files: %s", got)
 	}
 }
+
+func TestDiffAsksForARun(t *testing.T) {
+	const design = "docs/designs/orders.md"
+	root := hooktest.Repo(t, map[string]string{"README.md": "x\n"})
+	hooktest.Commit(t, root)
+	stage(t, root, "apps/api/orders.service.ts", "export const ok = 1;\n")
+	const byTest = "- [x] Must: saves | fails when: error | proof: orders.test.ts\n"
+	cases := []struct {
+		name, list string
+		isAsked    bool
+	}{
+		{"only tests", byTest, true},
+		{"still open", byTest + "- [ ] Must: refuses | fails when: saved\n", false},
+		{"one run", byTest + "- [x] Must: refuses | fails when: saved | proof: run: posted an empty order, got 422\n", false},
+		{"a run that says nothing", byTest + "- [x] Must: refuses | fails when: saved | proof: run:\n", true},
+	}
+	for _, item := range cases {
+		stage(t, root, design, item.list)
+		var out bytes.Buffer
+		_, err := Diff([]string{"--no-diff", root}, &out)
+		hooktest.Must(t, err)
+		if strings.Contains(out.String(), "run: every line is ticked") != item.isAsked {
+			t.Errorf("%s: %s", item.name, out.String())
+		}
+	}
+}

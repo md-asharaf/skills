@@ -247,3 +247,35 @@ func TestGeminiGuideImportsTheRules(t *testing.T) {
 	_, output := setUp(t, root, "--check")
 	wants(t, output, "GEMINI.md is missing required instruction: @AGENTS.md")
 }
+
+func TestOwnRulesAreAskedFor(t *testing.T) {
+	prepare(t)
+	const question = "AGENTS.md names no rule of its own"
+	const unfilled = "- <rule> (<where it comes from>). Enforced by: <the check>\n"
+	root := hooktest.Repo(t, files{"tool.py": "x = 1\n"})
+	_, output := setUp(t, root, "--level", "full", "--cli", "claude")
+	wants(t, section(output, "Recommended"), question)
+	guide := text(t, root, "AGENTS.md")
+	wants(t, guide, "## 3. This project's own rules", unfilled)
+	cases := []struct {
+		name, guide string
+		isAsked     bool
+	}{
+		{"a rule elsewhere", guide + "\n- Layers point inward. Enforced by: lint\n", true},
+		{"own rule", strings.Replace(guide, unfilled, "- Amounts < 0 are refused (SPEC §4). Enforced by: tests/test_prices.py\n", 1), false},
+		{"bold words", strings.Replace(guide, unfilled, "- Prices stay whole. **Enforced by**: `tests/test_prices.py`\n", 1), false},
+		{"older guide with rules", "# AGENTS.md\n- Prices stay whole. Enforced by: review\n", false},
+		{"older guide with other words", "# AGENTS.md\nThese are enforced by the tools.\n", true},
+		{"windows line endings", strings.ReplaceAll(guide+"\n- Layers point inward. Enforced by: lint\n", "\n", "\r\n"), true},
+		{"older guide without rules", "# AGENTS.md\n", true},
+	}
+	for _, item := range cases {
+		hooktest.Put(t, root, "AGENTS.md", item.guide)
+		_, output = setUp(t, root, "--check")
+		if strings.Contains(section(output, "Recommended"), question) != item.isAsked {
+			t.Errorf("%s: %s", item.name, section(output, "Recommended"))
+		}
+	}
+	_, output = setUp(t, hooktest.Repo(t, files{"tool.py": "x = 1\n"}), "--level", "light", "--cli", "claude")
+	refuses(t, section(output, "Recommended"), question)
+}

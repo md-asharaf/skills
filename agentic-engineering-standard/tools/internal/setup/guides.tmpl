@@ -30,7 +30,11 @@ Every agent follows `.skills/agentic-engineering-standard/HARD-RULES.md` and rev
 - Tests: <fill in>
 - Pre-commit gate: <fill in>
 
-## 3. Patterns to copy
+## 3. This project's own rules
+What goes wrong here and not everywhere: from `SPEC.md`, the decisions and real bugs of this project. The check is an own test, lint rule or script; only what no machine can judge is left to the reviewer.
+- <rule> (<where it comes from>). Enforced by: <the check>
+
+## 4. Patterns to copy
 | The change needs | Copy this file |
 | :--- | :--- |
 {{if .Servers}}| Vertical slice (controller + service + repo + tests) | <fill in> |
@@ -41,10 +45,10 @@ Every agent follows `.skills/agentic-engineering-standard/HARD-RULES.md` and rev
 | Shared UI primitive & design tokens | <fill in> |
 {{end}}{{if not (or .Servers .UIs)}}| <fill in as the project grows> | |
 {{end}}
-## 4. Stop and ask
+## 5. Stop and ask
 Destructive data or schema actions, public contract changes, new dependencies or infrastructure, conflicting rules, gates that cannot both pass.
 
-## 5. Memory
+## 6. Memory
 `TASK.md` (hot, <= 40 lines; aim for 30), `docs/BACKLOG.md`, `docs/AUDIT_BACKLOG.md`, `docs/DECISIONS.md`, `docs/designs/`, `docs/reports/`, `docs/archive/COMPLETED_YYYY_MM.md` (`agentic-engineering-standard/rules/process-git-memory.md`).
 {{end}}
 {{define "claude" -}}

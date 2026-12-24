@@ -18,9 +18,10 @@ Read the project's `agent-setup.json` first. In `light` and `client` projects th
 - [ ] **Scope:** only the lines the task needs; no drive-by refactors, formatting sweeps or speculative options.
 - [ ] **Needed at all:** the problem this code guards against can happen here. A finding names where the type, the framework or another layer already rules it out; removal is a proposal, never a blocker, and never for a guard that a rule or the spec asks for (customer filters, input checks, locks).
 - [ ] **Tests first:** a bug fix has a regression test; new behaviour has a test of that behaviour; tests live under `tests/` (except standard adjacent Go, Rust and JVM tests).
-- [ ] **Acceptance list (`process-inspection-verification` §7):** a feature or behaviour change has one, every line names a proof that exists, and one proof follows the real path from the action to the final effect (a small fix as defined in §7.1 needs only its regression test).
+- [ ] **Acceptance list (`process-inspection-verification` §7):** a feature or behaviour change has one, every line names a proof that exists, and one proof follows the real path from the action to the final effect (a small fix as defined in §7.1 needs only its regression test, except in auth, an API or money).
 - [ ] **No false success (`api-domain-exceptions` §4.6):** a requested change that was refused, failed or ignored is reported; a safe repeat counts as success.
 - [ ] **Test suites and CI (`process-fast-gates-safety` §4.7):** no test, assertion or CI job was dropped or skipped for speed; no retries hide an unstable test; the run removes its own containers also when it fails.
+- [ ] **This project's own rules:** in `full` projects, a mistake made twice, or a new rule in the spec that code can break, has a line in `AGENTS.md` with its own check.
 - [ ] **Docs in the same commit:** the spec section, `AGENTS.md`, README or API docs change with the behaviour they describe.
 - [ ] **Plain names:** a new teammate understands every name and text without the project's history.
 - [ ] **Honest report:** every gate claimed as passed was run in this session.
