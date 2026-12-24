@@ -14,7 +14,7 @@ description: Universal AI agent workflow, token hygiene, verification honesty, g
 | Read when | File in `rules/` | Covers |
 | :--- | :--- | :--- |
 | Reading large files, searching, delegating to subagents | `process-token-hygiene.md` | §1: sliced reads, capped output, subagent cost |
-| Before the first edit, verifying, reporting, syncing docs | `process-inspection-verification.md` | §2, §3, §7, §8: inspection log, honest results, completion report, runtime checks |
+| Before the first edit, starting a feature, verifying, reporting, syncing docs | `process-inspection-verification.md` | §2, §3, §7, §8: inspection log, honest results, completion report, acceptance list with proofs, runtime checks |
 | Running tests, checks or CI, repeat failures, stop-and-ask, destructive actions | `process-fast-gates-safety.md` | §4, §5: gate order, fast suites without losing checks, 2-strike stop, surgical scope, banned actions |
 | Committing, branching, updating `TASK.md` or `docs/`, setting up a repository, proposing a rule for every project | `process-git-memory.md` | §6, §9: explicit-path single-line commits, never push, memory files and size limits |
 | Writing tests or fixes, rule conflicts, design advice | `process-tdd-decisions.md` | §10, §11, §12: failing test first, `tests/` layout, Tier 1/2/3 precedence, argue before agreeing |

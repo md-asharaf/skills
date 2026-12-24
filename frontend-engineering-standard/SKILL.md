@@ -12,10 +12,10 @@ description: UI component reuse, strict prop contracts, 5 view lifecycle states,
 
 | Read when you touch | File in `rules/` | Covers |
 | :--- | :--- | :--- |
-| Components, buttons, forms, tables, modals | `ui-primitives-props.md` | Shared primitives, typed variants, `icon`, `isLoading`, `LinkButton`, `aria-label` |
+| Components, buttons, forms, tables, modals | `ui-primitives-props.md` | Shared primitives, typed variants, `icon`, `isLoading`, `LinkButton`, `aria-label`, units of amounts and dates |
 | Styling, colours, spacing | `ui-design-tokens.md` | Semantic tokens only, no raw hex/RGB or arbitrary Tailwind values |
 | Pages, async views, data tables, mutations, empty or error UI | `ui-five-view-states.md` | Loading, Success, Empty, Pending, Error; optimistic updates |
 | Pages, forms, settings, navigation, dialogs, bulk actions | `ui-ux-golden-rules.md` | Settings locality, one primary action, unsaved guard, URL as state, bulk bar |
 | Any text people read | `ui-plain-copy.md` | Plain language, banned developer words |
 | Layouts, responsive styling, SSR/RSC, navigation, contrast | `ui-a11y-rendering.md` | WCAG 2.2 AA, keyboard, touch targets, `>= 320px`, server-first rendering |
-| UI tests, screenshots, UI review | `ui-visual-testing.md` | Viewports, themes, 5-state tests, role and keyboard queries |
+| UI tests, screenshots, UI review | `ui-visual-testing.md` | Viewports, themes, 5-state tests, role and keyboard queries, real user journeys |

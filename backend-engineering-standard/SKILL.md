@@ -18,14 +18,14 @@ description: Universal backend architecture, hexagonal layering, domain errors, 
 | Any controller, service, repository, job, port, DTO | `arch-file-roles.md` | What each file kind may do, `<= 1` service call per controller, DTOs stop at the controller |
 | New files or folders, imports, exports | `arch-module-anatomy.md` | Root files vs layer folders, direct imports, no aliasing, minimal exports |
 | Constructors, collaborators, config, env vars | `arch-solid-di.md` | Constructor DI, no mutable singletons, typed startup config, `.env.example` |
-| Endpoints, error classes, status mapping | `api-domain-exceptions.md` | `DomainException` classes, `ERROR_CODES`, error envelope, redaction |
-| Endpoints, uploads, webhooks | `api-contracts-idempotency.md` | Success envelopes, `X-Request-Id`, versioned routes, rate limits, `413` caps, `Idempotency-Key`, presigned uploads |
+| Endpoints, error classes, status mapping | `api-domain-exceptions.md` | `DomainException` classes, `ERROR_CODES`, error envelope, redaction, no false success |
+| Endpoints, uploads, webhooks, dates, amounts | `api-contracts-idempotency.md` | Success envelopes, `X-Request-Id`, versioned routes, rate limits, `413` caps, `Idempotency-Key`, presigned uploads, time and money |
 | Calls to other services | `api-outbound-resilience.md` | Timeouts, circuit breakers, safe retries |
-| Transactions, side effects, jobs | `db-transactions-outbox.md` | Short transactions, no network inside, append-only logs, outbox |
+| Transactions, side effects, jobs | `db-transactions-outbox.md` | Short transactions, no network or second connection inside, append-only logs, outbox; for jobs and provider messages also `test-backend-matrix.md` §10.6 |
 | Locks, counters, dynamic SQL | `db-concurrency-locks.md` | `version` checks, `ORDER BY id FOR UPDATE`, advisory locks, identifier allowlist |
 | Repositories, SQL queries | `db-set-based-queries.md` | No N+1, page and total in one query, `RETURNING`, constraints over pre-checks, batch caps |
 | Migrations, tables, pools | `db-migrations-lifecycle.md` | Forward-only expand/contract, standard columns, partial unique indexes, bounded pools |
 | Customer data, auth scoping, input mapping | `sec-boundary-isolation.md` | Boundary filter from auth context, `404` over `403`, mass-assignment |
 | Logging, personal data, external URLs | `sec-ssrf-egress.md` | JSON logger with redaction, no `console.*`, blocked IP ranges |
-| Health checks, startup, shutdown, caches | `ops-boot-caching.md` | Reconciliation, `/health/live`, `/health/ready`, drain, cache keys, `Cache-Control` |
-| Backend tests, test databases, boot smoke | `test-backend-matrix.md` | Vendor fixtures, 6 test dimensions, one container per run, clean-up, boot smoke |
+| Health checks, startup, shutdown, caches, shared queues | `ops-boot-caching.md` | Reconciliation, `/health/live`, `/health/ready`, drain, fair sharing between customers, cache keys, `Cache-Control` |
+| Backend tests, test databases, boot smoke | `test-backend-matrix.md` | Vendor fixtures, 6 test dimensions, one container per run, stopped or repeated work, boot smoke |

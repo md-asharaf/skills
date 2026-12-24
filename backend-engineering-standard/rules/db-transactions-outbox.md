@@ -10,6 +10,7 @@ enforced_by: semgrep (ts-no-network-in-transaction, ts-no-direct-provider-call) 
 ### Short Transactions & Unit of Work (§6.3)
 - Multi-table mutations run via the repository's `transaction(tx => ...)` runner and stay `<100ms`.
 - **Zero network I/O inside transactions** (no HTTP, email, SMS, storage, or webhook calls).
+- **One connection per transaction:** every query inside runs on the transaction's own connection, also in the helpers it calls. Taking a second connection from the pool while holding one stops the whole service when enough requests do it together.
 
 ### Append-Only Logs (§6.4)
 - Audit trails, outbox events, and ledgers are append-only, written inside the mutating transaction, and never updated/deleted in place (retention policies aside).

@@ -1,7 +1,7 @@
 ---
 title: Boot Reconciliation, Health Probes, Graceful Shutdown, and Caching
 impact: MEDIUM-HIGH
-sections: "§7.1, §7.2, §7.3, §7.4, §8.1, §8.2, §8.3, §8.4"
+sections: "§7.1, §7.2, §7.3, §7.4, §7.5, §8.1, §8.2, §8.3, §8.4"
 enforced_by: runtime boot smoke test + integration tests + review
 ---
 
@@ -17,6 +17,10 @@ enforced_by: runtime boot smoke test + integration tests + review
 
 ### Graceful Shutdown (§7.4)
 - On `SIGTERM`/`SIGINT`: flip readiness to `503`, stop new connections, drain in-flight requests (`15–30s` bounded window), pause job pickup until active steps finish, close pools (`pool.end()`), and exit `0` (or `1` on drain timeout).
+
+### Fair Sharing Between Customers (§7.5)
+- Limit how much of one customer's work runs at the same time in queues, webhooks, imports and heavy reads, so that the others keep moving. The limit is typed config, and a test shows that one customer's full queue does not delay another.
+- Periodic work handles each customer in its own transaction; an error for one is recorded and the round goes on.
 
 ### Caching & HTTP `Cache-Control` (§8)
 - **Versioned keys (§8.1):** Deterministic `cache:v1:<boundaryId>:<dataVersion>:<querySha256>` with explicit TTLs (e.g. `600s`) and max object size caps (e.g. `512 KB`).

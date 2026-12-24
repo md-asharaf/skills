@@ -29,6 +29,8 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Side effects only in jobs/adapters | Forbidden-import rules in the arch linter + `semgrep` (`ts-no-direct-provider-call`, `ts-no-new-collaborator`, `ts-no-process-env-outside-config`, `py-no-os-environ-outside-config`) |
 | No fire-and-forget | TS `no-floating-promises` (`ignoreVoid: false`), Python Ruff `RUF006`, Go `errcheck`, Rust `unused_must_use`, JVM `FutureReturnValueIgnored`, C# `CS4014`, Dart `unawaited_futures` |
 | Transactions & N+1 (`db-*`) | `semgrep` (`ts-no-network-in-transaction`, `ts-no-await-db-in-loop`, SQL injection rules) + per-route query-count tests / `assertNumQueries` / `bullet` |
+| Second connection inside a transaction | Integration tests with a pool of one connection and a short wait limit (`test-backend-matrix` §10.6) |
+| Stopped, repeated and late work | Integration tests that stop the worker, send a message twice and swap the order |
 | Idempotency keys scoped to a customer | `semgrep` (`idempotency-key-needs-boundary`) + replay tests across two customers |
 | Lock order & constraints | Concurrency integration tests; review |
 | Outbound timeouts (`api-*`) | `semgrep` (`py-http-missing-timeout`, `go-no-default-http-client`), Go `noctx`/`bodyclose` |
@@ -43,6 +45,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | :--- | :--- |
 | Shared UI primitives (`ui-primitives-props`) | `semgrep` (`ui-prefer-shared-controls`) + review |
 | Five view states (`ui-five-view-states`) | Component tests covering loading, empty, error, pending, success (Testing Library / Storybook / Flutter widget tests) |
+| Real user journeys (`ui-visual-testing` §9.3) | Playwright / Flutter integration tests against the running server |
 | Design tokens (`ui-design-tokens`) | `stylelint` (`declaration-strict-value`, `color-no-hex`), Tailwind `no-arbitrary-value`, Flutter literal-value check |
 | Accessibility & `320px` layout (`ui-a11y-*`) | `eslint-plugin-jsx-a11y` / `vuejs-accessibility`, `axe-core`, `meetsGuideline`, `320px` horizontal-overflow browser check |
 | Visual proof & copy (`ui-visual-*`, `ui-plain-*`) | Playwright / Flutter golden screenshots across light/dark + mobile/desktop; `cspell` `flagWords` for "tenant"; review for other UI words |

@@ -89,7 +89,7 @@ func TestReminderNamesTheTestRules(t *testing.T) {
 func TestTestAndPipelineFiles(t *testing.T) {
 	for name, want := range map[string]bool{
 		"internal/a_test.go": true, "test_login.py": true, "app/conftest.py": true, "spec/models/user.rb": true, ".gitlab-ci.yml": true,
-		"scripts/gates.sh": true, "web/e2e/login.ts": true, "src/latest/a.ts": false, "src/contest.py": false, "src/a.ts": false,
+		"scripts/gates.sh": true, "web/e2e/login.ts": true, "src/latest/a.ts": false, "docs/api-spec/a.ts": false, "src/contest.py": false, "src/a.ts": false,
 	} {
 		if got := areaHints[tests].MatchString(name); got != want {
 			t.Errorf("%s: wanted %v", name, want)

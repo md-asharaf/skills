@@ -1,7 +1,7 @@
 ---
 title: Typed Domain Exceptions and Error Envelopes
 impact: HIGH
-sections: "§4.1, §4.2, §4.3, §4.5"
+sections: "§4.1, §4.2, §4.3, §4.5, §4.6"
 enforced_by: semgrep (ts-no-generic-error-throw-in-service) + contract tests + review
 ---
 
@@ -35,3 +35,7 @@ Return `{ statusCode, code, message, details?, requestId, timestamp, path }` on 
 
 ### Internal Query & Stack Redaction (§4.5)
 - Never expose SQL queries, table/column names, credentials, file paths, or stack traces in HTTP responses. Log full context internally with `requestId` and return a sanitized `INTERNAL_SERVER_ERROR` envelope.
+
+### No False Success (§4.6)
+- Answer success only when the requested change took effect; queued work answers as queued (§5.1), and its failure is visible later. A safe repeat (the same `PUT`, `DELETE` or `Idempotency-Key`) counts as success.
+- Refuse unknown or unusable values from API clients by name instead of ignoring them. Webhook receivers instead acknowledge and log verified events and fields they do not handle, so that the provider does not keep retrying.

@@ -25,7 +25,7 @@ Before the first code edit of a task, after refactors, and before finalizing, re
 End completed work with:
 1. **What Changed:** Files created/modified grouped by concern.
 2. **Primary Source Inspection Log:** Sections and pattern files inspected.
-3. **Verification Gate Results:** Table of required gates (`PASSED`, `FAILED`, or `NOT RUN (reason)`).
+3. **Verification Gate Results:** Table of required gates (`PASSED`, `FAILED`, or `NOT RUN (reason)`), and the acceptance list with its proofs (§7.2) when there is one.
 4. **Runtime Verification:** Live smoke/runtime checks run (or explicit limitation).
 5. **Spec & Memory Impact:** Spec/doc sections updated, discrepancies found, and `docs/AUDIT_BACKLOG.md` open-item count/IDs added or closed.
 6. **Open Risks & Follow-ups.**
@@ -34,6 +34,10 @@ End completed work with:
 
 ### Runtime Verification Over Static Faith (§7)
 Static builds and linters never prove runtime correctness. Exercise changed endpoints, UI routes, or CLI flows against a running system (boot probe, HTTP request, or browser check) before completion, or state the exact environment blocker in §3.2.
+
+- **Acceptance list first (§7.1):** before a feature or behaviour change that people or other systems notice, list what must work, one line each, including what happens when it fails, is repeated or is refused. Keep the list in the feature's `docs/designs/` file, or in `TASK.md` §2 when it is short (in chat where the project has neither). For a small fix (one behaviour, no new action or side effect), one line and its regression test are enough, and §7.3 does not apply.
+- **Proof for every line (§7.2):** a line is done only when it names its proof: a named test that passed after the final edit and fails without the behaviour, or the browser or HTTP run and what was seen. A line without proof is reported as not done. Only the owner removes or weakens a line.
+- **Follow the real path (§7.3):** at least one proof goes from the person's action (the pressed button, the sent request) to the final effect (the saved row, the message handed to the provider), with no fake between the project's own parts.
 
 ### Continuous Documentation Synchronization (§8)
 - Update affected docs/specs (routes, error codes, DB columns, env vars + `.env.example`) **in the same commit** as the code change.

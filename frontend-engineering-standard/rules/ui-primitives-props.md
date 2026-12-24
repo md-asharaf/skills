@@ -25,4 +25,5 @@ Use the project's shared UI primitives for interactive controls, forms, cards, b
 - **Icons via prop:** `<Button icon={<TrashIcon />} variant="destructive">Delete</Button>` (never `<Button><TrashIcon /> Delete</Button>`).
 - **Loading via prop:** `<Button isLoading={isSubmitting}>Save</Button>` (never inline conditional `<Spinner />` children).
 - **Navigation via link primitive:** `<LinkButton href="/settings">` (never `<Link><Button>` or `<button>` inside `<a>`).
+- **Amounts and dates:** a field reads and shows the same unit, currency and time zone as the text around it (`backend-engineering-standard` §5.9).
 - **Icon-only accessibility:** Every icon-only button requires an explicit `aria-label`.

@@ -1,11 +1,11 @@
 ---
 title: API Envelopes, Correlation, Rate Limits, and Idempotency
 impact: HIGH
-sections: "§5.1, §5.2, §5.3, §5.4, §5.5, §5.6, §5.7"
+sections: "§5.1, §5.2, §5.3, §5.4, §5.5, §5.6, §5.7, §5.9"
 enforced_by: semgrep (idempotency-key-needs-boundary) + integration tests + boot smoke probe + review
 ---
 
-## API Contracts, Tracing & Idempotency (§5.1–§5.7)
+## API Contracts, Tracing & Idempotency (§5.1–§5.7, §5.9)
 
 ### Standard Success Envelopes (§5.1)
 - Single resource: `{ data }`. Collection: `{ data, nextCursor }` for cursor/keyset pagination (preferred for large or append-heavy tables) or `{ data, pagination: { page, pageSize, total, totalPages } }` for offset pagination. Async queued (`201`/`202`): `{ data: { id/jobId, status } }`. Non-JSON media or probe streams (`m3u8`, `vtt`, binary downloads) follow their explicit protocol contract.
@@ -27,3 +27,7 @@ enforced_by: semgrep (idempotency-key-needs-boundary) + integration tests + boot
 
 ### Direct Presigned Uploads (§5.7)
 - Never buffer uploaded file bytes in API memory or local disk. Flow: `presign` (validate MIME/size) -> direct client PUT to object storage -> `confirm`.
+
+### Time & Money (§5.9)
+- **Time:** store moments as `TIMESTAMPTZ`, and pure calendar dates (birthday, invoice date) as `DATE`. Work out days, months, financial years, opening hours and printed times in the time zone the spec names (the business or the person), and test one moment just before and one just after midnight there.
+- **Money:** store whole numbers of the smallest unit (or exact decimals) with a currency, never floats. A form field reads and shows the same unit as the rest of the screen; convert once, at the edge.

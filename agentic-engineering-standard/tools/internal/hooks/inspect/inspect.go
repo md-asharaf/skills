@@ -37,7 +37,7 @@ var (
 	areaHints     = map[string]*regexp.Regexp{
 		backend:  regexp.MustCompile(`(?i)(^|/)(api|backend|server|controllers?|services?|repositor(y|ies)|migrations?|jobs?|adapters?|ports?|models?|schemas?)(/|$)|\.sql$`),
 		frontend: regexp.MustCompile(`(?i)(^|/)(web|frontend|ui|components?|pages?|app|screens?|widgets?|styles?)(/|$)|\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less)$`),
-		tests:    regexp.MustCompile(`(?i)\b(tests?|__tests__|e2e|spec)/|[._-](test|spec)\.|(^|/)(test_[^/]+|conftest)\.py$|\.github/workflows/|\.gitlab-ci|scripts/gates\.sh`),
+		tests:    regexp.MustCompile(`(?i)\b(tests?|__tests__|e2e)/|(^|/)spec/|[._-](test|spec)\.|(^|/)(test_[^/]+|conftest)\.py$|\.github/workflows/|\.gitlab-ci|scripts/gates\.sh`),
 	}
 	areaRules = map[string][]string{
 		backend:  {".skills/backend-engineering-standard/SKILL.md"},
