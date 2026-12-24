@@ -1,0 +1,8 @@
+--- bad: src/generic.service.ts
+export function refuse() {
+  throw new Error("not found");
+}
+--- good: src/typed.service.ts
+export function refuse() {
+  throw new OrderNotFoundException();
+}

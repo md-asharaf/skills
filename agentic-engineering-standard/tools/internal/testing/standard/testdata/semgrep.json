@@ -425,5 +425,46 @@
   "wants": [
    "1:ui-prefer-shared-controls"
   ]
+ },
+ {
+  "name": "go sql built from input",
+  "file": "src/sql1.go",
+  "body": "package x\n\nfunc a(ctx context.Context, db *pgxpool.Pool, name string, limit int) {\n\tdb.Query(ctx, fmt.Sprintf(\"select a from t where n='%s'\", name))\n\ttext := fmt.Sprintf(\"select a from t where n='%s'\", name)\n\tdb.QueryRow(ctx, text)\n\tdb.Exec(ctx, \"delete from t where n='\"+name+\"'\")\n\tconn.QueryContext(ctx, \"select a from t where n='\"+name+\"'\")\n\tconn.Query(fmt.Sprintf(\"select a from t limit %d\", limit))\n\tbatch.Queue(fmt.Sprintf(\"select a from t limit %d\", limit))\n}\n",
+  "wants": [
+   "4:go-no-sql-sprintf",
+   "6:go-no-sql-sprintf",
+   "7:go-no-sql-sprintf",
+   "8:go-no-sql-sprintf",
+   "9:go-no-sql-sprintf",
+   "10:go-no-sql-sprintf"
+  ]
+ },
+ {
+  "name": "go sql with bound values allowed",
+  "file": "src/sql2.go",
+  "body": "package x\n\nfunc a(ctx context.Context, db *pgxpool.Pool, name string, limit int) {\n\tdb.Query(ctx, \"select a from t where n=$1\", name)\n\tdb.Exec(ctx, \"update t set n=$1\", fmt.Sprintf(\"%s-x\", name))\n\tconn.Exec(\"update t set n=$1\", fmt.Sprintf(\"%s-x\", name))\n\tdb.Query(ctx, \"select a \"+\"from t where n=$1\", name)\n\tdb.Query(ctx, columns+\" from t where n=$1\", name)\n}\n",
+  "wants": []
+ },
+ {
+  "name": "go sql built from a request",
+  "file": "src/sql3.go",
+  "body": "package x\n\nfunc a(w http.ResponseWriter, r *http.Request) {\n\tname := r.FormValue(\"n\")\n\th.db.Query(r.ctx, \"select a from t where n='\"+name+\"'\")\n\th.db.Query(r.Context(), \"select a from t where n='\"+r.URL.Query().Get(\"n\")+\"'\")\n\th.db.Query(h.ctx, fmt.Sprintf(\"select a from t where n='%s'\", name))\n}\n\nfunc b(ctx context.Context, db *pgxpool.Pool, where string) {\n\ttext := \"select a from t where \"\n\ttext += where\n\tdb.Query(ctx, text)\n}\n\nfunc d(c *gin.Context) {\n\tdb.Query(c, fmt.Sprintf(\"select a from t where n='%s'\", c.Query(\"n\")))\n\ts.db.Query(fmt.Sprintf(\"select a from t where n='%s'\", load()))\n}\n\nfunc e(w http.ResponseWriter, r *http.Request) {\n\tname := r.PostFormValue(\"n\")\n\tdb.Query(\"select a from t where n='\" + name + \"'\")\n\ts.store.Query(fmt.Sprintf(\"select a from t where n='%s'\", load()))\n\ts.DB().Exec(fmt.Sprintf(\"delete from t where n='%s'\", load()))\n}\n",
+  "wants": [
+   "5:go-no-sql-sprintf",
+   "6:go-no-sql-sprintf",
+   "7:go-no-sql-sprintf",
+   "13:go-no-sql-sprintf",
+   "17:go-no-sql-sprintf",
+   "18:go-no-sql-sprintf",
+   "23:go-no-sql-sprintf",
+   "24:go-no-sql-sprintf",
+   "25:go-no-sql-sprintf"
+  ]
+ },
+ {
+  "name": "go sql from an allowed list and plain queues allowed",
+  "file": "src/sql4.go",
+  "body": "package x\n\nfunc a(ctx context.Context, db *pgxpool.Pool, sort string, id int) {\n\tcolumn := allowed[sort]\n\tdb.Query(ctx, \"select a from t order by \"+column)\n\tdb.Query(ctx, \"select a from \"+pgx.Identifier{sort}.Sanitize())\n\twork.Queue(fmt.Sprintf(\"job-%d\", id))\n\ts.index.Query(\"title:\" + sort)\n}\n\nfunc b(ctx context.Context, db *pgxpool.Pool, limit int) {\n\ttext := \"select a from t\"\n\ttext += \" limit $\" + strconv.Itoa(2)\n\tdb.Query(ctx, text, limit)\n}\n",
+  "wants": []
  }
 ]

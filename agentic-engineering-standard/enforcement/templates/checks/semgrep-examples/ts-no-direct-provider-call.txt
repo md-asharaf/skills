@@ -1,0 +1,8 @@
+--- bad: src/direct.service.ts
+export async function send() {
+  return fetch("https://provider.example/send", { method: "POST" });
+}
+--- good: src/through-port.service.ts
+export async function send() {
+  return this.jobs.enqueue("send");
+}

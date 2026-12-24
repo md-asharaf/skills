@@ -41,18 +41,19 @@ type item struct {
 
 type setup struct {
 	options
-	root      string
-	standard  string
-	settings  settings
-	isFirst   bool
-	parts     detect.Parts
-	files     []string
-	guides    *template.Template
-	created   []string
-	missing   []item
-	owner     []string
-	ruleLines []string
-	localOnly bool
+	root         string
+	standard     string
+	settings     settings
+	isFirst      bool
+	parts        detect.Parts
+	files        []string
+	guides       *template.Template
+	created      []string
+	missing      []item
+	owner        []string
+	ruleLines    []string
+	changedRules []string
+	localOnly    bool
 }
 
 func Run(args []string, out io.Writer) (int, error) {

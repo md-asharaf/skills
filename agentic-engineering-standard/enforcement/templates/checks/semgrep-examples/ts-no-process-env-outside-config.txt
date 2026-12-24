@@ -1,0 +1,4 @@
+--- bad: src/reads-env.ts
+export const key = process.env[name];
+--- good: src/config/settings.ts
+export const key = process.env[name];

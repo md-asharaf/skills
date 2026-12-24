@@ -59,6 +59,38 @@ func TestProjectNotes(t *testing.T) {
 	}
 }
 
+func TestChangedRulesReachTheProject(t *testing.T) {
+	const rule = "backend-engineering-standard/rules/db-queries.md"
+	skills := hooktest.Repo(t, map[string]string{rule: "New text\n"})
+	t.Setenv("SKILLS_SOURCE", skills)
+	files := map[string]string{".skills/a": "x\n", "TASK.md": "x\n", "AGENTS.md": "x\n", "docs/AUDIT_BACKLOG.md": "x\n"}
+	root := hooktest.Repo(t, files)
+	if got := start(t, root); strings.Contains(got, "rule file") {
+		t.Errorf("a project without a record stays quiet: %q", got)
+	}
+	hooktest.Put(t, root, "scripts/checks/rule-coverage.json", `{"`+rule+`":{"version":"old","skip":"x"}}`)
+	if got := start(t, root); !strings.Contains(got, "1 rule file(s) of the standards are new or changed") {
+		t.Errorf("a changed rule: %q", got)
+	}
+	hooktest.Put(t, skills, "backend-engineering-standard/rules/sec-new.md", "New\n")
+	if got := start(t, root); !strings.Contains(got, "2 rule file(s)") {
+		t.Errorf("a new rule: %q", got)
+	}
+	hooktest.Put(t, root, "scripts/checks/rule-coverage.json", "{")
+	if got := start(t, root); !strings.Contains(got, "rule-coverage.json cannot be read") {
+		t.Errorf("a broken record: %q", got)
+	}
+	hooktest.Put(t, root, "scripts/checks/rule-coverage.json", `{"`+rule+`":{"version":"old","skip":"x"}}`)
+	hooktest.Put(t, root, "agent-setup.json", `{"level":"full","exceptions":{"rule-answers":"kept elsewhere"}}`)
+	if got := start(t, root); strings.Contains(got, "rule file") {
+		t.Errorf("an exception is respected: %q", got)
+	}
+	hooktest.Put(t, root, "agent-setup.json", `{"level":"light"}`)
+	if got := start(t, root); strings.Contains(got, "rule file") {
+		t.Errorf("only full projects keep a record: %q", got)
+	}
+}
+
 func TestStaleProgramIsReported(t *testing.T) {
 	skills := hooktest.Repo(t, map[string]string{"agentic-engineering-standard/tools/main.go": "package main\n"})
 	t.Setenv("SKILLS_SOURCE", skills)

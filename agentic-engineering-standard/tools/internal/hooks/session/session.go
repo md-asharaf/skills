@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"agent-standards/internal/coverage"
 	"agent-standards/internal/hooks/hook"
 	"agent-standards/internal/project"
 	"agent-standards/internal/source"
@@ -107,9 +109,31 @@ func projectNotes(root string) []string {
 	}
 	notes = append(notes, trackingNotes(root)...)
 	if level == project.Full {
+		notes = append(notes, ruleNotes(root)...)
 		notes = append(notes, "Session start: read TASK.md first and check docs/AUDIT_BACKLOG.md, docs/BACKLOG.md, and docs/DECISIONS.md before starting work.")
 	}
 	return notes
+}
+
+func isExcepted(root, name string) bool {
+	var settings project.Settings
+	data, err := os.ReadFile(project.SettingsPath(root))
+	return err == nil && json.Unmarshal(data, &settings) == nil && settings.Exceptions[name] != ""
+}
+
+func ruleNotes(root string) []string {
+	if isExcepted(root, "rule-answers") {
+		return nil
+	}
+	found, err := coverage.Check(root, skillsFolder(), nil)
+	if err != nil {
+		return []string{err.Error() + "."}
+	}
+	count := len(found.Open) + len(found.Changed)
+	if count == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("%d rule file(s) of the standards are new or changed and have no current answer in %s; tell the owner in one line and offer to run /project-setup.", count, coverage.File)}
 }
 
 func trackingNotes(root string) []string {

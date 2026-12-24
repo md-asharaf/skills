@@ -3,9 +3,11 @@ package setup
 import (
 	"encoding/json"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
+	"agent-standards/internal/coverage"
 	"agent-standards/internal/testing/hooktest"
 )
 
@@ -72,6 +74,7 @@ func TestOwnCheckCommand(t *testing.T) {
 	if has(root, "scripts/gates.sh") || !strings.HasSuffix(strings.TrimSpace(hook), "make check") {
 		t.Errorf("an own command replaces gates.sh: %s", hook)
 	}
+	answerRules(t, root)
 	if code, output := setUp(t, root, "--check"); code != 0 {
 		t.Error(output)
 	}
@@ -248,34 +251,68 @@ func TestGeminiGuideImportsTheRules(t *testing.T) {
 	wants(t, output, "GEMINI.md is missing required instruction: @AGENTS.md")
 }
 
-func TestOwnRulesAreAskedFor(t *testing.T) {
+func TestRuleAnswersAreAskedFor(t *testing.T) {
 	prepare(t)
-	const question = "AGENTS.md names no rule of its own"
-	const unfilled = "- <rule> (<where it comes from>). Enforced by: <the check>\n"
-	root := hooktest.Repo(t, files{"tool.py": "x = 1\n"})
-	_, output := setUp(t, root, "--level", "full", "--cli", "claude")
-	wants(t, section(output, "Recommended"), question)
-	guide := text(t, root, "AGENTS.md")
-	wants(t, guide, "## 3. This project's own rules", unfilled)
+	const question = "rule files without an answer in scripts/checks/rule-coverage.json"
 	cases := []struct {
-		name, guide string
-		isAsked     bool
+		name, level      string
+		files            files
+		wanted, unwanted []string
 	}{
-		{"a rule elsewhere", guide + "\n- Layers point inward. Enforced by: lint\n", true},
-		{"own rule", strings.Replace(guide, unfilled, "- Amounts < 0 are refused (SPEC §4). Enforced by: tests/test_prices.py\n", 1), false},
-		{"bold words", strings.Replace(guide, unfilled, "- Prices stay whole. **Enforced by**: `tests/test_prices.py`\n", 1), false},
-		{"older guide with rules", "# AGENTS.md\n- Prices stay whole. Enforced by: review\n", false},
-		{"older guide with other words", "# AGENTS.md\nThese are enforced by the tools.\n", true},
-		{"windows line endings", strings.ReplaceAll(guide+"\n- Layers point inward. Enforced by: lint\n", "\n", "\r\n"), true},
-		{"older guide without rules", "# AGENTS.md\n", true},
+		{"server", "full", files{"package.json": express}, []string{question, "code-invariants.md", "process-fast-gates-safety.md", "db-set-based-queries.md"}, []string{"process-token-hygiene.md", "ui-", "mono-"}},
+		{"ui", "full", files{"package.json": next}, []string{question, "ui-five-view-states.md"}, []string{"db-set-based-queries.md"}},
+		{"workspace", "full", files{"package.json": express, "pnpm-workspace.yaml": "packages: []\n"}, []string{"mono-dag-topology.md"}, nil},
+		{"command line tool in another language", "full", files{"Cargo.toml": "[package]\nname=\"x\"\n"}, []string{"code-invariants.md"}, []string{"db-set-based-queries.md", "ui-five-view-states.md"}},
+		{"small project", "light", files{"tool.py": "x = 1\n"}, nil, []string{"rule-coverage"}},
+		{"broken record", "full", files{"tool.py": "x = 1\n", "scripts/checks/rule-coverage.json": "{"}, []string{"rule-coverage.json cannot be read"}, nil},
+		{"old and untrue answers", "full", files{"tool.py": "x = 1\n", "scripts/checks/rule-coverage.json": `{"agentic-engineering-standard/rules/code-invariants.md":{"version":"old","gate":["none.yml"]}}`}, []string{"gate none.yml does not exist"}, nil},
 	}
 	for _, item := range cases {
-		hooktest.Put(t, root, "AGENTS.md", item.guide)
-		_, output = setUp(t, root, "--check")
-		if strings.Contains(section(output, "Recommended"), question) != item.isAsked {
-			t.Errorf("%s: %s", item.name, section(output, "Recommended"))
-		}
+		_, output := setUp(t, hooktest.Repo(t, item.files), "--level", item.level, "--cli", "claude")
+		wants(t, section(output, "Still missing"), item.wanted...)
+		refuses(t, output, item.unwanted...)
 	}
-	_, output = setUp(t, hooktest.Repo(t, files{"tool.py": "x = 1\n"}), "--level", "light", "--cli", "claude")
-	refuses(t, section(output, "Recommended"), question)
+}
+
+func TestChangedRuleIsOnlyRecommended(t *testing.T) {
+	prepare(t)
+	root := withHusky(t, nil)
+	record := text(t, root, coverage.File)
+	hooktest.Put(t, root, coverage.File, regexp.MustCompile(`"version":"\w+"`).ReplaceAllString(record, `"version":"old"`))
+	code, output := setUp(t, root, "--check")
+	if code != 0 {
+		t.Error(output)
+	}
+	wants(t, section(output, "Recommended"), "rule files changed since they were answered")
+}
+
+func TestStarterRulesComeWithExamples(t *testing.T) {
+	prepare(t)
+	root := hooktest.Repo(t, files{"package.json": express})
+	setUp(t, root, "--level", "full", "--cli", "claude")
+	if !has(root, "scripts/checks/semgrep-examples/ts-no-new-collaborator.txt") || !has(root, "scripts/checks/semgrep-examples/main.go") || has(root, "scripts/checks/semgrep-examples/go-no-sql-sprintf.txt") {
+		t.Error("the starter rules come with their examples")
+	}
+	hooktest.Put(t, root, "scripts/checks/semgrep.yml", "rules:\n  - id: ours\n")
+	_, output := setUp(t, root, "--check")
+	refuses(t, output, "example", "twice")
+}
+
+func TestExamplesNeedAnOwnGate(t *testing.T) {
+	prepare(t)
+	const note = "Run the examples of the semgrep rules in your own checks"
+	_, output := setUp(t, hooktest.Repo(t, files{"package.json": express, "scripts/gates.sh": goodGate}), "--level", "full", "--cli", "claude")
+	wants(t, section(output, "Owner actions"), note)
+	_, output = setUp(t, hooktest.Repo(t, files{"package.json": express}), "--level", "full", "--cli", "claude")
+	refuses(t, output, note)
+}
+
+func TestOwnChecksStayAsTheyAre(t *testing.T) {
+	prepare(t)
+	root := withHusky(t, files{"scripts/checks/semgrep.yml": "rules:\n  - id: ours\n", "AGENTS.md": "SPEC.md\n"})
+	code, output := setUp(t, root, "--check")
+	refuses(t, output, "semgrep", "rule of its own")
+	if has(root, "scripts/checks/semgrep-examples") {
+		t.Errorf("a project with its own semgrep rules gets none of our files: %d %s", code, output)
+	}
 }

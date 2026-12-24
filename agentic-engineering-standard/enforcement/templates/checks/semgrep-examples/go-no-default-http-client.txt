@@ -1,0 +1,13 @@
+--- bad: internal/no_timeout.go
+package a
+
+func read() {
+	http.Get("https://provider.example")
+}
+--- good: internal/with_timeout.go
+package a
+
+func read() {
+	client := &http.Client{Timeout: 5 * time.Second}
+	client.Get("https://provider.example")
+}

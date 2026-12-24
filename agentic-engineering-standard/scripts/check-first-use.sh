@@ -3,7 +3,7 @@ set -euo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-for tool in git go gitleaks cspell; do
+for tool in git go gitleaks cspell semgrep; do
   command -v "$tool" >/dev/null || { echo "$tool is required for this check" >&2; exit 1; }
 done
 WORK=$(mktemp -d)
@@ -52,6 +52,13 @@ echo 'Every tenant has one shop.' > notes.md
 git add -A
 if git commit -q -m "docs: add notes" >"$WORK/log" 2>&1; then fail "a banned word was committed"; fi
 grep -q "Forbidden word (tenant)" "$WORK/log" || fail "the commit was refused for another reason than the banned word"
+
+sed -i.bak "s/(Service|Repository)/(Nothing)/" scripts/checks/semgrep.yml
+rm scripts/checks/semgrep.yml.bak
+git rm -qf notes.md
+git add -A
+if git commit -q -m "chore: change a rule" >"$WORK/log" 2>&1; then fail "a semgrep rule that catches nothing was committed"; fi
+grep -q "ts-no-new-collaborator does not catch its bad example" "$WORK/log" || fail "the commit was refused for another reason than the rule without effect"
 
 must "removal" "$SCRIPTS/install-machine.sh" --remove
 [ -z "$(find "$HOME" -lname "$RULES/*" -print)" ] || fail "links are left after the removal"

@@ -1,0 +1,4 @@
+--- bad: src/raw-button.tsx
+export const Save = () => <button type="button">Save</button>;
+--- good: src/shared-button.tsx
+export const Save = () => <Button>Save</Button>;

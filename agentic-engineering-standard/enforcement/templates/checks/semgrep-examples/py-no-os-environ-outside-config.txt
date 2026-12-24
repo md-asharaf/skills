@@ -1,0 +1,8 @@
+--- bad: app/reads_env.py
+import os
+
+KEY = os.environ[name]
+--- good: app/config/loader.py
+import os
+
+KEY = os.environ[name]

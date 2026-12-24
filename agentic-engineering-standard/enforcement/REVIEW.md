@@ -21,7 +21,8 @@ Read the project's `agent-setup.json` first. In `light` and `client` projects th
 - [ ] **Acceptance list (`process-inspection-verification` §7):** a feature or behaviour change has one, every line names a proof that exists, and one proof follows the real path from the action to the final effect (a small fix as defined in §7.1 needs only its regression test, except in auth, an API or money).
 - [ ] **No false success (`api-domain-exceptions` §4.6):** a requested change that was refused, failed or ignored is reported; a safe repeat counts as success.
 - [ ] **Test suites and CI (`process-fast-gates-safety` §4.7):** no test, assertion or CI job was dropped or skipped for speed; no retries hide an unstable test; the run removes its own containers also when it fails.
-- [ ] **This project's own rules:** in `full` projects, a mistake made twice, or a new rule in the spec that code can break, has a line in `AGENTS.md` with its own check.
+- [ ] **Repeated mistakes:** in `full` projects, a mistake made twice, or a new rule in the spec that code can break, is caught by a check, an existing one when it does the job, or is listed for review when no machine can judge it.
+- [ ] **Rule answers (`scripts/checks/rule-coverage.json`):** each changed entry is true: the named gate catches a break of that rule, every rule in the file is accounted for, and a gap or skip is not used to avoid work.
 - [ ] **Docs in the same commit:** the spec section, `AGENTS.md`, README or API docs change with the behaviour they describe.
 - [ ] **Plain names:** a new teammate understands every name and text without the project's history.
 - [ ] **Honest report:** every gate claimed as passed was run in this session.

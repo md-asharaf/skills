@@ -31,6 +31,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Transactions & N+1 (`db-*`) | `semgrep` (`ts-no-network-in-transaction`, `ts-no-await-db-in-loop`, SQL injection rules) + per-route query-count tests / `assertNumQueries` / `bullet` |
 | Second connection inside a transaction | Integration tests with a pool of one connection and a short wait limit (`test-backend-matrix` §10.6) |
 | Stopped, repeated and late work | Integration tests that stop the worker, send a message twice and swap the order |
+| SQL text without input (Go) | `semgrep` (`go-no-sql-sprintf`): `fmt.Sprintf` and joined parameters in the same function; values that pass through other calls, decoded bodies or builders, and one-argument calls on a receiver not named like a db, tx, conn or pool, need review |
 | Idempotency keys scoped to a customer | `semgrep` (`idempotency-key-needs-boundary`) + replay tests across two customers |
 | Lock order & constraints | Concurrency integration tests; review |
 | Outbound timeouts (`api-*`) | `semgrep` (`py-http-missing-timeout`, `go-no-default-http-client`), Go `noctx`/`bodyclose` |
@@ -69,6 +70,8 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Inspection log, instant edit check & stop gate | `agent-standards inspection-log`, `post-edit`, `stop`, `context-budget` |
 | Changed rule files listed before a push | `agent-standards rule-changes` |
 | Setup level and exceptions | `agent-standards setup` (`agent-setup.json`), shown by `setup-project.sh --check` |
+| Starter semgrep rules catch their bad examples and accept the good ones | `scripts/checks/semgrep-examples/` in `scripts/gates.sh` |
+| Every rule file has an answer in the project | `setup-project.sh --check` (`scripts/checks/rule-coverage.json`) |
 | Only new problems in existing code | `agent-standards check` (`scripts/checks/known-problems.json`) |
 | Installed guards really refuse | `claude-guard test` |
 | Gate and hook changes reviewed (skills repository) | `agent-standards review-gate` in the `pre-commit` and `pre-merge-commit` hooks from `install-machine.sh` |

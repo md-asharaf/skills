@@ -14,7 +14,7 @@ const deepestCall = 6
 
 var (
 	checkTools   = regexp.MustCompile(`\b(cspell|gitleaks|semgrep|prettier|eslint|biome|tsc|vitest|jest|knip|ruff|mypy|pytest|golangci-lint|check-rules)\b`)
-	lookups      = regexp.MustCompile(`command\s+-v\s+\S+|"[^"]*"|'[^']*'`)
+	lookups      = regexp.MustCompile(`command\s+-v\s+\S+|scripts/checks/semgrep\S*|"[^"]*"|'[^']*'`)
 	segments     = regexp.MustCompile(`&&|\|\||;`)
 	scriptCall   = regexp.MustCompile(`^(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?([\w:.-]+)`)
 	shellOpening = regexp.MustCompile(`(?m)^(\w+)\(\)\s*\{\n((?:.*\n)*?)\}`)

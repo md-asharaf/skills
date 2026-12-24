@@ -51,6 +51,13 @@ run_semgrep() {
   fi
 }
 
+run_semgrep_examples() {
+  case " ${*:-scripts/checks/semgrep} " in *" scripts/checks/semgrep"*) ;; *) return 0 ;; esac
+  if [ -f scripts/checks/semgrep-examples/main.go ] && command -v semgrep >/dev/null 2>&1; then
+    run_bounded "semgrep examples" go run -C scripts/checks/semgrep-examples . ../../..
+  fi
+}
+
 fast_gates() {
   fill_in fast_gates
 }
@@ -71,6 +78,7 @@ case "${1:-staged}" in
     if [ ${#STAGED_FILES[@]} -gt 0 ]; then
       run_cspell --dot --no-must-find-files "${STAGED_FILES[@]}"
       run_semgrep "${STAGED_FILES[@]}"
+      run_semgrep_examples "${STAGED_FILES[@]}"
     fi
     fast_gates
     ;;
@@ -78,6 +86,7 @@ case "${1:-staged}" in
     go run -C scripts/checks/rules . ../../..
     run_cspell .
     run_semgrep .
+    run_semgrep_examples
     all_gates
     ;;
   *)

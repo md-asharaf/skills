@@ -267,11 +267,43 @@ rules:
   - id: go-no-sql-sprintf
     languages: [go]
     severity: ERROR
-    message: Never build SQL queries with fmt.Sprintf; use parameterized queries (backend/rules/db-concurrency-locks.md).
-    pattern-either:
-      - pattern: $DB.Query(fmt.Sprintf(...), ...)
-      - pattern: $DB.QueryRow(fmt.Sprintf(...), ...)
-      - pattern: $DB.Exec(fmt.Sprintf(...), ...)
+    message: Never build SQL text with fmt.Sprintf or from input; bind values as $1, $2 (number them with strconv.Itoa), and join a column or table name only after looking it up in a fixed list (backend/rules/db-concurrency-locks.md).
+    mode: taint
+    pattern-sources:
+      - pattern: fmt.Sprintf(...)
+      - pattern: $REQUEST.FormValue(...)
+      - pattern: $REQUEST.PostFormValue(...)
+      - pattern: $REQUEST.PathValue(...)
+      - pattern: $REQUEST.URL.Query()
+      - patterns:
+          - pattern-inside: "func $F(..., $INPUT $TYPE, ...) { ... }"
+          - pattern-either:
+              - pattern: $LEFT + $INPUT
+              - pattern: $LEFT + $INPUT.$FIELD
+              - pattern: $LEFT + $INPUT + $RIGHT
+              - patterns:
+                  - pattern: $TEXT += $INPUT
+                  - focus-metavariable: $INPUT
+    pattern-sinks:
+      - patterns:
+          - pattern: $DB.$METHOD($CTX, $SQL, ...)
+          - metavariable-regex: {metavariable: $METHOD, regex: ^(Query|QueryRow|Exec|QueryContext|QueryRowContext|ExecContext)$}
+          - metavariable-regex: {metavariable: $CTX, regex: '(?i)^(c|[\w.]*ctx|.*context(\(.*\))?)$'}
+          - focus-metavariable: $SQL
+      - patterns:
+          - pattern: $DB.$METHOD($SQL, ...)
+          - metavariable-regex: {metavariable: $METHOD, regex: ^(Query|QueryRow|Exec)$}
+          - metavariable-regex: {metavariable: $DB, regex: '(?i).*(db|database|tx|conn|pool)$'}
+          - focus-metavariable: $SQL
+      - patterns:
+          - pattern: $DB.$METHOD($SQL, ...)
+          - metavariable-regex: {metavariable: $METHOD, regex: ^(Query|QueryRow|Exec)$}
+          - metavariable-regex: {metavariable: $SQL, regex: '^fmt\.Sprintf'}
+          - focus-metavariable: $SQL
+      - patterns:
+          - pattern: $BATCH.Queue($SQL, ...)
+          - metavariable-regex: {metavariable: $BATCH, regex: '(?i).*batch$'}
+          - focus-metavariable: $SQL
 
   - id: ui-prefer-shared-controls
     languages: [typescript, javascript]

@@ -1,0 +1,4 @@
+--- bad: db/key-alone.sql
+CREATE TABLE requests (id uuid, idempotency_key text, UNIQUE (idempotency_key));
+--- good: db/key-of-customer.sql
+CREATE TABLE requests (id uuid, project_id uuid, route text, idempotency_key text, UNIQUE (project_id, route, idempotency_key));

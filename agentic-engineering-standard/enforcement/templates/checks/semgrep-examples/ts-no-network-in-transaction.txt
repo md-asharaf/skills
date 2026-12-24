@@ -1,0 +1,12 @@
+--- bad: src/send-inside.ts
+export async function pay(db: Db) {
+  await db.transaction(async (tx) => {
+    await fetch("https://provider.example");
+  });
+}
+--- good: src/queue-inside.ts
+export async function pay(db: Db) {
+  await db.transaction(async (tx) => {
+    await tx.insert(outbox);
+  });
+}

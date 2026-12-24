@@ -1,0 +1,8 @@
+--- bad: src/own-collaborator.ts
+export class Checkout {
+  private readonly orders = new OrderRepository();
+}
+--- good: src/given-collaborator.ts
+export class Checkout {
+  constructor(private readonly orders: OrderPort) {}
+}

@@ -1,0 +1,6 @@
+--- bad: app/joined_text.py
+def find(cursor, name):
+    cursor.execute(f"select id from users where name = '{name}'")
+--- good: app/bound_value.py
+def find(cursor, name):
+    cursor.execute("select id from users where name = %s", (name,))

@@ -1,0 +1,4 @@
+--- bad: src/raw.adapter.ts
+export const deliver = (webhookUrl: string) => fetch(webhookUrl, { method: "POST" });
+--- good: src/checked.adapter.ts
+export const deliver = (webhookUrl: string) => this.checkedClient.post(webhookUrl);

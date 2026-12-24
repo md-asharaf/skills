@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"agent-standards/internal/detect"
+	"agent-standards/internal/examples"
 	"agent-standards/internal/project"
 	"agent-standards/internal/rules"
 )
@@ -48,7 +49,15 @@ func (s *setup) addRuleChecker() error {
 		s.need("rule-check", ruleChecker+" (language-independent rule check)")
 		return nil
 	}
-	source := filepath.Join(s.standard, "tools", "internal", "rules")
+	if err := s.copyProgram("rules", ruleChecker); err != nil {
+		return err
+	}
+	s.created = append(s.created, ruleChecker+"/")
+	return s.recordOldProblems()
+}
+
+func (s *setup) copyProgram(name, folder string) error {
+	source := filepath.Join(s.standard, "tools", "internal", name)
 	entries, err := os.ReadDir(source)
 	if err != nil {
 		return err
@@ -61,21 +70,20 @@ func (s *setup) addRuleChecker() error {
 		if err != nil {
 			return err
 		}
-		if err := s.write(ruleChecker+"/"+entry.Name(), strings.Replace(string(data), "package rules\n", "package main\n", 1)); err != nil {
+		if err := s.write(folder+"/"+entry.Name(), strings.Replace(string(data), "package "+name+"\n", "package main\n", 1)); err != nil {
 			return err
 		}
 	}
-	for name, template := range map[string]string{"main.go": "checks/rules-main.go.txt", "go.mod": "checks/rules-go.mod.txt"} {
+	for file, template := range map[string]string{"main.go": "checks/rules-main.go.txt", "go.mod": "checks/rules-go.mod.txt"} {
 		text, err := s.template(template)
 		if err != nil {
 			return err
 		}
-		if err := s.write(ruleChecker+"/"+name, text); err != nil {
+		if err := s.write(folder+"/"+file, text); err != nil {
 			return err
 		}
 	}
-	s.created = append(s.created, ruleChecker+"/")
-	return s.recordOldProblems()
+	return nil
 }
 
 func (s *setup) recordOldProblems() error {
@@ -106,8 +114,33 @@ func (s *setup) addSemgrep() error {
 	if err != nil {
 		return err
 	}
-	if wanted := fittingRules(text, s.parts); wanted != "" {
-		return s.create("architecture", semgrepFile, wanted)
+	wanted := fittingRules(text, s.parts)
+	if wanted == "" {
+		return nil
+	}
+	if err := s.create("architecture", semgrepFile, wanted); err != nil || s.check || s.exists(examples.Folder) {
+		return err
+	}
+	return s.addExamples(wanted)
+}
+
+func (s *setup) addExamples(rules string) error {
+	if err := s.copyProgram("examples", examples.Folder); err != nil {
+		return err
+	}
+	s.created = append(s.created, examples.Folder+"/")
+	if s.settings.checks != "" || s.exists(gatesFile) {
+		s.tell("Run the examples of the semgrep rules in your own checks: go run -C " + examples.Folder + " . ../../..")
+	}
+	for _, match := range semgrepRule.FindAllStringSubmatch(rules, -1) {
+		name := match[1]
+		text, err := s.template("checks/semgrep-examples/" + name + ".txt")
+		if err != nil {
+			return err
+		}
+		if err := s.write(examples.Folder+"/"+name+".txt", text); err != nil {
+			return err
+		}
 	}
 	return nil
 }

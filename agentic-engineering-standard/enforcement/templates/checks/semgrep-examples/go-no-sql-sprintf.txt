@@ -1,0 +1,32 @@
+--- bad: internal/joined_text.go
+package a
+
+func find(ctx context.Context, db *pgxpool.Pool, name string) {
+	db.Query(ctx, fmt.Sprintf("select id from users where name = '%s'", name))
+}
+--- bad: internal/joined_value.go
+package a
+
+func find(db *sql.DB, name string) {
+	db.Query("select id from users where name = '" + name + "'")
+}
+--- good: internal/bound_value.go
+package a
+
+func find(ctx context.Context, db *pgxpool.Pool, name string) {
+	db.Query(ctx, "select id from users where name = $1", name)
+}
+--- bad: internal/from_request.go
+package a
+
+func find(w http.ResponseWriter, r *http.Request) {
+	name := r.FormValue("name")
+	db.Query(r.Context(), "select id from users where name = '"+name+"'")
+}
+--- good: internal/allowed_column.go
+package a
+
+func list(ctx context.Context, db *pgxpool.Pool, sort string) {
+	column := allowed[sort]
+	db.Query(ctx, "select id from users order by "+column)
+}

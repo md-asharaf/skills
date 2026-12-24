@@ -19,7 +19,7 @@ const (
 
 var (
 	CodeRules     = strings.Fields("comment suppression type-bypass fn-length nesting params file-length duplication test-path test-quality diff-tests")
-	SetupChecks   = strings.Fields("gates ci ci-secret-scan secret-scan types-and-lint architecture migrations ui-checks spelling rule-check project-memory guides commit-message agent-links")
+	SetupChecks   = strings.Fields("gates ci ci-secret-scan secret-scan types-and-lint architecture migrations ui-checks spelling rule-check rule-answers project-memory guides commit-message agent-links")
 	Levels        = []string{"full", "light", "client"}
 	neverExcepted = []string{"rule-check", "secret-scan", "ci-secret-scan", "agent-links"}
 	settingNames  = []string{"level", "checks", "exceptions"}

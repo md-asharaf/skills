@@ -2,12 +2,14 @@ package setup
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"agent-standards/internal/coverage"
 	"agent-standards/internal/testing/hooktest"
 )
 
@@ -112,5 +114,20 @@ func withHusky(t *testing.T, more files) string {
 	hooktest.Git(t, root, "config", "core.hooksPath", ".husky/_")
 	allow(t, root, ".husky/_/pre-commit", "scripts/gates.sh")
 	setUp(t, root, "--level", "full", "--cli", "claude")
+	answerRules(t, root)
 	return root
+}
+
+func answerRules(t *testing.T, root string) {
+	t.Helper()
+	found, err := coverage.Check(root, skills(t), []string{"agentic", "backend"})
+	hooktest.Must(t, err)
+	answers := map[string]map[string]string{}
+	for _, rule := range found.Open {
+		name, version, _ := strings.Cut(rule, " ")
+		answers[name] = map[string]string{"version": version, "review": "x"}
+	}
+	data, err := json.Marshal(answers)
+	hooktest.Must(t, err)
+	hooktest.Put(t, root, coverage.File, string(data))
 }

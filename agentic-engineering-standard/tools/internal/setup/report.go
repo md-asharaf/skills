@@ -35,6 +35,7 @@ var (
 		"ui-checks":      {recommended, recommended, skippedHere},
 		"spelling":       {recommended, skippedHere, skippedHere},
 		"rule-check":     {required, skippedHere, skippedHere},
+		"rule-answers":   {required, skippedHere, skippedHere},
 		"project-memory": {required, skippedHere, skippedHere},
 		"guides":         {required, required, skippedHere},
 		"ci":             {required, skippedHere, skippedHere},
@@ -53,6 +54,7 @@ func (s *setup) inspect() {
 	s.checkGates()
 	s.checkLanguages()
 	s.checkMemory()
+	s.checkRuleAnswers()
 	s.checkMachine()
 	s.checkDeclaredChecks()
 	for _, repeated := range s.repeatedChecks() {
@@ -172,6 +174,7 @@ func (s *setup) sorted() map[string][]string {
 	}
 	commands := s.commandsOf(append(s.installedHooks(), s.matching(ciPatterns...)...), "staged", "ci", "static", "runtime")
 	found[recommended] = append(found[recommended], s.advice(commands)...)
+	found[recommended] = append(found[recommended], s.changedRules...)
 	return found
 }
 

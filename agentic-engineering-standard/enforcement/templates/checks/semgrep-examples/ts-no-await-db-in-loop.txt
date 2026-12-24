@@ -1,0 +1,10 @@
+--- bad: src/loop.service.ts
+export async function save(ids: string[]) {
+  for (const id of ids) {
+    await this.orderRepository.touch(id);
+  }
+}
+--- good: src/batch.service.ts
+export async function save(ids: string[]) {
+  await this.orderRepository.touchAll(ids);
+}

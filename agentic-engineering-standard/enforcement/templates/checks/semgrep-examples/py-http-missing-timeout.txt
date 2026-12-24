@@ -1,0 +1,8 @@
+--- bad: app/no_timeout.py
+import requests
+
+requests.get("https://provider.example")
+--- good: app/with_timeout.py
+import requests
+
+requests.get("https://provider.example", timeout=5)

@@ -18,8 +18,6 @@ import (
 var (
 	fullMemory = []string{"TASK.md", "docs/AUDIT_BACKLOG.md"}
 	testName   = regexp.MustCompile(`(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.|(^|/)test_`)
-	ownRule    = regexp.MustCompile(`(?i)enforced by[* \t]*:[* \t]*[^*<\s]`)
-	ownRules   = regexp.MustCompile(`(?s)\n## [^\r\n]*This project's own rules\r?\n(.*?)(?:\n## |$)`)
 	endings    = map[string][]string{
 		"code":           strings.Fields(".ts .tsx .js .jsx .mjs .cjs .vue .svelte .py .go .rs .java .kt .php .cs .dart .rb .swift .c .cpp .ex"),
 		"script":         strings.Fields(".sh .bash .zsh"),
@@ -185,17 +183,7 @@ func (s *setup) advice(commands []string) []string {
 	if !hasChecks && (traits["code"] || traits["script"] || traits["infrastructure"]) {
 		found = append(found, "one command that runs this project's checks, saved as `checks` in agent-setup.json and run before each commit")
 	}
-	if s.level == project.Full && s.exists("AGENTS.md") && !namesOwnRule(s.read("AGENTS.md")) {
-		found = append(found, "AGENTS.md names no rule of its own: find what can go wrong in this project and give each rule its own check (project-setup step 5)")
-	}
 	return found
-}
-
-func namesOwnRule(guide string) bool {
-	if own := ownRules.FindStringSubmatch(guide); own != nil {
-		guide = own[1]
-	}
-	return ownRule.MatchString(guide)
 }
 
 func (s *setup) settingsProblems() []string {

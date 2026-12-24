@@ -1,0 +1,4 @@
+--- bad: src/joined-text.ts
+export const find = (db: Db, name: string) => db.query(`select id from users where name = '${name}'`);
+--- good: src/bound-value.ts
+export const find = (db: Db, name: string) => db.query("select id from users where name = $1", [name]);
