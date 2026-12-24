@@ -15,6 +15,12 @@ enforced_by: agent-standards guard, post-edit and stop + managed-settings.json
 - **Tiered Gate Order (§4.5):** Static scans & lint (~1–3s) -> Compiler & typecheck (~3–8s) -> Unit tests (~5–15s) -> Integration/DB tests (~30–60s) -> E2E/browser smoke (~60s+).
 - **Background & Process Hygiene (§4.6):** Judge background runs strictly by exit status or a log truncated before launch; stop orphaned runners by PID (never `pkill -f`/`pgrep -f` matching your own shell); never edit UI source while a browser smoke is running; quote globs in `zsh`/POSIX shells.
 
+### Fast Suites Without Losing Checks (§4.7)
+- **Measure first:** find where a slow test or gate spends its time and fix that cause; a longer timeout alone is not a fix.
+- **Shard safely:** split slow suites into shards with separate data, choose their number from the current machine load, and confirm that every listed test ran and passed.
+- **Leave time to spare:** a test timeout plus the other steps stays below the job timeout, and allows at least twice the normal run time.
+- **Unstable means broken:** a check that passes only sometimes is a defect; never hide it with retries or close it after a single pass.
+
 ### Stop and Ask Escalation Matrix (§5.1)
 Pause, state the dilemma + options + trade-offs + one recommendation, and ask the user before acting when:
 1. **Spec Ambiguity / Conflict**

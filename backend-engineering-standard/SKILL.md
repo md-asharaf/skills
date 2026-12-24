@@ -46,4 +46,4 @@ description: Universal backend architecture, hexagonal layering, domain errors, 
 
 ### 5. Operations, Caching & Testing (`MEDIUM-HIGH`)
 - `rules/ops-boot-caching.md` — Startup reconciliation, drift detection, `/health/live`, `/health/ready`, graceful drain, versioned cache keys & invalidation, `Cache-Control`
-- `rules/test-backend-matrix.md` — Raw vendor fixtures, 6-dimension test matrix, `tests/{unit,integration,e2e}`, runtime boot smoke, pre-commit gates
+- `rules/test-backend-matrix.md` — Raw vendor fixtures, 6-dimension test matrix, `tests/{unit,integration,e2e}`, one test container per run, template databases, runtime boot smoke, pre-commit gates

@@ -23,6 +23,8 @@ Cover each of these that the change touches; skip one only when the feature has 
 
 ### Test Isolation & Layout (§10.3)
 - `tests/unit/` (pure, zero DB/network), `tests/integration/` (isolated DB/schema per run, order-independent), `tests/e2e/` (HTTP black-box). Keep tests under `tests/` rather than `src/` (except Go `_test.go`, Rust inline `mod tests`, and JVM `src/test/`).
+- **One container per run:** start one database container per test run, never one per test; migrate one template database per test process and give each test its own copy. Tests of the migrations start from an empty database, and tests that restart or reconfigure the server get their own container.
+- **Throwaway databases in memory:** keep the data of a throwaway test database in memory (`tmpfs`); test disk speed and crash recovery on a real disk.
 
 ### Runtime Boot Smoke (§10.4)
 - Automated smoke check boots the service on an ephemeral port and probes `/health/live`, `/health/ready`, `X-Request-Id`, and unauthenticated denial before completion.

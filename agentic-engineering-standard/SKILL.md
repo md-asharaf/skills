@@ -24,7 +24,7 @@ description: Universal AI agent workflow, token hygiene, verification honesty, g
 
 - `rules/process-token-hygiene.md` (`HIGH`) — Sliced reads, piped command output, non-regurgitation, targeted search, subagent cost discipline
 - `rules/process-inspection-verification.md` (`CRITICAL`) — Primary Source Inspection Log before edit, zero false verification, mandatory completion report, runtime checks, same-commit doc-sync
-- `rules/process-fast-gates-safety.md` (`CRITICAL`) — Tiered fast-to-slow gates, never bypass hooks, 2-strike failure stop, §5.1 escalation matrix, surgical scope, banned destructive actions
+- `rules/process-fast-gates-safety.md` (`CRITICAL`) — Tiered fast-to-slow gates, fast suites without losing checks, never bypass hooks, 2-strike failure stop, §5.1 escalation matrix, surgical scope, banned destructive actions
 - `rules/process-git-memory.md` (`HIGH`) — Explicit-path single-line conventional commits, never push, hot `TASK.md` (`<=40` lines) vs cold `docs/` schemas, project bootstrap budgets, universal rule promotion
 - `rules/process-tdd-decisions.md` (`HIGH`) — Red-Green-Refactor & regression-first fixes, `tests/` isolation, Tier 1/2/3 precedence, argue-before-agreeing decision standard
 - `rules/code-invariants.md` (`CRITICAL`) — Zero comments (§13.1), cross-language type safety (§13.2), zero suppressions (§13.3), complexity/size limits, plain English naming (§13.4)
