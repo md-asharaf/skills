@@ -33,6 +33,8 @@ Pause, state the dilemma + options + trade-offs + one recommendation, and ask th
 5. **New Dependency or Env Var**
 6. **Unsatisfiable Gates**
 
+Ask with the agent's question dialog where it has one, each question clear on its own and with the recommended option first; a decision named only in a closing report gets missed. Until it is answered it stays in `TASK.md` §4 (where the project has one). Apart from these and the approvals that other rules ask for, technical choices are yours: decide on merit (§12.2) and name the choice in the report.
+
 ### Single-Concern Scope, Surgical Diffs & Teardown (§5.2, §5.4, §5.5, §5.6)
 - Implement only what the task requires; fix pre-existing failures blocking your commit, but never do unrelated refactors, formatting sweeps, or speculative abstractions (YAGNI).
 - Never modify gate scripts, hooks, lint/type rules, CI workflows, allowlists, or `.env` files unless explicitly instructed (show diff first).
