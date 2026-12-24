@@ -203,7 +203,7 @@ func (c change) projectNotes() string {
 func (c change) scopeWarnings(limit int) []string {
 	var warnings []string
 	if c.touches(serverPath) && c.touches(uiPath) {
-		warnings = append(warnings, "scope-split: diff mixes backend and frontend changes (agentic §6.3 — split commits)")
+		warnings = append(warnings, "scope-split: diff mixes backend and frontend changes (agentic §6.3 — split commits, unless a shared contract changes on both sides)")
 	}
 	if limit > 0 && len(c.files) > limit {
 		warnings = append(warnings, fmt.Sprintf("blast-radius: %d files changed (limit %d, agentic §5.4 — verify surgical scope)", len(c.files), limit))

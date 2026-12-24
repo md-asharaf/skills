@@ -12,14 +12,17 @@ enforced_by: agent-standards guard, post-edit and stop + managed-settings.json
 - If one spec fails during a full run: fix the cause, re-run only the failing spec, then resume static checks (`--skip-test-suite` where supported) unless shared schemas/utilities changed.
 - **Never bypass hooks** (`--no-verify`, `git commit -n`, `HUSKY=0`, `GIT_SKIP_HOOKS=1`, or disabling checks).
 - **2-Strike Limit (§4.4):** If a command or test fails with the **same error twice**, stop repeating it. Inspect full output/assumptions and test a different hypothesis. If still blocked on the third attempt, stop and ask.
-- **Tiered Gate Order (§4.5):** Static scans & lint (~1–3s) -> Compiler & typecheck (~3–8s) -> Unit tests (~5–15s) -> Integration/DB tests (~30–60s) -> E2E/browser smoke (~60s+).
+- **Tiered Gate Order (§4.5):** Static scans, lint, typecheck and unit tests -> integration/DB tests -> E2E/browser smoke. Run the checks of one step at the same time when they do not depend on each other; start the next step only when this one passes.
 - **Background & Process Hygiene (§4.6):** Judge background runs strictly by exit status or a log truncated before launch; stop orphaned runners by PID (never `pkill -f`/`pgrep -f` matching your own shell); never edit UI source while a browser smoke is running; quote globs in `zsh`/POSIX shells.
 
 ### Fast Suites Without Losing Checks (§4.7)
 - **Measure first:** find where a slow test or gate spends its time and fix that cause; a longer timeout alone is not a fix.
-- **Shard safely:** split slow suites into shards with separate data, choose their number from the current machine load, and confirm that every listed test ran and passed.
+- **Check the load first:** before a heavy suite, look at the machine load and at suites already running; on a busy machine use fewer workers, never fewer tests.
+- **Shard safely:** split slow suites into shards with separate data and confirm that every listed test ran and passed. Choose their number from the current load on a shared machine, and from measured run times in CI.
+- **Run once, read many times:** save the output of a slow run to a file and search that file; never run a suite again only to see other lines of its output.
+- **Clean up:** remove your own containers and servers when a run ends, also when it fails or is stopped (test databases: `backend-engineering-standard` §10.3).
 - **Leave time to spare:** a test timeout plus the other steps stays below the job timeout, and allows at least twice the normal run time.
-- **Unstable means broken:** a check that passes only sometimes is a defect; never hide it with retries or close it after a single pass.
+- **Unstable means broken:** a check that passes only sometimes is a defect; never hide it with retries. Close it only after it passes, under the same load, many more times in a row than it used to take to fail.
 
 ### Stop and Ask Escalation Matrix (§5.1)
 Pause, state the dilemma + options + trade-offs + one recommendation, and ask the user before acting when:

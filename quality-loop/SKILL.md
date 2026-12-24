@@ -12,7 +12,7 @@ Dispatches the three specialized read-only/probe subagents from `.skills/agentic
 | Stage | Subagent Prompt | Invoke When |
 | :--- | :--- | :--- |
 | **1. Map** *(conditional)* | `codebase-researcher.md` | Task spans `> 3` files or unfamiliar modules before first edit |
-| **2. Review** *(pre-commit)* | `standards-reviewer.md` | Before every commit of server, DB, UI, or workspace config code |
+| **2. Review** *(pre-commit)* | `standards-reviewer.md` | Before every commit of server, UI, gate, hook, test or CI changes, or of workspace config |
 | **3. Verify** *(conditional)* | `runtime-qa-verifier.md` | Feature touches UI, auth/isolation, APIs, concurrency, or migrations |
 
 ## How to Dispatch by CLI

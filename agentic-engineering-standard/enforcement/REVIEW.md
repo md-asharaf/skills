@@ -1,6 +1,6 @@
 # Review checklist: the rules no machine checks yet
 
-Used by the reviewer agent (a project's own, which only adds project rules, or `standards-reviewer`) before every commit, by any other agent asked to review, and by the owner before every push. Gates (lint, typecheck, custom checks, tests) already hold the mechanical rules; a review never repeats them, it reads the diff for these. Every finding names `file:line`, the rule, and the gate that would catch it next time (`GATES.md`). A rule found broken twice moves from this list to a gate.
+Used by the reviewer agent (a project's own, which only adds project rules, or `standards-reviewer`) before every commit of server, UI, gate, hook, test or CI changes, by any other agent asked to review, and by the owner before every push. Gates (lint, typecheck, custom checks, tests) already hold the mechanical rules; a review never repeats them, it reads the diff for these. Every finding names `file:line`, the rule, and the gate that would catch it next time (`GATES.md`). A rule found broken twice moves from this list to a gate.
 
 ## How to review
 
@@ -17,6 +17,7 @@ Read the project's `agent-setup.json` first. In `light` and `client` projects th
 - [ ] **Existing pattern:** new code copies the pattern the project names; code that breaks a rule was not copied as a pattern.
 - [ ] **Scope:** only the lines the task needs; no drive-by refactors, formatting sweeps or speculative options.
 - [ ] **Tests first:** a bug fix has a regression test; new behaviour has a test of that behaviour; tests live under `tests/` (except standard adjacent Go, Rust and JVM tests).
+- [ ] **Test suites and CI (`process-fast-gates-safety` §4.7):** no test, assertion or CI job was dropped or skipped for speed; no retries hide an unstable test; the run removes its own containers also when it fails.
 - [ ] **Docs in the same commit:** the spec section, `AGENTS.md`, README or API docs change with the behaviour they describe.
 - [ ] **Plain names:** a new teammate understands every name and text without the project's history.
 - [ ] **Honest report:** every gate claimed as passed was run in this session.
