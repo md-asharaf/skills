@@ -35,7 +35,7 @@ func (s *setup) addToolFiles() error {
 			return err
 		}
 	}
-	var topics [][2]string
+	topics := [][2]string{{"tests", "Test suite and CI rules"}}
 	if len(s.parts.Servers) > 0 {
 		topics = append(topics, [2]string{"backend-data", "Backend persistence and migration rules"}, [2]string{"backend-api", "Backend transport, service and API rules"})
 	}

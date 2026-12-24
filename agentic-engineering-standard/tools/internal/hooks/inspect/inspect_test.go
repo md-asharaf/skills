@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	logText  = "Primary Source Inspection Log: backend-engineering-standard/rules/db.md, pattern `src/api/a.ts`"
-	boundary = `{"type":"system","subtype":"compact_boundary"}`
+	logText     = "Primary Source Inspection Log: backend-engineering-standard/rules/db.md, pattern `src/api/a.ts`"
+	testLogText = "Primary Source Inspection Log: process-fast-gates-safety.md §4.7, pattern `src/b.ts`"
+	boundary    = `{"type":"system","subtype":"compact_boundary"}`
 )
 
 func said(t *testing.T, text string) string {
@@ -37,6 +38,13 @@ func TestReminder(t *testing.T) {
 		{"a search", nil, map[string]string{"tool_name": "Bash", "command": "awk '$1 > 3' src/a.ts | grep x"}, []bool{false}},
 		{"a copy out of the project", nil, map[string]string{"tool_name": "Bash", "command": "cp src/a.ts /tmp/a.ts"}, []bool{false}},
 		{"a write from the shell", nil, map[string]string{"tool_name": "Bash", "command": "echo x > src/a.ts"}, []bool{true, false}},
+		{"a test after a server log", []string{said(t, logText)}, map[string]string{"tool_name": "Edit", "file_path": "tests/unit/a.test.ts"}, []bool{true, false}},
+		{"a test after a test log", []string{said(t, testLogText)}, map[string]string{"tool_name": "Edit", "file_path": "tests/unit/a.test.ts"}, []bool{false}},
+		{"a CI workflow", nil, map[string]string{"tool_name": "Edit", "file_path": ".github/workflows/verify.yml"}, []bool{true, false}},
+		{"a test after a log of the test-first rules", []string{said(t, "Inspection Log: process-tdd-decisions.md §10, pattern `src/b.ts`")}, map[string]string{"tool_name": "Edit", "file_path": "tests/unit/a.test.ts"}, []bool{false}},
+		{"a test after a log without test rules", []string{said(t, "Inspection Log: ran test/typecheck, pattern `tests/unit/b.test.ts`")}, map[string]string{"tool_name": "Edit", "file_path": "tests/unit/a.test.ts"}, []bool{true, false}},
+		{"a workflow written from the shell", nil, map[string]string{"tool_name": "Bash", "command": "echo x > .github/workflows/verify.yml"}, []bool{true, false}},
+		{"another settings file", nil, map[string]string{"tool_name": "Edit", "file_path": "config/app.yml"}, []bool{false}},
 	}
 	for _, item := range cases {
 		t.Run(item.name, func(t *testing.T) {
@@ -64,5 +72,27 @@ func TestOneReminderForEachArea(t *testing.T) {
 	}
 	if count != 2 {
 		t.Errorf("%d reminders for two areas", count)
+	}
+}
+
+func TestReminderNamesTheTestRules(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := hooktest.Repo(t, nil)
+	got := hooktest.Ask(t, Run, hook.Claude, map[string]string{"tool_name": "Write", "file_path": "tests/api/a.test.ts", "cwd": root, "session_id": "one"})
+	for _, want := range []string{"process-fast-gates-safety.md", "process-tdd-decisions.md", "backend-engineering-standard/SKILL.md"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+}
+
+func TestTestAndPipelineFiles(t *testing.T) {
+	for name, want := range map[string]bool{
+		"internal/a_test.go": true, "test_login.py": true, "app/conftest.py": true, "spec/models/user.rb": true, ".gitlab-ci.yml": true,
+		"scripts/gates.sh": true, "web/e2e/login.ts": true, "src/latest/a.ts": false, "src/contest.py": false, "src/a.ts": false,
+	} {
+		if got := areaHints[tests].MatchString(name); got != want {
+			t.Errorf("%s: wanted %v", name, want)
+		}
 	}
 }

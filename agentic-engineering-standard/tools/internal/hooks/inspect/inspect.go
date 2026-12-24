@@ -19,6 +19,7 @@ const (
 	general  = "general"
 	backend  = "backend"
 	frontend = "frontend"
+	tests    = "tests"
 
 	keepMarkers = 7 * 24 * time.Hour
 	reason      = "Inspection log first (owner rule 1, hard rule 2): before the first code edit of this session, " +
@@ -31,9 +32,17 @@ var (
 	logHeading    = regexp.MustCompile(`(?i)inspection\s+log`)
 	fileReference = regexp.MustCompile("[\\w.-]+/[\\w./-]*\\.\\w{1,6}\\b|`[\\w./-]+\\.\\w{1,6}`")
 	unsafeName    = regexp.MustCompile(`[^\w-]`)
+	pipelineFile  = regexp.MustCompile(`(?i)(^|/)(\.github/workflows/[^/]+|\.gitlab-ci)\.ya?ml$`)
+	testRules     = regexp.MustCompile(`process-fast-gates-safety|process-tdd-decisions|test-backend-matrix|ui-visual-testing`)
 	areaHints     = map[string]*regexp.Regexp{
 		backend:  regexp.MustCompile(`(?i)(^|/)(api|backend|server|controllers?|services?|repositor(y|ies)|migrations?|jobs?|adapters?|ports?|models?|schemas?)(/|$)|\.sql$`),
 		frontend: regexp.MustCompile(`(?i)(^|/)(web|frontend|ui|components?|pages?|app|screens?|widgets?|styles?)(/|$)|\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less)$`),
+		tests:    regexp.MustCompile(`(?i)\b(tests?|__tests__|e2e|spec)/|[._-](test|spec)\.|(^|/)(test_[^/]+|conftest)\.py$|\.github/workflows/|\.gitlab-ci|scripts/gates\.sh`),
+	}
+	areaRules = map[string][]string{
+		backend:  {".skills/backend-engineering-standard/SKILL.md"},
+		frontend: {".skills/frontend-engineering-standard/SKILL.md"},
+		tests:    {".skills/agentic-engineering-standard/rules/process-fast-gates-safety.md", ".skills/agentic-engineering-standard/rules/process-tdd-decisions.md"},
 	}
 )
 
@@ -92,13 +101,13 @@ func codeFiles(paths, dirs []string) []string {
 		inRepository := slices.ContainsFunc(dirs, func(dir string) bool {
 			return project.Root(shell.Join(dir, path)) != "" || strings.HasPrefix(path, "$") && project.Root(dir) != ""
 		})
-		return !project.IsCode(path) || !inRepository
+		return !project.IsCode(path) && !pipelineFile.MatchString(path) || !inRepository
 	})
 }
 
 func areas(targets []string) []string {
 	var found []string
-	for _, area := range []string{backend, frontend} {
+	for _, area := range []string{backend, frontend, tests} {
 		if slices.ContainsFunc(targets, areaHints[area].MatchString) {
 			found = append(found, area)
 		}
@@ -130,6 +139,9 @@ func missing(wanted, texts []string) []string {
 			if !logHeading.MatchString(text) || !fileReference.MatchString(text) {
 				return false
 			}
+			if area == tests {
+				return testRules.MatchString(text)
+			}
 			return area == general || strings.Contains(text, area+"-engineering-standard") || areaHints[area].MatchString(text)
 		})
 	})
@@ -138,9 +150,7 @@ func missing(wanted, texts []string) []string {
 func explain(wanted []string) string {
 	var standards []string
 	for _, area := range wanted {
-		if area != general {
-			standards = append(standards, ".skills/"+area+"-engineering-standard/SKILL.md")
-		}
+		standards = append(standards, areaRules[area]...)
 	}
 	if len(standards) == 0 {
 		return reason
