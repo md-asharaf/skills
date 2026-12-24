@@ -19,7 +19,7 @@ One Go program with everything the agents run: hooks, rule check, project setup,
 | What each kind of project gets | `internal/setup/testdata/projects.json`: one sample per kind; add one for a new kind |
 | Project setup (`setup`, `projects`, `protection`) | `internal/setup` (see below) |
 | Review context and review gate (`review-diff`, `review-gate`) | `internal/review` |
-| Links, git hooks and settings of this machine (`machine`) | `internal/machine` |
+| Links, git hooks and settings of this machine, and taking them away again (`machine`, `machine --remove`) | `internal/machine` |
 | Project root, level and settings file | `internal/project` |
 | Tests of templates, workflows, reviewers and the installer | `internal/testing/standard` |
 

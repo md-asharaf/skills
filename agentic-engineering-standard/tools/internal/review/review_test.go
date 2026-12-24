@@ -216,3 +216,43 @@ func TestDiffContext(t *testing.T) {
 		t.Errorf("an untracked bypass must fail: %s", text)
 	}
 }
+
+func TestDiffShowsTheAcceptanceList(t *testing.T) {
+	const service, design = "apps/api/orders.service.ts", "docs/designs/orders.md"
+	root := hooktest.Repo(t, map[string]string{service: "export const ok = 1;\n", "tests/api/orders.test.ts": "x\n", "docs/designs/old.md": "- [x] Must: old | fails when: x | proof: y\n"})
+	hooktest.Commit(t, root)
+	look := func() string {
+		var out bytes.Buffer
+		_, err := Diff([]string{"--no-diff", root}, &out)
+		hooktest.Must(t, err)
+		return out.String()
+	}
+	stage(t, root, "tests/api/orders.test.ts", "y\n")
+	if got := look(); strings.Contains(got, "acceptance:") {
+		t.Errorf("a test change needs no list: %s", got)
+	}
+	stage(t, root, service, "export const ok = 2;\n")
+	if got := look(); !strings.Contains(got, "acceptance: server or UI code changed") || strings.Contains(got, "Must: old") {
+		t.Errorf("no list for this change: %s", got)
+	}
+	hooktest.Put(t, root, "TASK.md", "- [x] Must: earlier work | fails when: x | proof: y\n")
+	hooktest.Git(t, root, "add", "--intent-to-add", "TASK.md")
+	if got := look(); !strings.Contains(got, "acceptance:") {
+		t.Errorf("finished lines of earlier work do not count: %s", got)
+	}
+	hooktest.Put(t, root, "TASK.md", "- [ ] Must: this work | fails when: x\n")
+	if got := look(); strings.Contains(got, "acceptance:") || !strings.Contains(got, "TASK.md: - [ ] Must: this work") {
+		t.Errorf("open lines count: %s", got)
+	}
+	hooktest.Git(t, root, "rm", "-q", "--cached", "TASK.md")
+	hooktest.Must(t, os.Remove(filepath.Join(root, "TASK.md")))
+	stage(t, root, design, "- [x] Must: saves | fails when: error | proof: orders.test.ts\n- [ ] Must: refuses | fails when: saved\n")
+	if got := look(); strings.Contains(got, "acceptance:") || !strings.Contains(got, design+": - [ ] Must: refuses") {
+		t.Errorf("the reviewer sees the list: %s", got)
+	}
+	hooktest.Put(t, root, "agent-setup.json", `{"level":"light"}`)
+	hooktest.Git(t, root, "rm", "-q", "--cached", design)
+	if got := look(); strings.Contains(got, "acceptance:") {
+		t.Errorf("only full projects keep lists in files: %s", got)
+	}
+}

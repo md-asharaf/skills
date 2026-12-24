@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 fill_in() {
-  echo "scripts/gates.sh: fill in $1 with the project's commands (GATES.md), then remove this line" >&2
+  echo "scripts/gates.sh: $1 has no commands yet. Run /project-setup, or put this project's lint, type and test commands in $1() and remove its fill_in line" >&2
   exit 1
 }
 
@@ -28,9 +28,9 @@ run_bounded() {
 run_cspell() {
   if [ -f cspell.json ] || [ -f .cspell.json ] || ls cspell.config.* >/dev/null 2>&1; then
     if command -v cspell >/dev/null 2>&1; then
-      run_bounded cspell cspell --no-progress "$@"
+      run_bounded cspell cspell --no-progress --report flagged "$@"
     elif command -v npx >/dev/null 2>&1; then
-      run_bounded cspell npx --no -- cspell --no-progress "$@"
+      run_bounded cspell npx --no -- cspell --no-progress --report flagged "$@"
     else
       echo "cspell is required for jargon checks (GATES.md)" >&2
       exit 1

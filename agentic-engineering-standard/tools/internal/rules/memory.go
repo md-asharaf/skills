@@ -235,7 +235,7 @@ func checkAudit(root string) []string {
 func checkDocs(root string, allow allowances) []string {
 	entries, err := os.ReadDir(filepath.Join(root, "docs"))
 	if err != nil {
-		return nil
+		return checkAcceptance(root)
 	}
 	var problems []string
 	for _, entry := range entries {
@@ -256,6 +256,7 @@ func checkDocs(root string, allow allowances) []string {
 		}
 	}
 	problems = append(problems, checkAudit(root)...)
+	problems = append(problems, checkAcceptance(root)...)
 	decisions, _ := readFile(filepath.Join(root, "docs/DECISIONS.md"))
 	for index, row := range strings.Split(decisions, "\n") {
 		if strings.HasPrefix(row, "## ") && !decision.MatchString(row) {

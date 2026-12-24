@@ -1,27 +1,40 @@
 ---
 name: quality-loop
-description: Run the 3-role engineering quality loop across any CLI (Antigravity, Claude Code, Cursor): optional codebase mapping, pre-commit standards review, and independent runtime/UI verification.
+description: The way of working from a request to a proven result - understand, plan, build, run it, review, close. Use at the start of every request to build, add, change, fix or refactor something in a project, before the first edit, even when the user does not name this skill, and when continuing unfinished work after /clear. Not for questions, explanations or pure documentation edits.
 ---
 
-# Cross-CLI Quality Loop (`/quality-loop`)
+# From Request to Proven Result (`/quality-loop`)
 
-Dispatches the three specialized read-only/probe subagents from `.skills/agentic-engineering-standard/agents/` (`$SKILLS_SOURCE/agentic-engineering-standard/agents/`) across harnesses while keeping small edits (`<= 3` files), Red-Green-Refactor TDD, linting, and doc-sync in the main session (`agentic-engineering-standard/rules/process-token-hygiene.md` §1.5).
+Each step ends with something the next step needs, so follow them in order. The rules say what good work is; this skill says when each rule applies. All paths are under `.skills/` (or `$SKILLS_SOURCE/`).
 
-## Roles & Triggers
+## Choose the size first
 
-| Stage | Subagent Prompt | Invoke When |
+| Size | When | Steps |
 | :--- | :--- | :--- |
-| **1. Map** *(conditional)* | `codebase-researcher.md` | Task spans `> 3` files or unfamiliar modules before first edit |
-| **2. Review** *(pre-commit)* | `standards-reviewer.md` | Before every commit of server, UI, gate, hook, test or CI changes, or of workspace config |
-| **3. Verify** *(conditional)* | `runtime-qa-verifier.md` | Feature touches UI, auth/isolation, APIs, concurrency, or migrations |
+| Small | One behaviour, no new action or side effect | One acceptance line and a failing test, the fix, then steps 4 and 5; a one-line change to auth, an API or money is still proved by running it |
+| Normal | Fits in one reviewable commit | All steps; the list lives in `TASK.md` §2 |
+| Large | Several commits or parts, or more than one session | All steps; the list and the slices live in `docs/designs/<topic>.md`, and `TASK.md` §2 names that file and the next slice |
 
-## How to Dispatch by CLI
+`light` and `client` projects have no `TASK.md` or design files: keep the list in chat, repeat the open lines at the end of each message, and do not `/clear` while a line is open. When a small change grows, stop and go to the next size.
 
-1. **Prepare the packet first:**
-   - For **Review**: run `.skills/agentic-engineering-standard/scripts/agent-standards review-diff --no-diff` and pass its stdout plus your Primary Source Inspection Log summary.
-   - For **Verify**: pass relevant `SPEC.md` acceptance criteria and `git diff --stat` (never pass coder rationalizations).
-2. **Spawn or execute in the active harness:**
-   - **Claude Code:** invoke `.claude/agents/<role>.md` (or `~/.claude/agents/<role>.md`).
-   - **Antigravity (`agy`):** read `.skills/agentic-engineering-standard/agents/<role>.md` and pass its body via `define_subagent` / `invoke_subagent` (set `EnableWriteTools: false` for `codebase-researcher`; only enable command execution when running `.skills/agentic-engineering-standard/scripts/agent-standards review-diff` or live probes, preserving strict non-editing, non-migration, and owned-PID cleanup rules).
-   - **Cursor:** execute the exact `<role>.md` checklist in an isolated turn using `.skills/agentic-engineering-standard/scripts/agent-standards review-diff` and targeted runtime probes.
-3. **Close the loop:** Fix every `blocker` before committing, keep `NOT VERIFIED` / `NOT RUN` statuses explicit, and report subagent outcomes in your §3.2 summary.
+## Steps
+
+1. **Understand.** Read the spec, the matching rules and the nearest existing pattern. When the work spans more than 3 files in an unfamiliar area, use `codebase-researcher`. Ask the owner only what neither the spec nor the code answers and what would change the result: all questions in one message, each with your recommendation.
+2. **Plan.** Write the acceptance list (`process-inspection-verification` §7.1), one line for each thing that must work, also when it fails, is repeated or is refused:
+   `- [ ] Must: <what works> | fails when: <what you would see if it did not>`
+   Add `| open: <question>` where the spec does not decide. Then check the plan: every part of the request has a line, every line can be proved, and nothing is planned that no line needs. For large work cut slices that each work and can be committed alone, riskiest first. Show the owner the list and wait when the work is large or a line is open; otherwise go on.
+3. **Build.** One slice at a time: inspection log, failing test, code, targeted checks.
+4. **Run it.** After the last code edit, prove every line. When a server, a UI, a job or a database is touched, `runtime-qa-verifier` does this on the running system, with the list. Tick a line only with `| proof: <test name, or the run and what was seen>`; the rule check refuses a tick without one. Fix what fails and run it again.
+5. **Review and close.** `standards-reviewer` for server, UI, gate, hook, test or CI changes; fix every blocker, and prove again what the fix touched. A code change after a review or a run needs both again for the part it touched. When everything is proven, commit, update `TASK.md`, and give the completion report (§3.2). With open or unproven lines, say "not done" and name them.
+
+**After a break:** read `TASK.md` §2, open the design file it names, and continue with the first line that is not ticked. Between slices, `/clear` is safe there because everything needed is in those files.
+
+**When a defect is found after "done":** add the missing line to the list, then name the rule or gate that should have stopped it (`process-git-memory` §9.6).
+
+## Running a role in each CLI
+
+Give a role facts only: the acceptance list, the spec sections and `git diff --stat`, never your own reasons why it should pass. For a review, also pass the output of `agentic-engineering-standard/scripts/agent-standards review-diff --no-diff` and the inspection log.
+
+- **Claude Code:** the agent of that name (`~/.claude/agents/<role>.md`).
+- **Antigravity:** pass the text of `agentic-engineering-standard/agents/<role>.md` through `define_subagent` / `invoke_subagent`, without write tools.
+- **Cursor, or no subagents:** work through `agentic-engineering-standard/agents/<role>.md` in a separate turn.

@@ -2,7 +2,7 @@
 title: Primary Source Inspection, Honest Verification, and Runtime Proof
 impact: CRITICAL
 sections: "§2, §3, §7, §8"
-enforced_by: agent-standards inspection-log + review
+enforced_by: agent-standards inspection-log + agent-standards check (acceptance lines) + review
 ---
 
 ## Primary Source Inspection, Honest Verification & Doc-Sync
@@ -35,8 +35,8 @@ End completed work with:
 ### Runtime Verification Over Static Faith (§7)
 Static builds and linters never prove runtime correctness. Exercise changed endpoints, UI routes, or CLI flows against a running system (boot probe, HTTP request, or browser check) before completion, or state the exact environment blocker in §3.2.
 
-- **Acceptance list first (§7.1):** before a feature or behaviour change that people or other systems notice, list what must work, one line each, including what happens when it fails, is repeated or is refused. Keep the list in the feature's `docs/designs/` file, or in `TASK.md` §2 when it is short (in chat where the project has neither). For a small fix (one behaviour, no new action or side effect), one line and its regression test are enough, and §7.3 does not apply.
-- **Proof for every line (§7.2):** a line is done only when it names its proof: a named test that passed after the final edit and fails without the behaviour, or the browser or HTTP run and what was seen. A line without proof is reported as not done. Only the owner removes or weakens a line.
+- **Acceptance list first (§7.1):** before a feature or behaviour change that people or other systems notice, list what must work, one line each, including what happens when it fails, is repeated or is refused: `- [ ] Must: <what works> | fails when: <what you would see if it did not>`. Add `| open: <question>` where the spec does not decide; such a line is never done until the owner answers. Keep the list in the feature's `docs/designs/` file, or in `TASK.md` §2 when it fits its 40 lines (in chat where the project has neither). For a small fix (one behaviour, no new action or side effect), one line and its regression test are enough, and §7.3 does not apply.
+- **Proof for every line (§7.2):** a line is ticked only when it names its proof (`| proof: ...`, checked by `agent-standards check`): a named test that passed after the final edit and fails without the behaviour, or the browser or HTTP run and what was seen. A line without proof is reported as not done. Only the owner removes or weakens an open line. When the task closes, its proven lines leave `TASK.md` as one archive line that names the proofs (§9.3); lines in a design file stay there.
 - **Follow the real path (§7.3):** at least one proof goes from the person's action (the pressed button, the sent request) to the final effect (the saved row, the message handed to the provider), with no fake between the project's own parts.
 
 ### Continuous Documentation Synchronization (§8)

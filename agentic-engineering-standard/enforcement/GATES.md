@@ -45,6 +45,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | :--- | :--- |
 | Shared UI primitives (`ui-primitives-props`) | `semgrep` (`ui-prefer-shared-controls`) + review |
 | Five view states (`ui-five-view-states`) | Component tests covering loading, empty, error, pending, success (Testing Library / Storybook / Flutter widget tests) |
+| Acceptance lines say how they fail, and ticked ones name a proof | `agent-standards check` (`acceptance`) in `TASK.md` and `docs/designs/`; whether the proof is true is for the review |
 | Real user journeys (`ui-visual-testing` §9.3) | Playwright / Flutter integration tests against the running server |
 | Design tokens (`ui-design-tokens`) | `stylelint` (`declaration-strict-value`, `color-no-hex`), Tailwind `no-arbitrary-value`, Flutter literal-value check |
 | Accessibility & `320px` layout (`ui-a11y-*`) | `eslint-plugin-jsx-a11y` / `vuejs-accessibility`, `axe-core`, `meetsGuideline`, `320px` horizontal-overflow browser check |

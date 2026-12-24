@@ -25,6 +25,25 @@ Reference templates for `TASK.md` and `docs/`. Enforced programmatically by `age
 
 *(Note: remove finished items from `TASK.md` on milestone commit and move a 1-line summary + commit hash to `docs/archive/COMPLETED_YYYY_MM.md`. If you include `Open items (N)` in `TASK.md`, `N` must match `Total: N` in `docs/AUDIT_BACKLOG.md`.)*
 
+## `docs/designs/<topic>.md` (large work)
+
+```markdown
+# <Topic>
+
+## What and why
+<What the owner asked for, in 2-3 lines, and the decisions already made>
+
+## Slices
+1. <Slice that works and can be committed alone>
+
+## Acceptance
+- [ ] Must: <what works> | fails when: <what you would see if it did not>
+- [ ] Must: <what works> | fails when: <...> | open: <question for the owner>
+- [x] Must: <what works> | fails when: <...> | proof: <test name, or the run and what was seen>
+```
+
+Work that fits in one commit keeps its `Must:` lines in `TASK.md` §2 instead.
+
 ## `docs/AUDIT_BACKLOG.md`
 
 Allowed `Type` values (strictly 4): `FIX`, `VERIFY`, `DECIDE`, `WATCH`.

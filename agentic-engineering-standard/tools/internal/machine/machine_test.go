@@ -175,3 +175,42 @@ func TestSettingsKeepTheirOrder(t *testing.T) {
 		t.Error("broken settings are kept and named")
 	}
 }
+
+func TestRemove(t *testing.T) {
+	home, _ := newMachine(t, true)
+	hooktest.Put(t, home, ".claude/CLAUDE.md", "# Mine\n")
+	hooktest.Put(t, home, ".claude/skills/mine/SKILL.md", "mine\n")
+	hooktest.Put(t, home, "elsewhere/SKILL.md", "x\n")
+	install(t, "--cli", "all")
+	hooktest.Must(t, os.Symlink(filepath.Join(home, "elsewhere"), filepath.Join(home, ".claude/skills/other")))
+	output := install(t, "--remove")
+	for _, name := range []string{".claude/skills/one", ".agents/skills/one", ".gemini/config/skills/one", ".cursor/skills/one", ".claude/agents/reviewer.md", ".agents/agents/reviewer.md", ".local/bin/claude-guard", ".config/agentic-standards/clis"} {
+		if _, err := os.Lstat(filepath.Join(home, name)); err == nil {
+			t.Errorf("%s must go", name)
+		}
+	}
+	for _, name := range []string{".claude/skills/mine/SKILL.md", ".claude/skills/other"} {
+		if _, err := os.Stat(filepath.Join(home, name)); err != nil {
+			t.Errorf("own files stay: %v", err)
+		}
+	}
+	if text := read(t, home, ".claude/CLAUDE.md"); text != "# Mine\n" {
+		t.Errorf("only the added text goes: %q", text)
+	}
+	if !strings.Contains(output, "managed-layer.sh remove") || !strings.Contains(output, "settings.json") {
+		t.Errorf("what is left must be named: %s", output)
+	}
+	if output := install(t, "--remove"); strings.Contains(output, "  - ") {
+		t.Errorf("a second run removes nothing: %s", output)
+	}
+}
+
+func TestRemoveKeepsAnEditedGuide(t *testing.T) {
+	home, _ := newMachine(t, true)
+	hooktest.Put(t, home, ".claude/CLAUDE.md", "# Mine\n@~/coding/skills/agentic-engineering-standard/HARD-RULES.md\nMy rule\n")
+	install(t, "--cli", "claude")
+	install(t, "--remove")
+	if text := read(t, home, ".claude/CLAUDE.md"); text != "# Mine\nMy rule\n" {
+		t.Errorf("only the import goes: %q", text)
+	}
+}

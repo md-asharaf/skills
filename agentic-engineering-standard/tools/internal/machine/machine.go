@@ -22,6 +22,8 @@ gate=%[1]q
 exec %[2]q
 `
 
+var skillFolders = map[string]string{"claude": ".claude/skills", "antigravity": ".gemini/config/skills", "cursor": ".cursor/skills"}
+
 type installer struct {
 	home, skills, standard string
 	clis                   []string
@@ -35,6 +37,7 @@ func Install(args []string, out io.Writer) (int, error) {
 		chosen = append(chosen, value)
 		return nil
 	})
+	isRemoval := flags.Bool("remove", false, "take away the links and the hard rules that this program added")
 	if err := flags.Parse(args); err != nil {
 		return 2, err
 	}
@@ -46,6 +49,12 @@ func Install(args []string, out io.Writer) (int, error) {
 	i.standard = filepath.Join(i.skills, "agentic-engineering-standard")
 	if !project.Exists(filepath.Join(i.skills, ".git")) {
 		return 2, fmt.Errorf("skills repository not found at %q; set SKILLS_SOURCE", i.skills)
+	}
+	if *isRemoval {
+		if err := i.remove(); err != nil {
+			return 2, err
+		}
+		return 0, i.print(out, "Removed from this machine", "  - ", "  (nothing left to remove)")
 	}
 	isSaved := false
 	if i.clis, isSaved, err = setup.SaveCLIs(home, chosen); err != nil {
@@ -59,16 +68,20 @@ func Install(args []string, out io.Writer) (int, error) {
 			return 2, err
 		}
 	}
-	lines := []string{"Machine setup (clis: " + strings.Join(i.clis, ",") + ")"}
+	i.todo = append(i.todo, "", "Then start your agent in any project and run /project-setup")
+	return 0, i.print(out, "Machine setup (clis: "+strings.Join(i.clis, ",")+")", "  + ", "  (already up to date)")
+}
+
+func (i *installer) print(out io.Writer, title, mark, nothing string) error {
+	lines := []string{title}
 	for _, text := range i.done {
-		lines = append(lines, "  + "+text)
+		lines = append(lines, mark+text)
 	}
 	if len(i.done) == 0 {
-		lines = append(lines, "  (already up to date)")
+		lines = append(lines, nothing)
 	}
-	lines = append(append(lines, i.todo...), "", "Then start your agent in any project and run /project-setup")
-	_, err = io.WriteString(out, strings.Join(lines, "\n")+"\n")
-	return 0, err
+	_, err := io.WriteString(out, strings.Join(append(lines, i.todo...), "\n")+"\n")
+	return err
 }
 
 func (i *installer) uses(cli string) bool { return slices.Contains(i.clis, cli) }
@@ -137,7 +150,7 @@ func (i *installer) linkSkills() error {
 		files[index] = filepath.Dir(file)
 	}
 	folders := []string{filepath.Join(i.home, ".agents/skills")}
-	for cli, folder := range map[string]string{"claude": ".claude/skills", "antigravity": ".gemini/config/skills", "cursor": ".cursor/skills"} {
+	for cli, folder := range skillFolders {
 		if i.uses(cli) {
 			folders = append(folders, filepath.Join(i.home, folder))
 		}
@@ -212,6 +225,15 @@ func (i *installer) addGitHook(place, wanted string, old []string) error {
 	return os.Chmod(place, 0o755)
 }
 
+func (i *installer) imports() []string {
+	full := "@" + filepath.Join(i.standard, "HARD-RULES.md")
+	return []string{full, strings.Replace(full, "@"+i.home+"/", "@~/", 1)}
+}
+
+func (i *installer) guideText() string {
+	return "\n# Global rules (every project on this machine)\n\nAlways loaded: the hard rules below. Area standards load through each project's guides (run /project-setup in a project). Enforcement: " + filepath.Join(i.standard, "enforcement/README.md") + ".\n" + i.imports()[0] + "\n"
+}
+
 func (i *installer) addHardRules() error {
 	if !i.uses("claude") {
 		return nil
@@ -221,15 +243,12 @@ func (i *installer) addHardRules() error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	rules := "@" + filepath.Join(i.standard, "HARD-RULES.md")
-	short := strings.Replace(rules, "@"+i.home+"/", "@~/", 1)
-	if bytes.Contains(data, []byte(rules)) || bytes.Contains(data, []byte(short)) {
+	if slices.ContainsFunc(i.imports(), func(line string) bool { return bytes.Contains(data, []byte(line)) }) {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(guide), 0o755); err != nil {
 		return err
 	}
-	text := string(data) + "\n# Global rules (every project on this machine)\n\nAlways loaded: the hard rules below. Area standards load through each project's guides (run /project-setup in a project). Enforcement: " + filepath.Join(i.standard, "enforcement/README.md") + ".\n" + rules + "\n"
 	i.done = append(i.done, "added the hard rules to "+guide)
-	return os.WriteFile(guide, []byte(text), 0o644)
+	return os.WriteFile(guide, append(data, i.guideText()...), 0o644)
 }

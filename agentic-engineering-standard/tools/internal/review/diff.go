@@ -78,7 +78,7 @@ func Diff(args []string, out io.Writer) (int, error) {
 		return 0, err
 	}
 	warnings := c.scopeWarnings(*limit)
-	text := strings.TrimPrefix(list("Changed files", c.files)+list("Required review specs", c.standards())+list("Suggested atomic rules", c.rules())+c.projectNotes()+list("Scope warnings", warnings)+list("Sync reminders", c.reminders()), "\n")
+	text := strings.TrimPrefix(list("Changed files", c.files)+list("Required review specs", c.standards())+list("Suggested atomic rules", c.rules())+c.projectNotes()+list("Acceptance list", c.acceptance())+list("Scope warnings", warnings)+list("Sync reminders", c.reminders()), "\n")
 	if fixes := openFixes.FindStringSubmatch(detect.Read(root, "docs/AUDIT_BACKLOG.md")); fixes != nil && fixes[1] != "0" {
 		text += "\nAudit backlog open FIX items: " + fixes[1] + "\n"
 	}
@@ -200,6 +200,31 @@ func (c change) projectNotes() string {
 	return list("Project review-only laws", some(laws)) + list("Patterns to copy", some(patterns)) + list("Touched directory guides", some(guides))
 }
 
+func (c change) acceptance() []string {
+	var found []string
+	isTaskChanged := slices.Contains(c.files, "TASK.md")
+	for _, line := range rules.AcceptanceLines(detect.Read(c.root, "TASK.md")) {
+		if isTaskChanged || !line.IsDone {
+			found = append(found, "TASK.md: "+line.Text)
+		}
+	}
+	for _, name := range c.files {
+		if !strings.HasPrefix(name, "docs/designs/") {
+			continue
+		}
+		for _, line := range rules.AcceptanceLines(detect.Read(c.root, name)) {
+			found = append(found, name+": "+line.Text)
+		}
+	}
+	return found
+}
+
+func (c change) needsAcceptance() bool {
+	return project.Level(c.root) == project.Full && slices.ContainsFunc(c.files, func(name string) bool {
+		return project.IsCode(name) && !testPath.MatchString(name) && (serverPath.MatchString(name) || uiPath.MatchString(name))
+	})
+}
+
 func (c change) scopeWarnings(limit int) []string {
 	var warnings []string
 	if c.touches(serverPath) && c.touches(uiPath) {
@@ -241,6 +266,9 @@ func (c change) reminders() []string {
 	}
 	if len(variables) > 0 {
 		reminders = append(reminders, "env-sync: new env lookup(s) ("+strings.Join(variables[:min(len(variables), mostNames)], ", ")+") without .env.example entry (agentic §8)")
+	}
+	if len(c.acceptance()) == 0 && c.needsAcceptance() {
+		reminders = append(reminders, "acceptance: server or UI code changed and neither TASK.md nor a changed docs/designs/ file has `Must:` lines (agentic §7.1); fine only for a small fix with a regression test")
 	}
 	if c.touches(schemaPath) {
 		reminders = append(reminders, "migration-sync: schema/SQL changed — verify forward-only expand/contract, SPEC.md, and throwaway DB check")
