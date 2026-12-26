@@ -63,6 +63,7 @@ func splitString(args []string) string {
 }
 
 func (w *walker) remoteCommand(c Command, text string) {
+	c.MayLeave = true
 	rest := SkipOptions(c.Args[1:], sshValueFlags)
 	if len(rest) == 1 {
 		w.nested(text, c, "")
@@ -171,7 +172,13 @@ func (w *walker) inner(outer Command, args []string, text string) {
 		return
 	}
 	w.depth++
-	w.expand(Command{Args: args, Assignments: outer.Assignments, Upstream: outer.Upstream, Dirs: outer.Dirs, ViaXargs: outer.ViaXargs, Unsure: outer.Unsure}, text)
+	next := outer
+	next.Args, next.Writes, next.Script, next.Sources = args, nil, "", nil
+	if slices.Contains(containerTools, outer.Name()) {
+		next.InContainer = true
+		next.MayLeave = outer.MayLeave || !isLocalExec(outer.Name(), outer.Args[1:len(outer.Args)-len(args)])
+	}
+	w.expand(next, text)
 	w.depth--
 }
 

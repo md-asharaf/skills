@@ -18,7 +18,6 @@ var (
 	searchTools   = []string{"grep", "egrep", "fgrep", "rg", "ag", "echo", "printf", "man", "which", "type"}
 	skipVariable  = regexp.MustCompile(`^(?:HUSKY=0$|HUSKY_SKIP|PRE_COMMIT_ALLOW_NO_CONFIG|LEFTHOOK=(?:0|false)$)`)
 	hookRunners   = []string{"git", "pre-commit", "lefthook", "husky"}
-	databaseTools = []string{"psql", "pg_restore", "dropdb", "mysql", "mongosh", "mongo", "redis-cli", "sqlcmd", "sqlite3"}
 	informational = []string{"--version", "-version", "--help"}
 	downloaders   = []string{"curl", "wget", "base64"}
 )
@@ -29,6 +28,11 @@ func Decide(command, dir string, protected protection) Verdict {
 		return Verdict{Ask, "The command could not be read, so it was not checked."}
 	}
 	shareExports(commands)
+	if serverChoice.MatchString(command) {
+		for index := range commands {
+			commands[index].MayLeave = true
+		}
+	}
 	if reason := firstReason(commands, denyRules); reason != "" {
 		return Verdict{Deny, reason}
 	}
@@ -112,17 +116,6 @@ func settingsChosen(c shell.Command) string {
 		return "Chooses how strict this project's setup is."
 	}
 	return ""
-}
-
-func opensDatabase(c shell.Command) string {
-	if !slices.Contains(databaseTools, c.Name()) {
-		return ""
-	}
-	inMemory := c.Name() == "sqlite3" && slices.Contains(c.Args, ":memory:")
-	if inMemory || slices.ContainsFunc(c.Args, func(arg string) bool { return slices.Contains(informational, arg) }) {
-		return ""
-	}
-	return "Runs commands against a database."
 }
 
 func runsDownload(c shell.Command) string {

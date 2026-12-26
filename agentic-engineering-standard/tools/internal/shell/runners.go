@@ -55,7 +55,7 @@ func runnerArguments(name string, args []string) []string {
 	if !isRunner {
 		return nil
 	}
-	args = SkipOptions(args, optionsWithValue)
+	args = SkipOptions(args, slices.Concat(optionsWithValue, containerValues(name)))
 	if len(args) > 0 && args[0] == "compose" {
 		args = SkipOptions(args[1:], optionsWithValue)
 	}

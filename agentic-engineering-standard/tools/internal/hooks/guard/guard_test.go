@@ -77,8 +77,30 @@ func payloads(kind, value string) map[string]string {
 	}
 }
 
+func useLocalDocker(t *testing.T) {
+	t.Helper()
+	for _, name := range dockerNames {
+		t.Setenv(name, "")
+	}
+}
+
+func TestDockerHostInTheEnvironment(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	payload := payloads("command", encoded(t, "docker exec db psql"))[hook.Claude]
+	for _, name := range dockerNames {
+		for value, want := range map[string]string{"": Allow, "unix:///run/docker.sock": Allow, "ssh://live": Ask} {
+			useLocalDocker(t)
+			t.Setenv(name, value)
+			if got := answer(t, hook.Claude, payload); got != want {
+				t.Errorf("%s=%s want=%s got=%s", name, value, want, got)
+			}
+		}
+	}
+}
+
 func TestCommandsAndFiles(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	useLocalDocker(t)
 	for _, kind := range []string{"command", "path"} {
 		for _, item := range examples(t, map[string]string{"command": "commands.json", "path": "files.json"}[kind]) {
 			for cli, payload := range payloads(kind, encoded(t, item.Command+item.Path)) {

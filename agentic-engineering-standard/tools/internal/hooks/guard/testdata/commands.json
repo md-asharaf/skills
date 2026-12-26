@@ -1205,7 +1205,7 @@
  },
  {
   "command": "docker exec db psql -c 'drop table x'",
-  "want": "ask"
+  "want": "allow"
  },
  {
   "command": "find . -name x | xargs rm -rf",
@@ -2002,5 +2002,697 @@
  {
   "command": "pnpm m ls db-migrate",
   "want": "allow"
+ },
+ {
+  "command": "docker exec -i db psql -U postgres -d load -At <<Q\nselect 1\nQ",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db psql -h 127.0.0.1 -Atc \"$1\"",
+  "want": "allow"
+ },
+ {
+  "command": "docker compose -f a.yml exec -T postgres psql -U me -d shop",
+  "want": "allow"
+ },
+ {
+  "command": "podman exec db redis-cli flushall",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db sh -c 'psql -c \"select 1\"'",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec -e PGPASSWORD=x db psql -U me",
+  "want": "allow"
+ },
+ {
+  "command": "q(){ docker exec db psql -qAtc \"$1\"; }; q 'select 1'",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db dropdb -U postgres shop",
+  "want": "allow"
+ },
+ {
+  "command": "psql postgres://me:x@127.0.0.1:5433/shop -c 'select 1'",
+  "want": "ask"
+ },
+ {
+  "command": "psql \"postgresql://me@localhost/shop?sslmode=disable\"",
+  "want": "ask"
+ },
+ {
+  "command": "psql -h localhost -U me shop",
+  "want": "ask"
+ },
+ {
+  "command": "psql --host=127.0.0.1 shop",
+  "want": "ask"
+ },
+ {
+  "command": "psql \"host=localhost dbname=shop\"",
+  "want": "ask"
+ },
+ {
+  "command": "PGHOST=127.0.0.1 psql shop",
+  "want": "ask"
+ },
+ {
+  "command": "redis-cli -h 127.0.0.1 -p 6380 get a",
+  "want": "ask"
+ },
+ {
+  "command": "redis-cli -u redis://localhost:6380 get a",
+  "want": "ask"
+ },
+ {
+  "command": "mysql -h127.0.0.1 shop",
+  "want": "ask"
+ },
+ {
+  "command": "U=postgres://me@127.0.0.1:5433; psql $U/shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -c \"insert into hooks values ('https://example.com/a')\"",
+  "want": "allow"
+ },
+ {
+  "command": "pg_restore -h localhost -d shop a.dump",
+  "want": "ask"
+ },
+ {
+  "command": "mongosh mongodb://localhost:27017/shop",
+  "want": "ask"
+ },
+ {
+  "command": "DOCKER_HOST=unix:///run/user/1000/docker.sock docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "psql",
+  "want": "ask"
+ },
+ {
+  "command": "psql shop",
+  "want": "ask"
+ },
+ {
+  "command": "psql $DATABASE_URL",
+  "want": "ask"
+ },
+ {
+  "command": "psql \"$DATABASE_URL\" -c 'select 1'",
+  "want": "ask"
+ },
+ {
+  "command": "psql -h db.example.com shop",
+  "want": "ask"
+ },
+ {
+  "command": "psql postgres://me@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "psql \"postgres://me@localhost/shop?host=db.example.com\"",
+  "want": "ask"
+ },
+ {
+  "command": "psql \"host=db.example.com dbname=shop\"",
+  "want": "ask"
+ },
+ {
+  "command": "psql service=live",
+  "want": "ask"
+ },
+ {
+  "command": "psql -h localhost postgres://me@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "psql postgres://localhost.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "psql postgres://localhost@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "PGHOST=db.example.com psql shop",
+  "want": "ask"
+ },
+ {
+  "command": "PGHOSTADDR=10.0.0.1 psql -h localhost shop",
+  "want": "ask"
+ },
+ {
+  "command": "PGSERVICE=live psql -h localhost",
+  "want": "ask"
+ },
+ {
+  "command": "ssh live psql -h localhost shop",
+  "want": "ask"
+ },
+ {
+  "command": "ssh live 'docker exec db psql -c \"select 1\"'",
+  "want": "ask"
+ },
+ {
+  "command": "ssh live <<Q\ndocker exec db psql\nQ",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec box ssh live psql",
+  "want": "ask"
+ },
+ {
+  "command": "kubectl exec db -- psql",
+  "want": "ask"
+ },
+ {
+  "command": "kubectl exec db -- psql -h localhost",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -h db.example.com",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql \"$URL\"",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -h $HOST",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec -e PGHOST=db.example.com db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec --env=PGHOST=db.example.com db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker run --env-file .env postgres psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker -H ssh://live exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker --host=ssh://live exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker --context live exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker -c live exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "DOCKER_HOST=ssh://live docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "export DOCKER_HOST=ssh://live; docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "DOCKER_CONTEXT=live docker compose exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "redis-cli -h cache.example.com flushall",
+  "want": "ask"
+ },
+ {
+  "command": "redis-cli -u rediss://cache.example.com flushall",
+  "want": "ask"
+ },
+ {
+  "command": "mysql --host db.example.com shop",
+  "want": "ask"
+ },
+ {
+  "command": "mongosh mongodb+srv://a.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "sqlite3 shop.db 'delete from a'",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db sqlite3 shop.db",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -c 'select 1'; psql postgres://me@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql --dbname=postgres://me@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql --dbname=$DATABASE_URL",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -dpostgres://me@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -d postgres://me@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db pg_restore --dbname=postgresql://db.example.com/shop a.dump",
+  "want": "ask"
+ },
+ {
+  "command": "psql -h localhost --dbname=postgres://me@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db env PGHOST=db.example.com psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db sh -c 'PGHOST=db.example.com psql -U me'",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db bash -c 'export PGHOST=db.example.com; psql'",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec -i db bash <<Q\nexport PGHOST=db.example.com\npsql\nQ",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db env PGSERVICE=live psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db env PGDATABASE=postgres://me@db.example.com/shop psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -Atqh db.example.com",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -Athdb.example.com",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -e -h db.example.com",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -e postgres://me@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "podman --url=ssh://live exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "podman --url ssh://live exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "podman --connection=live exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "podman --remote exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "CONTAINER_HOST=ssh://live podman exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker context use live && docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db mongosh db.example.com:27017/shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db redis-cli --cluster call cache.example.com:6379 flushall",
+  "want": "ask"
+ },
+ {
+  "command": "docker run --rm -e PGDATABASE=postgres://me@db.example.com/shop postgres psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker run --rm postgres psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec --env-file .env db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec -e PGDATABASE=postgres://me@db.example.com/shop db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql --unknown-option",
+  "want": "ask"
+ },
+ {
+  "command": "docker --tlsverify exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql postgres://localhost,db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -v x=1 postgres://me@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql --set x=1 postgres://me@db.example.com/shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db mysql -udb -hdb.example.com shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db redis-cli -a x -u redis://cache.example.com get a",
+  "want": "ask"
+ },
+ {
+  "command": "docker compose --env-file .env.test exec -T db psql -U me",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db psql -U \"$POSTGRES_USER\" -d shop",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db redis-cli -a \"$REDIS_PASSWORD\" ping",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db psql -v ON_ERROR_STOP=1 -X -qAt -d shop_$n -c \"$2\"",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec -u postgres -w /tmp db psql -f a.sql",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec -d db psql -d shop -c 'select pg_sleep(5)'",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db mysql -uroot -psecret shop -e 'select 1'",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql --username me --dbname shop --command 'select 1'",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db psql --username=me --dbname=shop --tuples-only",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db pg_restore -U me -d shop --clean --if-exists -j1 a.dump",
+  "want": "allow"
+ },
+ {
+  "command": "psql -e -h localhost shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db redis-cli set a redis://cache.example.com",
+  "want": "allow"
+ },
+ {
+  "command": "make -H db-migrate",
+  "want": "deny"
+ },
+ {
+  "command": "make --context db-migrate",
+  "want": "deny"
+ },
+ {
+  "command": "rails --host db:migrate",
+  "want": "deny"
+ },
+ {
+  "command": "docker exec db mysql --table -h db.example.com -e 'select 1'",
+  "want": "ask"
+ },
+ {
+  "command": "mysql -h localhost --table -h db.example.com",
+  "want": "ask"
+ },
+ {
+  "command": "echo '-h db.example.com' | xargs docker exec db psql -c 'select 1'",
+  "want": "ask"
+ },
+ {
+  "command": "echo postgres://db.example.com/app | xargs psql -h localhost",
+  "want": "ask"
+ },
+ {
+  "command": "cat names | xargs -I% docker exec db psql -d %",
+  "want": "ask"
+ },
+ {
+  "command": "OPTS='-U app -h db.example.com'; docker exec db psql $OPTS -c 'select 1'",
+  "want": "ask"
+ },
+ {
+  "command": "OPTS='-U app -h db.example.com'; psql -h localhost $OPTS",
+  "want": "ask"
+ },
+ {
+  "command": "OPTS='-At -h db.example.com'; docker exec db psql $OPTS",
+  "want": "ask"
+ },
+ {
+  "command": "OPTS='shop -h db.example.com'; docker exec db psql $OPTS",
+  "want": "ask"
+ },
+ {
+  "command": "OPTS='-h db.example.com'; docker exec db redis-cli $OPTS ping",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db redis-cli $OPTS ping",
+  "want": "ask"
+ },
+ {
+  "command": "OPTS='-e PGHOST=db.example.com'; docker exec $OPTS db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql --table -h db.example.com",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db dropdb --file x -h db.example.com",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db pg_restore --clean --if-exists --no-owner --dbname shop a.dump",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db dropdb --if-exists --username me shop",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db redis-cli --no-auth-warning -a x ping",
+  "want": "allow"
+ },
+ {
+  "command": "docker -H x exec c git push",
+  "want": "deny"
+ },
+ {
+  "command": "kubectl --context p exec pod -- git push",
+  "want": "deny"
+ },
+ {
+  "command": "H=localhost; read H; psql -h \"$H\"",
+  "want": "ask"
+ },
+ {
+  "command": "psql \"host=localhost host=db.example.com\"",
+  "want": "ask"
+ },
+ {
+  "command": "kubectl exec db-0 -c pg -- ls -la",
+  "want": "allow"
+ },
+ {
+  "command": "kubectl get pods -n live",
+  "want": "allow"
+ },
+ {
+  "command": "declare -x DOCKER_HOST=ssh://live; docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "typeset -x DOCKER_HOST=ssh://live; docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "declare -gx DOCKER_HOST=ssh://live; docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "kubectl exec pod -- docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "declare PGHOST=localhost; psql",
+  "want": "ask"
+ },
+ {
+  "command": "export \"DOCKER_HOST=ssh://live\"; docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "export 'DOCKER_CONTEXT=live'; docker compose exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "export \"PGHOSTADDR=10.0.0.1\"; psql -h localhost",
+  "want": "ask"
+ },
+ {
+  "command": "podman system connection default live; podman exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "set -a; DOCKER_HOST=ssh://live; docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "export DOCKER_HOST; DOCKER_HOST=ssh://live; docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "export \"PGDATABASE=postgres://db.example.com/shop\"; docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker --log-level error context use live; docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "export \"PGHOST=localhost,db.example.com\"; psql -h localhost",
+  "want": "ask"
+ },
+ {
+  "command": "export DOCKER_HOST=unix:///run/user/1000/docker.sock; docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "export PGHOST=localhost PGDATABASE=shop; psql -c \"select 1\"",
+  "want": "ask"
+ },
+ {
+  "command": "PGHOST=\"127.0.0.1\" psql shop",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec -e PSQLRC=/tmp/x db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker compose exec --env=FOO=1 db psql",
+  "want": "ask"
+ },
+ {
+  "command": "kubectl port-forward svc/db 5432:5432 & sleep 2; psql -h localhost -c 'select 1'",
+  "want": "ask"
+ },
+ {
+  "command": "ssh -fNL 5432:db.example.com:5432 bastion && psql -h localhost",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -h \"$H\"",
+  "want": "ask"
+ },
+ {
+  "command": "O='app -h db.example.com'; docker exec db psql --username=\"$O\"",
+  "want": "ask"
+ },
+ {
+  "command": "H=localhost; read H; docker exec db psql -h \"$H\"",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -h localhost -U me shop",
+  "want": "allow"
+ },
+ {
+  "command": "docker exec db redis-cli -h 127.0.0.1 ping",
+  "want": "allow"
+ },
+ {
+  "command": "if [ \"$1\" = prod ]; then DB=postgres://live/x; else DB=shop; fi; docker exec db psql \"$DB\"",
+  "want": "ask"
+ },
+ {
+  "command": "DB=postgresql://live/shop; [ -n \"$L\" ] && DB=shop; docker exec db psql \"$DB\"",
+  "want": "ask"
+ },
+ {
+  "command": "DB=shop; read DB; docker exec db psql -d \"$DB\"",
+  "want": "ask"
+ },
+ {
+  "command": "DOCKER_CONFIG=/srv/live docker exec db psql",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql \"host=db.example.com dbname=shop\"",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db psql -d \"host=db.example.com\"",
+  "want": "ask"
+ },
+ {
+  "command": "ssh live 'sh -c \"docker exec db psql\"'",
+  "want": "ask"
+ },
+ {
+  "command": "docker exec db sh -c 'bash -c \"psql -d shop\"'",
+  "want": "allow"
+ },
+ {
+  "command": "kubectl exec pod git checkout -- file",
+  "want": "ask"
+ },
+ {
+  "command": "kubectl exec pod rm -rf / -- x",
+  "want": "ask"
+ },
+ {
+  "command": "kubectl exec db-0 -- psql",
+  "want": "ask"
  }
 ]

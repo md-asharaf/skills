@@ -27,6 +27,8 @@ type Command struct {
 	ViaXargs    bool
 	Unread      string
 	Unsure      bool
+	InContainer bool
+	MayLeave    bool
 }
 
 func (c Command) Name() string {
@@ -95,7 +97,10 @@ func (w *walker) nested(source string, outer Command, piped string) {
 	child.source = source
 	child.piped = piped
 	child.depth++
-	child.outer = Command{Assignments: slices.Concat(w.outer.Assignments, outer.Assignments), Unsure: w.outer.Unsure || outer.Unsure}
+	child.outer = Command{
+		Assignments: slices.Concat(w.outer.Assignments, outer.Assignments), Unsure: w.outer.Unsure || outer.Unsure,
+		InContainer: w.outer.InContainer || outer.InContainer, MayLeave: w.outer.MayLeave || outer.MayLeave,
+	}
 	if child.run(dirs) != nil {
 		w.record(Command{Unread: source, Dirs: dirs})
 	}
@@ -107,6 +112,7 @@ func (w *walker) nested(source string, outer Command, piped string) {
 func (w *walker) record(c Command) {
 	c.Assignments = slices.Concat(w.outer.Assignments, c.Assignments)
 	c.Unsure = c.Unsure || w.outer.Unsure
+	c.InContainer, c.MayLeave = c.InContainer || w.outer.InContainer, c.MayLeave || w.outer.MayLeave
 	*w.commands = append(*w.commands, c)
 }
 
