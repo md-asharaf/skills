@@ -9,6 +9,8 @@ Used by the reviewer agent (a project's own, which only adds project rules, or `
 3. For every new query, side effect, component or file, find the existing pattern the project names (the "Patterns to copy" table) and compare.
 4. Report findings most severe first. No finding without a line; no style opinions outside these rules.
 
+**Review of a fix:** when the caller gives a tree id, with the earlier blockers if there were any, step 1 covers only `git diff --cached <id>`. Number the earlier findings and answer `1: fixed` or `1: not fixed`, each with the line that shows it; one that is not fixed is a blocker again. Look for new defects in that diff only. List what you see elsewhere under `Outside the fix:` as `serious` (would lose data, open access or break what was asked for) or `minor`; these do not count in `Blockers: N`.
+
 Read the project's `agent-setup.json` first. In `light` and `client` projects the project's own style, comments, test layout and commit format decide, and the memory-file rules do not apply. Rules for a technology the project does not use never apply.
 
 ## Every change
