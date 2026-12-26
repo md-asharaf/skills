@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -21,7 +20,6 @@ const (
 
 var (
 	docsRoot     = []string{"README.md", "openapi.yaml", "openapi.yml", "openapi.json", "BACKLOG.md", "AUDIT_BACKLOG.md", "DECISIONS.md", "designs", "reports", "archive"}
-	auditTypes   = []string{"FIX", "VERIFY", "DECIDE", "WATCH"}
 	taskSections = []string{"## 1. Goal", "## 2. Active Task", "## 3. Queued Tasks", "## 4. Waiting on User / Blockers"}
 	agentNames   = []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md"}
 	include      = regexp.MustCompile(`^\s*@(?:\[[^\]]*\]\(([^)]+)\)|(\S+))\s*$`)
@@ -29,9 +27,6 @@ var (
 	tokenPieces  = regexp.MustCompile(`[A-Z]?[a-z]+|[A-Z]+|[0-9]+|[^\w\s]`)
 	trigger      = regexp.MustCompile(`(?m)^\s*trigger\s*:\s*['"]?(?:model_decision|manual|glob)\b`)
 	header       = regexp.MustCompile(`(?s)\A\s*---\s*\n(.*?)\n\s*---`)
-	itemNumber   = regexp.MustCompile(`^[A-Z]+-?\d+$`)
-	countLine    = regexp.MustCompile(`(?m)^- FIX: (\d+) \| VERIFY: (\d+) \| DECIDE: (\d+) \| WATCH: (\d+) \| Total: (\d+)$`)
-	openItems    = regexp.MustCompile(`Open items \((\d+)\)`)
 	decision     = regexp.MustCompile(`^## ADR-\d{3,}: .+? \(\d{4}-\d{2}-\d{2}\)\s*$`)
 	datedNames   = []struct {
 		folder  string
@@ -186,48 +181,6 @@ func checkAgentFiles(root string, most int, allow allowances) []string {
 	}
 	if total > antigravityTokens {
 		problems = append(problems, fmt.Sprintf("Antigravity aggregate rules total ~%d tokens, exceeding %d-token budget", total, antigravityTokens))
-	}
-	return problems
-}
-
-func checkAudit(root string) []string {
-	const name = "docs/AUDIT_BACKLOG.md"
-	text, found := readFile(filepath.Join(root, name))
-	if !found {
-		return nil
-	}
-	var problems []string
-	if !strings.Contains(text, "## Counts") {
-		problems = append(problems, name+": missing '## Counts'")
-	}
-	actual, total := map[string]int{}, 0
-	for index, row := range strings.Split(text, "\n") {
-		cells := strings.Split(strings.Trim(strings.TrimSpace(row), "|"), "|")
-		if !strings.HasPrefix(row, "|") || len(cells) < 2 || !itemNumber.MatchString(strings.TrimSpace(cells[0])) {
-			continue
-		}
-		kind := strings.TrimSpace(cells[1])
-		if !slices.Contains(auditTypes, kind) {
-			problems = append(problems, fmt.Sprintf("%s:%d type '%s' is not one of %s", name, index+1, kind, strings.Join(auditTypes, ", ")))
-			continue
-		}
-		actual[kind]++
-		total++
-	}
-	reported := countLine.FindStringSubmatch(text)
-	if reported == nil {
-		return append(problems, name+": invalid or missing count line")
-	}
-	differs := reported[5] != strconv.Itoa(total)
-	for index, kind := range auditTypes {
-		differs = differs || reported[index+1] != strconv.Itoa(actual[kind])
-	}
-	if differs {
-		problems = append(problems, name+": Counts do not match the open items table")
-	}
-	task, _ := readFile(filepath.Join(root, "TASK.md"))
-	if count := openItems.FindStringSubmatch(task); count != nil && count[1] != strconv.Itoa(total) {
-		problems = append(problems, fmt.Sprintf("TASK.md: open-item count %s does not match AUDIT_BACKLOG.md count %d", count[1], total))
 	}
 	return problems
 }

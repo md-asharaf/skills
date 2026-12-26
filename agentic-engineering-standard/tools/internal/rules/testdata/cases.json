@@ -1006,7 +1006,7 @@
    "docs/AUDIT_BACKLOG.md": "| OI-01 | FIX | d | s | w | x |\n## Counts\n- FIX: 1 | VERIFY: 0 | DECIDE: 0 | WATCH: 0 | Total: 1\n"
   },
   "want": [
-   "TASK.md: open-item count 2 does not match AUDIT_BACKLOG.md count 1"
+   "TASK.md: 'Open items (2)' does not match docs/AUDIT_BACKLOG.md, which gives 'Open items (1)'"
   ]
  },
  {

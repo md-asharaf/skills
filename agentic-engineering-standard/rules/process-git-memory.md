@@ -21,7 +21,7 @@ Rely on disk state, never chat history. Exact templates: [../references/memory-s
   2. **`docs/designs/<topic_snake_case>.md`:** Blueprints and RFCs.
   3. **`docs/reports/YYYY_MM_<topic_snake_case>.md`:** Audits and benchmarks (`docs/reports/benchmarks/` for raw data).
   4. **`docs/archive/COMPLETED_YYYY_MM.md`:** Monthly closed milestones and closed audit items (1–2 line summaries only).
-  5. **`docs/AUDIT_BACKLOG.md`:** Unified table with `FIX`, `VERIFY`, `DECIDE`, `WATCH` and matching `## Counts` (`- FIX: N | VERIFY: N | DECIDE: N | WATCH: N | Total: N`).
+  5. **`docs/AUDIT_BACKLOG.md`:** Unified table with `FIX`, `VERIFY`, `DECIDE`, `WATCH` and matching `## Counts` (`- FIX: N | VERIFY: N | DECIDE: N | WATCH: N | Total: N`). Where the hooks run, they write these numbers and `Open items (N)` in `TASK.md` after an edit or before the agent stops; a commit refused before that names the right line, or the part of the list that is unclear.
   6. **`docs/BACKLOG.md`:** `## 1. Scheduled Phases`, `## 2. Queued Features`, `## 3. Parked Ideas`.
   7. **`docs/DECISIONS.md`:** Chronological `## ADR-NNN: <Short Title> (YYYY-MM-DD)`.
   8. **Lossless Migration:** Preserve every commit hash, item ID, migration number, metric, and decision.

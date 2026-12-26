@@ -23,7 +23,7 @@ Reference templates for `TASK.md` and `docs/`. Enforced programmatically by `age
 - _None_
 ```
 
-*(Note: remove finished items from `TASK.md` on milestone commit and move a 1-line summary + commit hash to `docs/archive/COMPLETED_YYYY_MM.md`. If you include `Open items (N)` in `TASK.md`, `N` must match `Total: N` in `docs/AUDIT_BACKLOG.md`.)*
+*(Note: remove finished items from `TASK.md` on milestone commit and move a 1-line summary + commit hash to `docs/archive/COMPLETED_YYYY_MM.md`. If you include `Open items (N)` in `TASK.md`, `N` must match `Total: N` in `docs/AUDIT_BACKLOG.md`; where the hooks run, they write both.)*
 
 ## `docs/designs/<topic>.md` (large work)
 

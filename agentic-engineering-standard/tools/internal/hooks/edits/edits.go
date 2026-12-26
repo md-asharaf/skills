@@ -43,7 +43,7 @@ func AfterEdit(cli string, in io.Reader, out io.Writer) error {
 	}
 	var problems []string
 	for _, root := range roots {
-		problems = append(problems, rules.Files(root, byRoot[root])...)
+		problems = append(problems, check(root, byRoot[root])...)
 	}
 	return hook.EditResult(out, cli, explain("This edit breaks project rules. Fix these before continuing:", problems))
 }
@@ -59,8 +59,17 @@ func BeforeStop(cli string, in io.Reader, out io.Writer) error {
 	if root == "" {
 		return hook.StopResult(out, cli, "")
 	}
-	problems := rules.Files(root, uncommitted(root))
+	problems := check(root, uncommitted(root))
 	return hook.StopResult(out, cli, explain("Uncommitted changes break project rules. Fix these before finishing:", problems))
+}
+
+func check(root string, names []string) []string {
+	err := rules.WriteCounts(root, names)
+	problems := rules.Files(root, names)
+	if err != nil {
+		problems = append(problems, "the open item counts could not be written: "+err.Error())
+	}
+	return problems
 }
 
 func checkedRoot(folder string) string {
