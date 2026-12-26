@@ -14,7 +14,8 @@ import (
 const (
 	guardFile = "agentic-engineering-standard/tools/internal/guard/guard.go"
 	checkFile = "agentic-engineering-standard/scripts/check-skills.sh"
-	proseFile = "backend-engineering-standard/rules/a.md"
+	ruleFile  = "backend-engineering-standard/rules/a.md"
+	introFile = "README.md"
 )
 
 func gate(t *testing.T, args ...string) (int, string) {
@@ -29,7 +30,7 @@ func gate(t *testing.T, args ...string) (int, string) {
 
 func gateRepo(t *testing.T) string {
 	t.Helper()
-	root := hooktest.Repo(t, map[string]string{guardFile: "one\n", checkFile: "one\n", proseFile: "one\n"})
+	root := hooktest.Repo(t, map[string]string{guardFile: "one\n", checkFile: "one\n", ruleFile: "one\n", introFile: "one\n"})
 	hooktest.Commit(t, root)
 	t.Chdir(root)
 	return root
@@ -66,9 +67,9 @@ func TestGateNeedsAReview(t *testing.T) {
 	if code, _ := gate(t, "id"); code == 0 || !passes(t) {
 		t.Error("nothing staged passes and has no id")
 	}
-	stage(t, root, proseFile, "two\n")
+	stage(t, root, introFile, "two\n")
 	if !passes(t) {
-		t.Error("a prose change needs no review")
+		t.Error("a change to the introduction needs no review")
 	}
 	stage(t, root, guardFile, "two\n")
 	code, text := gate(t, "check")
@@ -121,7 +122,7 @@ func TestGateSeesEveryKindOfChange(t *testing.T) {
 		hooktest.Git(t, root, "reset", "-q", "--hard")
 	}
 	odd := "agentic-engineering-standard/scripts/a\xff\tb\u2028c.py"
-	for _, name := range []string{".github/workflows/verify.yml", "agentic-engineering-standard/agents/a.md", "agentic-engineering-standard/HARD-RULES.md", "agentic-engineering-standard/enforcement/é.py", odd} {
+	for _, name := range []string{ruleFile, "any-skill/SKILL.md", "any-skill/references/a.md", ".github/workflows/verify.yml", "agentic-engineering-standard/agents/a.json", "agentic-engineering-standard/HARD-RULES.md", "agentic-engineering-standard/enforcement/é.py", "agentic-engineering-standard/tools/a.go", odd} {
 		stage(t, root, name, "new\n")
 		if passes(t) {
 			t.Errorf("%q needs a review", name)
@@ -129,7 +130,7 @@ func TestGateSeesEveryKindOfChange(t *testing.T) {
 		if name == odd && (!approve(t) || !passes(t)) {
 			t.Error("an unusual name can be reviewed")
 		}
-		hooktest.Git(t, root, "rm", "-q", "-f", "--", name)
+		hooktest.Git(t, root, "reset", "-q", "--hard")
 	}
 	hooktest.Put(t, root, ".git/gate-reviews/broken.json", "{")
 	hooktest.Git(t, root, "reset", "-q", "--hard")

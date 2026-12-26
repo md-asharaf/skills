@@ -57,4 +57,4 @@ Read the project's `agent-setup.json` first. In `light` and `client` projects th
 <severity> <file>:<line> <rule> — <what is wrong> — fix: <one line> — gate: <GATES.md row or "none yet">
 ```
 
-Severity is `blocker` (breaks a rule above), `risk` (likely breaks one, needs a look) or `nit`. End with `Blockers: N`, and for gate changes in the skills repository also `Reviewed: <id>` from `scripts/agent-standards review-gate id`; that gate refuses a clean report that uses the word "blocker" anywhere except in the `Blockers: 0` line. With none, end with `Clean against REVIEW.md and AGENTS.md review laws` and list the rules you could not judge from the diff.
+Severity is `blocker` (breaks a rule above), `risk` (likely breaks one, needs a look) or `nit`. End with `Blockers: N`, and in the skills repository, when `scripts/agent-standards review-gate id` prints an id, also `Reviewed: <id>`; that gate refuses a clean report that uses the word "blocker" anywhere except in the `Blockers: 0` line. With none, end with `Clean against REVIEW.md and AGENTS.md review laws` and list the rules you could not judge from the diff.

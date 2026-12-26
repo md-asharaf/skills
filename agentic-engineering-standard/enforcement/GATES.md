@@ -74,5 +74,5 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Every rule file has an answer in the project | `setup-project.sh --check` (`scripts/checks/rule-coverage.json`) |
 | Only new problems in existing code | `agent-standards check` (`scripts/checks/known-problems.json`) |
 | Installed guards really refuse | `claude-guard test` |
-| Gate and hook changes reviewed (skills repository) | `agent-standards review-gate` in the `pre-commit` and `pre-merge-commit` hooks from `install-machine.sh` |
+| Gate, hook, skill and rule changes reviewed (skills repository) | `agent-standards review-gate` in the `pre-commit` and `pre-merge-commit` hooks from `install-machine.sh` |
 | Session setup & cross-CLI parity | `agent-standards session-check`, `setup --check`, `review-diff` + `REVIEW.md` (`standards-reviewer`, `codebase-researcher`, `runtime-qa-verifier`) |

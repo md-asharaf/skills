@@ -21,7 +21,7 @@ const gateUsage = "usage: agent-standards review-gate id|check|record --report <
 var (
 	reviewedPaths = []string{
 		"agentic-engineering-standard/enforcement/", "agentic-engineering-standard/scripts/", "agentic-engineering-standard/tools/",
-		"agentic-engineering-standard/agents/", "agentic-engineering-standard/HARD-RULES.md", ".github/",
+		"agentic-engineering-standard/agents/", ".github/",
 	}
 	blockerWord = regexp.MustCompile(`(?i)blocker`)
 	noBlockers  = regexp.MustCompile(`(?i)^\W*blockers\W*:\W*0\W*$`)
@@ -45,7 +45,7 @@ func Gate(args []string, out io.Writer) (int, error) {
 		return checkReviewed(changes)
 	}
 	if len(changes) == 0 {
-		return 1, fmt.Errorf("review-gate: no gate changes are staged")
+		return 1, fmt.Errorf("review-gate: no changes that need a review are staged")
 	}
 	switch args[0] {
 	case "id":
@@ -78,12 +78,17 @@ func stagedChanges() ([]string, error) {
 	fields := strings.Split(listing, "\x00")
 	for index := 0; index+1 < len(fields); index += 2 {
 		name := fields[index+1]
-		if slices.ContainsFunc(reviewedPaths, func(start string) bool { return strings.HasPrefix(name, start) }) {
+		if needsReview(name) {
 			changes = append(changes, fields[index]+"\t"+name)
 		}
 	}
 	slices.Sort(changes)
 	return changes, nil
+}
+
+func needsReview(name string) bool {
+	isRuleText := strings.Contains(name, "/") && strings.HasSuffix(name, ".md")
+	return isRuleText || slices.ContainsFunc(reviewedPaths, func(start string) bool { return strings.HasPrefix(name, start) })
 }
 
 func reviewID(changes []string) string {
@@ -139,7 +144,7 @@ func checkReviewed(changes []string) (int, error) {
 	if len(missing) == 0 {
 		return 0, nil
 	}
-	return 1, fmt.Errorf("review-gate: these staged gate files have no recorded review of this exact change:\n%s\nStage the change, have `standards-reviewer` review it, then run `agent-standards review-gate record --report <file>`", strings.Join(missing, "\n"))
+	return 1, fmt.Errorf("review-gate: these staged files have no recorded review of this exact change:\n%s\nStage the change, have `standards-reviewer` review it, then run `agent-standards review-gate record --report <file>`", strings.Join(missing, "\n"))
 }
 
 func reportProblem(report, wanted string) string {
