@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -46,8 +47,12 @@ var (
 		general:  regexp.MustCompile(`-engineering-standard/(SKILL\.md|rules/.*\.md)`),
 		backend:  regexp.MustCompile(`backend-engineering-standard/(SKILL\.md|rules/.*\.md)`),
 		frontend: regexp.MustCompile(`frontend-engineering-standard/(SKILL\.md|rules/.*\.md)`),
-		tests:    regexp.MustCompile(`(process-fast-gates-safety|process-tdd-decisions|test-backend-matrix|ui-visual-testing)\.md`),
 	}
+	testRules = []string{
+		"agentic-engineering-standard/rules/process-fast-gates-safety.md", "agentic-engineering-standard/rules/process-tdd-decisions.md",
+		"backend-engineering-standard/rules/test-backend-matrix.md", "frontend-engineering-standard/rules/ui-visual-testing.md",
+	}
+	choices  = regexp.MustCompile(`^(.*?)\{([^{}]*,[^{}]*)\}(.*)$`)
 	readers  = strings.Fields("cat bat sed head tail less more nl awk gawk grep egrep rg")
 	runsNode = regexp.MustCompile(`^(node|bun|deno|tsx)$`)
 )
@@ -152,7 +157,7 @@ func unreadAreas(transcript string) []string {
 		err := hook.EachEntry(file, func(entry hook.Entry, _ int) {
 			for _, call := range entry.Calls() {
 				for _, path := range readFiles(call) {
-					unread = slices.DeleteFunc(unread, func(area string) bool { return openedRules[area].MatchString(path) })
+					unread = slices.DeleteFunc(unread, func(area string) bool { return opensRules(area, path) })
 				}
 			}
 		})
@@ -161,6 +166,33 @@ func unreadAreas(transcript string) []string {
 		}
 	}
 	return unread
+}
+
+func opensRules(area, name string) bool {
+	if area != tests {
+		return openedRules[area].MatchString(name)
+	}
+	parts := strings.Split(filepath.ToSlash(name), "/")
+	pattern := strings.Join(parts[max(0, len(parts)-3):], "/")
+	return slices.ContainsFunc(testRules, func(rule string) bool {
+		if strings.HasPrefix(name, "$") {
+			return path.Base(name) == path.Base(rule)
+		}
+		isMatch, err := path.Match(pattern, rule)
+		return err == nil && isMatch
+	})
+}
+
+func spread(name string) []string {
+	found := choices.FindStringSubmatch(name)
+	if found == nil {
+		return []string{name}
+	}
+	var names []string
+	for choice := range strings.SplitSeq(found[2], ",") {
+		names = append(names, spread(found[1]+choice+found[3])...)
+	}
+	return names
 }
 
 func readFiles(call hook.Call) []string {
@@ -182,8 +214,10 @@ func readFiles(call hook.Call) []string {
 		if !slices.Contains(readers, command.Name()) {
 			continue
 		}
-		for _, path := range shell.Operands(command.Args[1:]) {
-			found = append(found, command.Located(path)...)
+		for _, operand := range shell.Operands(command.Args[1:]) {
+			for _, name := range spread(operand) {
+				found = append(found, command.Located(name)...)
+			}
 		}
 	}
 	return found
