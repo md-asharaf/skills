@@ -8,7 +8,7 @@ import (
 	"agent-standards/internal/project"
 )
 
-const inspectionNote = "Before the first edit of a task here, write the Primary Source Inspection Log in chat: the rule files read and existing pattern followed."
+const inspectionNote = "Name the rule files read and the existing pattern followed in the closing report."
 
 func skillIndex(standard string) string { return ".skills/" + standard + "/SKILL.md" }
 

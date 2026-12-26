@@ -7,15 +7,10 @@ enforced_by: agent-standards inspection-log + agent-standards check (acceptance 
 
 ## Primary Source Inspection, Honest Verification & Doc-Sync
 
-### Proof-of-Reading Protocol & Primary Source Inspection Log (§2)
-Before the first code edit of a task, after refactors, and before finalizing, read the matching spec/standard rule files and the nearest existing repository pattern. Write the log **in chat before the first code edit** (and again after context compaction), and include/cite it in the completion summary:
+### Read Before Editing (§2)
+Before the first code edit of a task, open the rule files that match it, the spec section and the nearest existing pattern in the repository. Open them again when a refactor or a context compaction leaves you unsure of what they say. The `inspection-log` hook looks at which rule files the session opened; it asks for no text in chat.
 
-```markdown
-### Primary Source Inspection Log
-- **Specification / Standard Sections Read:** `<doc>` §<number> (<heading>)
-- **Repository Patterns Inspected:** `<path-to-file>` (<pattern followed>)
-- **Conformance Statement:** <How the change conforms>
-```
+The closing report names them in one line: `Read: <spec and rule sections> | Pattern: <path>`.
 
 ### Zero False Verification (§3.1)
 - Never claim a test, linter, typecheck, build, or smoke check passed unless you ran that exact check after your final edit in this session and observed exit code `0`.
@@ -24,12 +19,12 @@ Before the first code edit of a task, after refactors, and before finalizing, re
 ### Mandatory Completion Report (§3.2)
 End completed work with:
 1. **What Changed:** Files created/modified grouped by concern.
-2. **Primary Source Inspection Log:** Sections and pattern files inspected.
+2. **Rules Read:** the line of §2.
 3. **Verification Gate Results:** Table of required gates (`PASSED`, `FAILED`, or `NOT RUN (reason)`), and the acceptance list with its proofs (§7.2) when there is one.
 4. **Runtime Verification:** Live smoke/runtime checks run (or explicit limitation).
 5. **Spec & Memory Impact:** Spec/doc sections updated, discrepancies found, and `docs/AUDIT_BACKLOG.md` open-item count/IDs added or closed.
 6. **Open Risks & Follow-ups.**
-- **Short report:** for a change of at most 3 files without server, UI, gate, hook, test or CI changes, items 1, 3 and 6 and one line naming the inspection log are enough; add items 4 and 5 when they apply.
+- **Short report:** for a change of at most 3 files without server, UI, gate, hook, test or CI changes, items 1, 2, 3 and 6 are enough; add items 4 and 5 when they apply.
 - **Milestone Reset:** When you stop after a milestone commit, end with one context-reset line matching the active CLI (e.g., `"Run \`/clear\` now"`, `"Run \`/compact\` now"`, `"Start a fresh session"`, or `"No reset yet: <reason>"`).
 
 ### Runtime Verification Over Static Faith (§7)

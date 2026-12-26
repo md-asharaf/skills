@@ -8,7 +8,7 @@ One Go program with everything the agents run: hooks, rule check, project setup,
 | To change | Look in |
 | :--- | :--- |
 | What is refused or asked (`guard`) | `internal/hooks/guard`: `git.go`, `migrate.go`, `delete.go`, `packages.go`, `protect.go`; cases in `testdata/commands.json` |
-| Inspection log reminder (`inspection-log`) | `internal/hooks/inspect` |
+| Rules opened before editing (`inspection-log`) | `internal/hooks/inspect` |
 | Checks after an edit and before stopping (`post-edit`, `stop`) | `internal/hooks/edits` |
 | Session start and context notices (`session-check`, `context-budget`) | `internal/hooks/session` |
 | List of changed rule files (`rule-changes`) | `internal/hooks/changes` |

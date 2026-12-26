@@ -12,42 +12,37 @@ import (
 type Entry struct {
 	Type    string          `json:"type"`
 	Subtype string          `json:"subtype"`
-	Source  string          `json:"source"`
-	Content json.RawMessage `json:"content"`
+	Folder  json.RawMessage `json:"cwd"`
 	Message struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+	ToolCalls []toolUse `json:"tool_calls"`
+}
+
+type toolUse struct {
+	Name  string `json:"name"`
+	Input Fields `json:"input"`
+	Args  Fields `json:"args"`
 }
 
 func (e Entry) IsBoundary() bool {
 	return (e.Type == "system" && e.Subtype == "compact_boundary") || e.Type == "COMPACTION" || e.Type == "COMPACT_BOUNDARY"
 }
 
-func (e Entry) AssistantText() string {
-	var text string
-	if e.Type == "PLANNER_RESPONSE" && e.Source == "MODEL" && json.Unmarshal(e.Content, &text) == nil {
-		return text
+func (e Entry) Calls() []Call {
+	uses := e.ToolCalls
+	if e.Type == "assistant" && json.Unmarshal(e.Message.Content, &uses) != nil {
+		return nil
 	}
-	if e.Type != "assistant" {
-		return ""
-	}
-	if json.Unmarshal(e.Message.Content, &text) == nil {
-		return text
-	}
-	var blocks []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(e.Message.Content, &blocks) != nil {
-		return ""
-	}
-	var parts []string
-	for _, block := range blocks {
-		if block.Type == "text" {
-			parts = append(parts, block.Text)
+	var calls []Call
+	for _, use := range uses {
+		args := use.Input
+		if args == nil {
+			args = use.Args
 		}
+		calls = append(calls, newCall(strings.ToLower(use.Name), args, Fields{"cwd": e.Folder}))
 	}
-	return strings.Join(parts, "\n")
+	return calls
 }
 
 func EachEntry(file string, visit func(entry Entry, size int)) error {

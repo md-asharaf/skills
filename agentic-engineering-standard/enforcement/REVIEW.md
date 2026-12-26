@@ -13,7 +13,7 @@ Read the project's `agent-setup.json` first. In `light` and `client` projects th
 
 ## Every change
 
-- [ ] **Inspection log:** the conversation or PR shows the sections read and the pattern file followed, before the first edit.
+- [ ] **Rules read:** the report names the sections read and the pattern file followed, and the diff follows them.
 - [ ] **Existing pattern:** new code copies the pattern the project names; code that breaks a rule was not copied as a pattern.
 - [ ] **Scope:** only the lines the task needs; no drive-by refactors, formatting sweeps or speculative options.
 - [ ] **Needed at all:** the problem this code guards against can happen here. A finding names where the type, the framework or another layer already rules it out; removal is a proposal, never a blocker, and never for a guard that a rule or the spec asks for (customer filters, input checks, locks).

@@ -10,115 +10,166 @@ import (
 	"agent-standards/internal/testing/hooktest"
 )
 
-const (
-	logText     = "Primary Source Inspection Log: backend-engineering-standard/rules/db.md, pattern `src/api/a.ts`"
-	testLogText = "Primary Source Inspection Log: process-fast-gates-safety.md §4.7, pattern `src/b.ts`"
-	boundary    = `{"type":"system","subtype":"compact_boundary"}`
-)
+const boundary = `{"type":"system","subtype":"compact_boundary"}`
 
-func said(t *testing.T, text string) string {
+func used(t *testing.T, tool string, input map[string]string) string {
 	t.Helper()
-	data, err := json.Marshal(text)
+	data, err := json.Marshal(input)
 	hooktest.Must(t, err)
-	return `{"type":"assistant","message":{"content":[{"type":"text","text":` + string(data) + `}]}}`
+	return `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"` + tool + `","input":` + string(data) + `}]}}`
 }
 
-func TestReminder(t *testing.T) {
+func shellUse(t *testing.T, command string) string {
+	t.Helper()
+	return used(t, "Bash", map[string]string{"command": command})
+}
+
+func opened(t *testing.T, name string) string {
+	t.Helper()
+	return used(t, "Read", map[string]string{"file_path": "/x/.skills/" + name})
+}
+
+func ask(t *testing.T, root string, call map[string]string, transcript ...string) bool {
+	t.Helper()
+	hooktest.Put(t, root, "talk.jsonl", strings.Join(append(transcript, ""), "\n"))
+	call["cwd"], call["session_id"], call["transcript_path"] = root, "one", filepath.Join(root, "talk.jsonl")
+	return strings.Contains(hooktest.Ask(t, Run, hook.Claude, call), `"deny"`)
+}
+
+func edit(name string) map[string]string {
+	return map[string]string{"tool_name": "Edit", "file_path": name}
+}
+
+func bash(command string) map[string]string {
+	return map[string]string{"tool_name": "Bash", "command": command}
+}
+
+func TestRulesMustBeOpened(t *testing.T) {
+	server, screen := opened(t, "backend-engineering-standard/rules/db-set-based-queries.md"), opened(t, "frontend-engineering-standard/SKILL.md")
+	testRule := opened(t, "agentic-engineering-standard/rules/process-tdd-decisions.md")
+	const service, test = "src/api/a.ts", "tests/unit/a.test.ts"
 	cases := []struct {
 		name       string
 		transcript []string
 		call       map[string]string
-		denied     []bool
+		denied     bool
 	}{
-		{"edit without a log, reminded once", []string{said(t, "Starting.")}, map[string]string{"tool_name": "Edit", "file_path": "src/a.ts"}, []bool{true, false}},
-		{"edit with a log", []string{said(t, logText)}, map[string]string{"tool_name": "Edit", "file_path": "src/api/a.ts"}, []bool{false}},
-		{"log before a compaction", []string{said(t, logText), boundary}, map[string]string{"tool_name": "Edit", "file_path": "src/api/a.ts"}, []bool{true, false}},
-		{"a document", nil, map[string]string{"tool_name": "Edit", "file_path": "README.md"}, []bool{false}},
-		{"reading", nil, map[string]string{"tool_name": "Read", "file_path": "src/a.ts"}, []bool{false}},
-		{"a search", nil, map[string]string{"tool_name": "Bash", "command": "awk '$1 > 3' src/a.ts | grep x"}, []bool{false}},
-		{"a copy out of the project", nil, map[string]string{"tool_name": "Bash", "command": "cp src/a.ts /tmp/a.ts"}, []bool{false}},
-		{"a write from the shell", nil, map[string]string{"tool_name": "Bash", "command": "echo x > src/a.ts"}, []bool{true, false}},
-		{"a test after a server log", []string{said(t, logText)}, map[string]string{"tool_name": "Edit", "file_path": "tests/unit/a.test.ts"}, []bool{true, false}},
-		{"a test after a test log", []string{said(t, testLogText)}, map[string]string{"tool_name": "Edit", "file_path": "tests/unit/a.test.ts"}, []bool{false}},
-		{"a CI workflow", nil, map[string]string{"tool_name": "Edit", "file_path": ".github/workflows/verify.yml"}, []bool{true, false}},
-		{"a test after a log of the test-first rules", []string{said(t, "Inspection Log: process-tdd-decisions.md §10, pattern `src/b.ts`")}, map[string]string{"tool_name": "Edit", "file_path": "tests/unit/a.test.ts"}, []bool{false}},
-		{"a test after a log without test rules", []string{said(t, "Inspection Log: ran test/typecheck, pattern `tests/unit/b.test.ts`")}, map[string]string{"tool_name": "Edit", "file_path": "tests/unit/a.test.ts"}, []bool{true, false}},
-		{"a workflow written from the shell", nil, map[string]string{"tool_name": "Bash", "command": "echo x > .github/workflows/verify.yml"}, []bool{true, false}},
-		{"another settings file", nil, map[string]string{"tool_name": "Edit", "file_path": "config/app.yml"}, []bool{false}},
+		{"nothing opened", nil, edit(service), true},
+		{"server rules opened", []string{server}, edit(service), false},
+		{"opened before a compaction", []string{server, boundary}, edit(service), false},
+		{"opened from the shell", []string{used(t, "Bash", map[string]string{"command": "cat .skills/backend-engineering-standard/rules/db-*.md"})}, edit(service), false},
+		{"opened as a skill", []string{used(t, "Skill", map[string]string{"skill": "backend-engineering-standard"})}, edit(service), false},
+		{"opened in antigravity", []string{`{"type":"PLANNER_RESPONSE","source":"MODEL","tool_calls":[{"name":"read_file","args":{"Path":"/x/.skills/backend-engineering-standard/SKILL.md"}}]}`}, edit(service), false},
+		{"only named in a document", []string{used(t, "Write", map[string]string{"file_path": "a.md", "content": "backend-engineering-standard/rules/a.md"})}, edit(service), true},
+		{"only named in a heredoc", []string{shellUse(t, "cat > a.md <<'E'\nbackend-engineering-standard/rules/a.md\nE")}, edit(service), true},
+		{"only named in a commit", []string{shellUse(t, "git add backend-engineering-standard/rules/a.md && git commit -m 'docs: backend-engineering-standard/rules/a.md'")}, edit(service), true},
+		{"only listed", []string{shellUse(t, "ls .skills/backend-engineering-standard/rules/")}, edit(service), true},
+		{"only searched for by name", []string{used(t, "Grep", map[string]string{"pattern": "backend-engineering-standard/rules/", "path": "docs"})}, edit(service), true},
+		{"only found by name", []string{used(t, "Glob", map[string]string{"pattern": ".skills/backend-engineering-standard/**", "path": ".skills/backend-engineering-standard"})}, edit(service), true},
+		{"read after a change of folder", []string{shellUse(t, "cd .skills/backend-engineering-standard && sed -n 1,80p rules/db-locks.md | head")}, edit(service), false},
+		{"read through a variable", []string{shellUse(t, "R=.skills/backend-engineering-standard/rules; head -50 $R/db-locks.md")}, edit(service), false},
+		{"read in a loop", []string{shellUse(t, "for f in a b; do cat .skills/backend-engineering-standard/rules/$f.md; done")}, edit(service), false},
+		{"searched in a rule file", []string{shellUse(t, "grep -n 'lock' .skills/backend-engineering-standard/rules/db-locks.md")}, edit(service), false},
+		{"only named to a subagent", []string{used(t, "Agent", map[string]string{"prompt": "read backend-engineering-standard/SKILL.md"})}, edit(service), true},
+		{"UI rules do not cover the server", []string{screen}, edit(service), true},
+		{"UI rules opened", []string{screen}, edit("src/components/a.tsx"), false},
+		{"server rules do not cover tests", []string{server}, edit(test), true},
+		{"test rules opened", []string{testRule}, edit(test), false},
+		{"any rule covers other code", []string{testRule}, edit("src/a.ts"), false},
+		{"other code without rules", nil, edit("src/a.ts"), true},
+		{"a CI workflow", nil, edit(".github/workflows/verify.yml"), true},
+		{"another settings file", nil, edit("config/app.yml"), false},
+		{"a document", nil, edit("README.md"), false},
+		{"reading", nil, map[string]string{"tool_name": "Read", "file_path": "src/a.ts"}, false},
 	}
 	for _, item := range cases {
 		t.Run(item.name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
-			root := hooktest.Repo(t, map[string]string{"src/a.ts": "x\n", "talk.jsonl": strings.Join(append(item.transcript, ""), "\n")})
-			item.call["cwd"], item.call["session_id"] = root, "one"
-			item.call["transcript_path"] = filepath.Join(root, "talk.jsonl")
-			for turn, denied := range item.denied {
-				if got := hooktest.Ask(t, Run, hook.Claude, item.call); strings.Contains(got, `"deny"`) != denied {
-					t.Errorf("try %d: %q", turn+1, got)
-				}
+			root := hooktest.Repo(t, nil)
+			if got := ask(t, root, item.call, item.transcript...); got != item.denied {
+				t.Errorf("wanted %v", item.denied)
+			}
+			if ask(t, root, item.call, item.transcript...) {
+				t.Error("the same edit is stopped twice")
 			}
 		})
 	}
 }
 
-func TestOneReminderForEachArea(t *testing.T) {
+func TestShellWrites(t *testing.T) {
+	outside := t.TempDir()
+	clone := hooktest.Repo(t, map[string]string{"src/a.ts": "x\n"})
+	script := func(body string) string {
+		return "python3 - <<'E'\n" + body + "\nE"
+	}
+	for command, denied := range map[string]bool{
+		"echo x > src/a.ts":                                                 true,
+		"echo x > .github/workflows/verify.yml":                             true,
+		"sed -i 's/x/y/' src/a.ts":                                          true,
+		"cd src && echo x > b.ts":                                           true,
+		script("open('src/a.ts', 'w').write('x')"):                          true,
+		script("edit(\"src/a.ts\", 'x')\nopen(p, 'w').write(t)"):            true,
+		"node -e 'require(\"fs\").writeFileSync(`src/a.ts`, 1)'":            true,
+		script("open('styles.less', 'w').write('x')"):                       true,
+		script("open('notes.md', 'w').write('see `src/a.ts`, src/a.ts:3')"): false,
+		script("open('notes.md', 'w').write('x')\nassert.Less(t, a, b)"):    false,
+		"awk '$1 > 3' src/a.ts | grep x":                                    false,
+		"cp src/a.ts /tmp/a.ts":                                             false,
+		"git add src/a.ts && git commit -m x":                               false,
+		"cat > $WORK/a.ts <<'E'\nx\nE":                                      false,
+		"cd " + outside + " && echo x > a.cjs":                              false,
+		"cd " + clone + " && echo x > src/a.ts":                             false,
+		"echo x > " + clone + "/src/a.ts":                                   false,
+	} {
+		t.Setenv("HOME", t.TempDir())
+		root := hooktest.Repo(t, map[string]string{"src/a.ts": "x\n"})
+		if got := ask(t, root, bash(command)); got != denied {
+			t.Errorf("%s: wanted %v", command, denied)
+		}
+	}
+}
+
+func TestScratchFolders(t *testing.T) {
+	outside := t.TempDir()
+	for _, folder := range []string{outside + "/", outside} {
+		t.Setenv("TMPDIR", folder)
+		if !isScratch(outside + "/clone") {
+			t.Errorf("TMPDIR=%s: a clone in it is scratch", folder)
+		}
+	}
+	for folder, want := range map[string]bool{"/tmp/clone": true, "/private/tmp/clone": true, "/home/x/tmp/clone": false, "/tmpfiles/clone": false} {
+		if isScratch(folder) != want {
+			t.Errorf("%s: wanted %v", folder, want)
+		}
+	}
+}
+
+func TestOneStopForEachArea(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root := hooktest.Repo(t, nil)
 	count := 0
 	for _, name := range []string{"src/api/a.ts", "src/api/b.ts", "src/x.ts", "src/components/a.tsx", "src/components/b.tsx"} {
-		if hooktest.Ask(t, Run, hook.Claude, map[string]string{"tool_name": "Write", "file_path": name, "cwd": root, "session_id": "one"}) != "" {
+		if ask(t, root, edit(name), boundary) {
 			count++
 		}
 	}
 	if count != 2 {
-		t.Errorf("%d reminders for two areas", count)
+		t.Errorf("%d stops for two areas", count)
 	}
 }
 
-func TestFirstReminderNamesEveryArea(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	root := hooktest.Repo(t, nil)
-	got := hooktest.Ask(t, Run, hook.Claude, map[string]string{"tool_name": "Write", "file_path": "src/x.ts", "cwd": root, "session_id": "one"})
-	for _, want := range []string{"in the same log", "backend-engineering-standard/SKILL.md", "frontend-engineering-standard/SKILL.md", "process-tdd-decisions.md"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in %s", want, got)
-		}
-	}
-}
-
-func TestOneLogForEveryArea(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	log := said(t, "Inspection Log: backend-engineering-standard/rules/db.md, frontend-engineering-standard/rules/ui.md, process-tdd-decisions.md, pattern `src/b.ts`")
-	root := hooktest.Repo(t, map[string]string{"talk.jsonl": log + "\n"})
-	for _, name := range []string{"src/x.ts", "src/api/a.ts", "src/components/a.tsx", "tests/unit/a.test.ts"} {
-		got := hooktest.Ask(t, Run, hook.Claude, map[string]string{"tool_name": "Write", "file_path": name, "cwd": root, "session_id": "one", "transcript_path": filepath.Join(root, "talk.jsonl")})
-		if strings.Contains(got, `"deny"`) {
-			t.Errorf("%s: the log names its rules: %s", name, got)
-		}
-	}
-}
-
-func TestMethodNamesInScriptsAreNoFiles(t *testing.T) {
-	for name, want := range map[string]bool{"assert.Less(t, a, b)": false, "open('main.less', 'w')": true, "open('MAIN.LESS', 'w')": true} {
-		t.Setenv("HOME", t.TempDir())
-		root := hooktest.Repo(t, nil)
-		script := "python3 - <<'E'\nopen('notes.md', 'w').write('x')\n" + name + "\nE"
-		got := hooktest.Ask(t, Run, hook.Claude, map[string]string{"tool_name": "Bash", "command": script, "cwd": root, "session_id": "one"})
-		if strings.Contains(got, `"deny"`) != want {
-			t.Errorf("%s: wanted %v, got %s", name, want, got)
-		}
-	}
-}
-
-func TestReminderNamesTheTestRules(t *testing.T) {
+func TestStopNamesTheRules(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root := hooktest.Repo(t, nil)
 	got := hooktest.Ask(t, Run, hook.Claude, map[string]string{"tool_name": "Write", "file_path": "tests/api/a.test.ts", "cwd": root, "session_id": "one"})
-	_, named, _ := strings.Cut(got, "Area standard(s) to check for this target:")
-	for want, isNamed := range map[string]bool{"process-fast-gates-safety.md": true, "process-tdd-decisions.md": true, "backend-engineering-standard/SKILL.md": true, "frontend-engineering-standard": false} {
-		if strings.Contains(named, want) != isNamed {
-			t.Errorf("%q: wanted %v in %q", want, isNamed, named)
+	now, later, _ := strings.Cut(got, "If the task also touches")
+	for _, name := range []string{"process-fast-gates-safety.md", "process-tdd-decisions.md", "backend-engineering-standard/SKILL.md"} {
+		if !strings.Contains(now, name) {
+			t.Errorf("missing %q in %q", name, now)
 		}
+	}
+	if strings.Contains(now, "frontend") || !strings.Contains(later, "frontend-engineering-standard/SKILL.md") {
+		t.Errorf("the UI rules are only for later: %q", got)
 	}
 }
 

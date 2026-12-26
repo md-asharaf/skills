@@ -44,6 +44,7 @@ type Call struct {
 	Paths      []string
 	Dir        string
 	Payload    Fields
+	Skill      string
 }
 
 func namedActions(groups map[string]string) map[string]string {
@@ -62,7 +63,14 @@ func ReadCall(in io.Reader) Call {
 		payload = Fields{}
 	}
 	name, args := payload.tool()
+	return newCall(name, args, payload)
+}
+
+func newCall(name string, args, payload Fields) Call {
 	call := Call{Tool: name, Action: actions[name], Dir: payload.dir(), Payload: payload}
+	if name == "skill" {
+		call.Skill, _ = args.Text("skill")
+	}
 	call.Command, call.HasCommand = args.Text(commandKeys...)
 	if path, found := args.Text(pathKeys...); found {
 		call.Paths = append(call.Paths, path)

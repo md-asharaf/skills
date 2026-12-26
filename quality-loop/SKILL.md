@@ -23,7 +23,7 @@ Each step ends with something the next step needs, so follow them in order. The 
 2. **Plan.** Write the acceptance list (`process-inspection-verification` §7.1), one line for each thing that must work, also when it fails, is repeated or is refused:
    `- [ ] Must: <what works> | fails when: <what you would see if it did not>`
    Add `| open: <question>` where the spec does not decide. Then check the plan: every part of the request has a line, every line can be proved, and nothing is planned that no line needs. For large work cut slices that each work and can be committed alone, riskiest first. Show the owner the list and wait when the work is large or a line is open; otherwise go on.
-3. **Build.** One slice at a time: inspection log, failing test, code, targeted checks.
+3. **Build.** One slice at a time: rules and pattern read, failing test, code, targeted checks.
 4. **Run it.** After the last code edit, prove every line. When a server, a UI, a job or a database is touched, `runtime-qa-verifier` does this on the running system, with the list. Tick a line only with `| proof: <test name>` or `| proof: run: <what was done and seen>`; the rule check refuses a tick without one. When a server or UI changed, at least one line is proved by a run or by an end-to-end test against the running system; a small fix (§7.1) needs neither, except in auth, an API or money. Fix what fails and run it again.
 5. **Review and close.** Finish the edits of the slice and check them yourself first; then run the full checks once and, for server, UI, gate, hook, test or CI changes, `standards-reviewer` once. Fix together what must be fixed before a commit; fix or log the rest. Run again the checks the fix can affect, and have the changed part reviewed again, as after any later code change. In that second round fix only what must be fixed and log the rest. A new blocker there means the design is being patched: stop, find the cause, and give the result to a new reviewer without the earlier opinions. When everything is proven, commit, update `TASK.md`, and give the completion report (§3.2). With open or unproven lines, say "not done" and name them.
 
@@ -33,7 +33,7 @@ Each step ends with something the next step needs, so follow them in order. The 
 
 ## Running a role in each CLI
 
-Give a role facts only: the acceptance list, the spec sections and `git diff --stat`, never your own reasons why it should pass. For a review, also pass the output of `agentic-engineering-standard/scripts/agent-standards review-diff --no-diff` and the inspection log.
+Give a role facts only: the acceptance list, the spec sections and `git diff --stat`, never your own reasons why it should pass. For a review, also pass the output of `agentic-engineering-standard/scripts/agent-standards review-diff --no-diff` and the rules read.
 
 - **Claude Code:** the agent of that name (`~/.claude/agents/<role>.md`).
 - **Antigravity:** pass the text of `agentic-engineering-standard/agents/<role>.md` through `define_subagent` / `invoke_subagent`, without write tools.
