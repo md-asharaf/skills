@@ -23,7 +23,7 @@ Reference templates for `TASK.md` and `docs/`. Enforced programmatically by `age
 - _None_
 ```
 
-*(Note: remove finished items from `TASK.md` on milestone commit and move a 1-line summary + commit hash to `docs/archive/COMPLETED_YYYY_MM.md`. If you include `Open items (N)` in `TASK.md`, `N` must match `Total: N` in `docs/AUDIT_BACKLOG.md`; where the hooks run, they write both.)*
+*(Note: remove finished items from `TASK.md` in the commit that finishes them and move a 1-line summary to `docs/archive/COMPLETED_YYYY_MM.md`. If you include `Open items (N)` in `TASK.md`, `N` must match `Total: N` in `docs/AUDIT_BACKLOG.md`; where the hooks run, they write both.)*
 
 ## `docs/designs/<topic>.md` (large work)
 
@@ -92,10 +92,10 @@ Allowed `Type` values (strictly 4): `FIX`, `VERIFY`, `DECIDE`, `WATCH`.
 ```markdown
 # Completed Tasks — YYYY-MM
 
-## 1. Completed Milestones & Commits
-- YYYY-MM-DD | `<hash/branch>` | **<Task/Scope>:** 1–2 line summary; verification; spec/docs touched.
+## 1. Completed Milestones
+- YYYY-MM-DD | **<Task/Scope>:** 1–2 line summary; verification; spec/docs touched.
 
 ## 2. Closed Audit Items
-| ID | Closed | Outcome | Commit | Summary |
-| :--- | :--- | :--- | :--- | :--- |
+| ID | Closed | Outcome | Summary |
+| :--- | :--- | :--- | :--- |
 ```
