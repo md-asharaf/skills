@@ -2,7 +2,7 @@
 title: Test-Driven Coding, Precedence Hierarchy, and Decision Standard
 impact: HIGH
 sections: "§10, §11, §12"
-enforced_by: agent-standards check (--require-tests) + review
+enforced_by: agent-standards check (--require-tests) + question-basis + review
 ---
 
 ## TDD, Precedence Hierarchy & Decision Standard

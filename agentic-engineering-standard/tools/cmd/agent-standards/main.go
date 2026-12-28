@@ -13,6 +13,7 @@ import (
 	"agent-standards/internal/hooks/guard"
 	"agent-standards/internal/hooks/hook"
 	"agent-standards/internal/hooks/inspect"
+	"agent-standards/internal/hooks/question"
 	"agent-standards/internal/hooks/session"
 	"agent-standards/internal/machine"
 	"agent-standards/internal/review"
@@ -26,6 +27,7 @@ type hookRunner func(cli string, in io.Reader, out io.Writer) error
 var hooks = map[string]hookRunner{
 	"guard":          guard.Run,
 	"inspection-log": inspect.Run,
+	"question-basis": question.Run,
 	"rule-changes":   changes.Run,
 	"session-check":  session.Start,
 	"post-edit":      edits.AfterEdit,

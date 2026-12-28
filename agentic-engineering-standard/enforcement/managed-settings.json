@@ -47,6 +47,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/etc/claude-code/bin/agent-standards\" question-basis",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [

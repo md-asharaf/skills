@@ -68,6 +68,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Single-line Conventional Commits | `commit-msg` hook (`templates/git-hooks/commit-msg` / `commitlint`) |
 | Memory schemas & pointer token budgets | `agent-standards check` (`TASK.md <=40`, `AGENTS.md <=12KB` / `32KiB` chain, `GEMINI.md <=24KB`, `CLAUDE.md <=40KB`, Antigravity `<=18k` tokens, `docs/` schemas) |
 | Rules opened before editing, instant edit check & stop gate | `agent-standards inspection-log`, `post-edit`, `stop`, `context-budget` |
+| Recommended options name their basis (Claude only) | `agent-standards question-basis` |
 | Changed rule files listed before a push | `agent-standards rule-changes` |
 | Setup level and exceptions | `agent-standards setup` (`agent-setup.json`), shown by `setup-project.sh --check` |
 | Starter semgrep rules catch their bad examples and accept the good ones | `scripts/checks/semgrep-examples/` in `scripts/gates.sh` |

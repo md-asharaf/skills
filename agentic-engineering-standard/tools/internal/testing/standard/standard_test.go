@@ -169,7 +169,7 @@ func TestReviewersStayStrict(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"guard", "inspection-log", "post-edit", "rule-changes", "stop", "session-check"} {
+	for _, name := range []string{"guard", "inspection-log", "post-edit", "rule-changes", "stop", "session-check", "question-basis"} {
 		if !strings.Contains(managed, `/etc/claude-code/bin/agent-standards\" `+name+`"`) {
 			t.Errorf("the managed settings must run %s", name)
 		}
