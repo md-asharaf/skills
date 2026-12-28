@@ -25,7 +25,7 @@ End completed work with:
 5. **Spec & Memory Impact:** Spec/doc sections updated, discrepancies found, and `docs/AUDIT_BACKLOG.md` open-item count/IDs added or closed.
 6. **Open Risks & Follow-ups.**
 - **Short report:** for a change of at most 3 files without server, UI, gate, hook, test or CI changes, items 1, 2, 3 and 6 are enough; add items 4 and 5 when they apply.
-- **Milestone Reset:** When you stop after a milestone commit, end with one context-reset line matching the active CLI (e.g., `"Run \`/clear\` now"`, `"Run \`/compact\` now"`, `"Start a fresh session"`, or `"No reset yet: <reason>"`).
+- **Milestone Reset:** When you stop after a milestone commit, end with one context-reset line matching the active CLI (e.g., ``"Run `/clear` now"``, ``"Run `/compact` now"``, `"Start a fresh session"`, or `"No reset yet: <reason>"`).
 
 ### Runtime Verification Over Static Faith (§7)
 Static builds and linters never prove runtime correctness. Exercise changed endpoints, UI routes, or CLI flows against a running system (boot probe, HTTP request, or browser check) before completion, or state the exact environment blocker in §3.2.
