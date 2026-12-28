@@ -72,7 +72,7 @@
   "want": "allow"
  },
  {
-  "path": "/x/scripts/checks/side-effects.mjs",
+  "path": "/x/scripts/checks/side-effects.mts",
   "want": "allow"
  },
  {

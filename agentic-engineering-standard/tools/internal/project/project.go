@@ -20,7 +20,7 @@ const (
 var (
 	Levels       = []string{Full, Light, Client}
 	SkippedDirs  = []string{"node_modules", "dist", "build", ".next", "vendor", "target", ".venv", "venv", "__pycache__", "coverage", ".turbo", ".git", ".skills"}
-	codeSuffixes = strings.Fields(".ts .tsx .js .jsx .mjs .cjs .vue .svelte .astro .py .ipynb .go .rs .java .kt .kts .scala .php .cs .fs" +
+	codeSuffixes = strings.Fields(".ts .tsx .mts .cts .js .jsx .mjs .cjs .vue .svelte .astro .py .ipynb .go .rs .java .kt .kts .scala .php .cs .fs" +
 		" .dart .rb .swift .m .c .h .cc .cpp .hpp .ex .exs .sql .sh .bash .zsh .css .scss .sass .less .html")
 )
 

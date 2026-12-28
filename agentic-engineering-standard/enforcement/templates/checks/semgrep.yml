@@ -185,6 +185,8 @@ rules:
       include:
         - "**/*.sql"
         - "**/*.ts"
+        - "**/*.mts"
+        - "**/*.cts"
         - "**/*.prisma"
 
   - id: ts-no-raw-fetch-of-supplied-url

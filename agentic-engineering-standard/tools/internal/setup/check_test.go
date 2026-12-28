@@ -14,12 +14,16 @@ import (
 func TestWorkingGatesPass(t *testing.T) {
 	prepare(t)
 	split := strings.Replace(strings.Replace(goodGate, "  ci)\n", "  static)\n    gitleaks git .\n", 1), "    npm test\n    ;;\nesac", "    ;;\n  runtime)\n    npm test\n    ;;\nesac", 1)
+	runner := "case \"$1\" in\n  staged)\n    node scripts/verify-all.mts --staged\n    ;;\n  ci)\n    node scripts/verify-all.mts\n    ;;\nesac\n"
 	cases := map[string]files{
-		"valid":            nil,
-		"bounded":          {"scripts/gates.sh": strings.Replace(goodGate, "gitleaks git", "run_bounded scan gitleaks git", 1)},
-		"split":            {"scripts/gates.sh": split, ".github/workflows/ci.yml": "steps:\n  - run: scripts/gates.sh static\n  - run: scripts/gates.sh runtime\n"},
-		"jenkins":          {".github/workflows/ci.yml": "", "Jenkinsfile": "steps { sh 'gitleaks git .' }\nsteps { sh './scripts/gates.sh ci' }\n"},
-		"own semgrep file": {"scripts/checks/semgrep.yml": "rules:\n  - id: ours\n"},
+		"only a typescript runner": {"scripts/gates.sh": runner},
+		"only a javascript runner": {"scripts/gates.sh": strings.ReplaceAll(runner, ".mts", ".mjs")},
+		"valid":                    nil,
+		"bounded":                  {"scripts/gates.sh": strings.Replace(goodGate, "gitleaks git", "run_bounded scan gitleaks git", 1)},
+		"split":                    {"scripts/gates.sh": split, ".github/workflows/ci.yml": "steps:\n  - run: scripts/gates.sh static\n  - run: scripts/gates.sh runtime\n"},
+		"jenkins":                  {".github/workflows/ci.yml": "", "Jenkinsfile": "steps { sh 'gitleaks git .' }\nsteps { sh './scripts/gates.sh ci' }\n"},
+		"typescript runner":        {"scripts/gates.sh": strings.ReplaceAll(goodGate, "npm test", "node scripts/verify-all.mts")},
+		"own semgrep file":         {"scripts/checks/semgrep.yml": "rules:\n  - id: ours\n"},
 	}
 	for name, more := range cases {
 		root := withHusky(t, more)
@@ -44,6 +48,7 @@ func TestBrokenGatesAreReported(t *testing.T) {
 			[]string{"staged mode does not run gitleaks git --staged", "pre-commit hook does not run", "CI does not run scripts/gates.sh ci", "CI does not run gitleaks git", "does not run the rule check", "does not run any test or toolchain gate"}},
 		{"scan of staged files is no CI scan", files{".github/workflows/ci.yml": "steps:\n  - run: ./scripts/gates.sh ci\n"}, []string{"CI does not run gitleaks git"}},
 		{"half a split", files{".github/workflows/ci.yml": "steps:\n  - run: gitleaks git .\n  - run: ./scripts/gates.sh static\n"}, []string{"CI does not run scripts/gates.sh ci"}},
+		{"runner only shown", files{"scripts/gates.sh": strings.ReplaceAll(goodGate, "npm test", "cat scripts/verify-all.mts")}, []string{"does not run any test or toolchain gate"}},
 		{"unfilled", files{"scripts/gates.sh": goodGate + "fill_in\n"}, []string{"unfilled gate placeholder"}},
 		{"long task file", files{"TASK.md": strings.Repeat("x\n", 80)}, []string{"project rules or memory checks failed"}},
 		{"incomplete guide", files{"AGENTS.md": "SPEC.md\n"}, []string{"AGENTS.md is missing required instruction"}},
@@ -166,6 +171,8 @@ func TestLanguageChecks(t *testing.T) {
 		{"biome in a comment", files{"package.json": typed, "biome.jsonc": "// \"noFloatingPromises\": \"error\"\n{}"}, []string{promise}, nil},
 		{"loose mypy", files{"pyproject.toml": "x\n", "mypy.ini": "[mypy]\n"}, []string{"must enable strict mode"}, nil},
 		{"ui", files{"package.json": next}, []string{"frontend: accessibility", "frontend: UI state"}, nil},
+		{"lint settings in a module file", files{"package.json": next, "packages/eslint-config/index.mts": "export default ['jsx-a11y']\n"}, nil, []string{"frontend: accessibility"}},
+		{"style lint in a module file", files{"package.json": next, "stylelint.config.mts": "export default { plugins: ['stylelint'] }\n"}, nil, []string{"frontend: accessibility"}},
 		{"migrations", files{"package.json": express, "migrations/1.sql": "x\n"}, []string{"migrations: drift"}, nil},
 		{"ruby", files{"Gemfile": "gem 'x'\n", ".rubocop.yml": "x\n"}, nil, []string{"ruby: "}},
 		{"swift", files{"Package.swift": "x\n"}, []string{"swift: SwiftLint"}, nil},

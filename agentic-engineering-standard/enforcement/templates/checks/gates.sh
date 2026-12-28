@@ -42,6 +42,13 @@ run_semgrep() {
   if [ -f scripts/checks/semgrep.yml ]; then
     if command -v semgrep >/dev/null 2>&1; then
       run_bounded semgrep semgrep --config scripts/checks/semgrep.yml --error "$@"
+      local module_files=()
+      while IFS= read -r file; do
+        [ -n "$file" ] && module_files+=("$file")
+      done < <(git ls-files --cached --others --exclude-standard -- "$@" | grep -E '\.[cm]ts$' || true)
+      if [ ${#module_files[@]} -gt 0 ]; then
+        run_bounded semgrep semgrep --config scripts/checks/semgrep.yml --error --scan-unknown-extensions "${module_files[@]}"
+      fi
     elif [ "${CI:-}" = "true" ] && [ "${ALLOW_MISSING_SEMGREP:-0}" != "1" ]; then
       echo "semgrep is required in CI when scripts/checks/semgrep.yml exists" >&2
       exit 1

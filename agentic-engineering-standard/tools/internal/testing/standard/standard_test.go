@@ -116,6 +116,25 @@ func TestSemgrepRules(t *testing.T) {
 	}
 }
 
+func TestGateScansModuleFiles(t *testing.T) {
+	gate, err := filepath.Abs(standard + "enforcement/templates/checks/gates.sh")
+	hooktest.Must(t, err)
+	loop := "async function f() {\n  for (const id of ids) {\n    await this.repo.find(id);\n  }\n}\n"
+	for _, item := range []struct {
+		file, body string
+		accepted   bool
+	}{{"src/a.service.mts", loop, false}, {"src/a.service.cts", loop, false}, {"src/a.service.mts", "export const a = 1;\n", true}} {
+		root := hooktest.Repo(t, map[string]string{item.file: item.body, "scripts/checks/semgrep.yml": read(t, "enforcement/templates/checks/semgrep.yml")})
+		command := exec.Command("bash", "-c", `set -euo pipefail; eval "$(sed -n '/^run_bounded()/,/^}/p;/^run_semgrep()/,/^}/p' "$0")"; run_semgrep .`, gate)
+		command.Dir = root
+		command.Env = append(os.Environ(), "TMPDIR="+t.TempDir())
+		output, err := command.CombinedOutput()
+		if (err == nil) != item.accepted || !item.accepted && !strings.Contains(string(output), "ts-no-await-db-in-loop") {
+			t.Errorf("%s: wanted accepted=%v, got %v\n%s", item.file, item.accepted, err, output)
+		}
+	}
+}
+
 func TestWorkflowsAreSafe(t *testing.T) {
 	for _, name := range []string{"enforcement/templates/ci/verify.yml", "../.github/workflows/verify.yml"} {
 		text := read(t, name)

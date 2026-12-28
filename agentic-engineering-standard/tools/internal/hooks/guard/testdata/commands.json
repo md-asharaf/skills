@@ -52,11 +52,11 @@
   "want": "allow"
  },
  {
-  "command": "sed -i s/a/b/ scripts/verify-all.mjs",
+  "command": "sed -i s/a/b/ scripts/verify-all.mts",
   "want": "allow"
  },
  {
-  "command": "sed -n 1,20p scripts/verify-all.mjs",
+  "command": "sed -n 1,20p scripts/verify-all.mts",
   "want": "allow"
  },
  {

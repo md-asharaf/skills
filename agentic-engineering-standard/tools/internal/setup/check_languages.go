@@ -89,7 +89,7 @@ func (s *setup) checkLanguages() {
 	}
 	s.checkMigrations()
 	if len(s.parts.UIs) > 0 {
-		hasLint := s.lintsWith(regexp.MustCompile(`jsx-a11y|vuejs-accessibility`)) || s.anyMatches(s.named("*.json", "*.js", "*.mjs", "*.ts", "*.dart"), regexp.MustCompile(`stylelint|declaration-strict-value|meetsGuideline`))
+		hasLint := s.lintsWith(regexp.MustCompile(`jsx-a11y|vuejs-accessibility`)) || s.anyMatches(s.named("*.json", "*.js", "*.mjs", "*.ts", "*.mts", "*.dart"), regexp.MustCompile(`stylelint|declaration-strict-value|meetsGuideline`))
 		needIf(!hasLint, "ui-checks", "frontend: accessibility or token lint (eslint-plugin-jsx-a11y, vuejs-accessibility, stylelint, or meetsGuideline)")
 		hasRunner := s.anyMatches(s.named("package.json", "pubspec.yaml", "*.config.*"), regexp.MustCompile(`playwright|cypress|@testing-library|vitest|jest|storybook|flutter_test|golden`))
 		needIf(!hasRunner, "ui-checks", "frontend: UI state, accessibility, or viewport test runner (Playwright, Testing Library, Storybook, or Flutter golden)")
@@ -100,7 +100,7 @@ func (s *setup) lintsWith(pattern *regexp.Regexp) bool {
 	files := s.named("eslint.config.*", ".eslintrc*")
 	for _, name := range s.files {
 		parts := strings.Split(name, "/")
-		if len(parts) > 2 && parts[0] == "packages" && strings.Contains(parts[1], "eslint") && slices.Contains([]string{".js", ".mjs", ".ts"}, path.Ext(name)) {
+		if len(parts) > 2 && parts[0] == "packages" && strings.Contains(parts[1], "eslint") && slices.Contains([]string{".js", ".mjs", ".ts", ".mts"}, path.Ext(name)) {
 			files = append(files, name)
 		}
 	}

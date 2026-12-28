@@ -36,7 +36,7 @@ var (
 		".rs": regexp.MustCompile(`\bunsafe\s*\{|\bunsafe\s+fn\b|\b(?:std::mem::|mem::)?transmute\b`),
 	}
 	suppressionWords = []string{"disable", "@ts-", "ignore", "noqa", "nolint", "Suppress", "suppress", "expect(", "allow(", "no cover"}
-	typescript       = strings.Fields(".ts .tsx .vue .svelte .astro")
+	typescript       = strings.Fields(".ts .tsx .mts .cts .vue .svelte .astro")
 )
 
 func short(text string) string {

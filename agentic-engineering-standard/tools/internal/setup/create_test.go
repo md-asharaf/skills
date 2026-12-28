@@ -20,6 +20,7 @@ func TestLevelIsAsked(t *testing.T) {
 		{files{"README.md": "x\n"}, "light", "notes"},
 		{files{"run.sh": "x\n"}, "light", "script"},
 		{files{"main.tf": "x\n"}, "light", "infrastructure"},
+		{files{"tool.mts": "x\n"}, "light", "a library or tool"},
 		{files{"requirements.txt": "fastapi\n"}, "full", "server"},
 		{files{"package.json": next}, "full", "UI"},
 	}

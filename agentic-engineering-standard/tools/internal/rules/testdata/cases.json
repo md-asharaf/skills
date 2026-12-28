@@ -196,6 +196,23 @@
   ]
  },
  {
+  "name": "typescript module files",
+  "files": {
+   "a.mts": "// note\nconst b: any = 1;\nconsole.log(b);\n",
+   "a.cts": "// note\nconst b: any = 1;\nconsole.log(b);\n",
+   "src/pattern.mts": "const r = /(\\/\\/|\\/\\*)/;\nconst u = /[a-z]:\\/\\//gi;\nconst t = `// ${u}`;\n",
+   "src/params.mts": "export function many(a: number, b: number, c: number, d: number, e: number, f: number): number {\n  return a;\n}\n",
+   "scripts/checks/rules-allow.txt": "third-party/* comment\n"
+  },
+  "want": [
+   "a.cts:1 comment",
+   "a.cts:2 type-bypass",
+   "a.mts:1 comment",
+   "a.mts:2 type-bypass",
+   "src/params.mts:1 params"
+  ]
+ },
+ {
   "name": "regex literal",
   "files": {
    "a.mjs": "const r = /(\\/\\/|\\/\\*)/;\nconst u = /[a-z]:\\/\\//gi;\nconst d = a / b / c;\n",

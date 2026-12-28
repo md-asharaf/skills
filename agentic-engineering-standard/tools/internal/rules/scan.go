@@ -18,12 +18,12 @@ type piece struct {
 }
 
 var (
-	slashLanguages = strings.Fields(".ts .tsx .js .jsx .mjs .cjs .go .rs .java .kt .kts .scala .cs .dart .swift .c .h .cc .cpp .hpp .php")
+	slashLanguages = strings.Fields(".ts .tsx .mts .cts .js .jsx .mjs .cjs .go .rs .java .kt .kts .scala .cs .dart .swift .c .h .cc .cpp .hpp .php")
 	hashLanguages  = strings.Fields(".py .rb .sh .bash .zsh .ex .exs .php")
 	styleLanguages = strings.Fields(".css .scss .less")
 	markup         = strings.Fields(".vue .svelte .html .astro")
 	shells         = strings.Fields(".sh .bash .zsh")
-	scripts        = strings.Fields(".ts .tsx .js .jsx .mjs .cjs")
+	scripts        = strings.Fields(".ts .tsx .mts .cts .js .jsx .mjs .cjs")
 
 	regexKeyword   = regexp.MustCompile(`(?:^|[^\w$])(?:return|typeof|case|in|of|delete|void|throw|yield|await)$`)
 	jsxText        = regexp.MustCompile(`(?:^|[\s(>{}])<[A-Za-z][^<>]*>[^{}<>(][^{}<>]*$`)

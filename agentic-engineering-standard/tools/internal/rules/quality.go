@@ -21,7 +21,7 @@ type function struct {
 }
 
 var (
-	braceLanguages = strings.Fields(".ts .tsx .js .jsx .mjs .cjs .go .rs .java .kt .kts .scala .cs .dart .swift .php .c .cc .cpp")
+	braceLanguages = strings.Fields(".ts .tsx .mts .cts .js .jsx .mjs .cjs .go .rs .java .kt .kts .scala .cs .dart .swift .php .c .cc .cpp")
 	controlOpen    = regexp.MustCompile(`\b(?:if|for|while|switch|try|catch|match|select)\b`)
 	controlWords   = strings.Fields("if else for while switch catch with synchronized lock using return new match select typeof sizeof")
 	modifiers      = strings.Fields("export default public private protected internal static async override virtual final suspend inline pub function fn func fun")

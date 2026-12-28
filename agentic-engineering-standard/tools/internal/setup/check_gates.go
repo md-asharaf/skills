@@ -14,8 +14,8 @@ import (
 var (
 	ciPatterns    = strings.Fields(".github/workflows/*.y*ml .gitlab-ci.yml .gitlab-ci.yaml .circleci/config.yml Jenkinsfile azure-pipelines.yml bitbucket-pipelines.yml")
 	placeholder   = regexp.MustCompile(`fill_in|REPLACE_WITH_TOOLCHAIN|Replace this step`)
-	delegates     = regexp.MustCompile(`^(?:(?:node|npx|pnpm|bun|npm)\b.*verify-all\.mjs|make\s+check|nox|mage)\b`)
-	toolchain     = regexp.MustCompile(`(?:^|[;\s|&])(?:pnpm|npm|yarn|bun|npx|pytest|unittest|ruff|mypy|go\s+(?:test|vet)|cargo\s+(?:test|clippy)|mvn|gradle|dotnet\s+test|phpunit|rspec|flutter\s+test|dart\s+test|swift\s+test|mix\s+(?:test|credo|compile)|deno\s+(?:test|check|lint)|verify-all\.mjs|make\s+[\w-]+|nox|mage)\b`)
+	delegates     = regexp.MustCompile(`^(?:(?:node|npx|pnpm|bun|npm)\b.*verify-all\.m[jt]s|make\s+check|nox|mage)\b`)
+	toolchain     = regexp.MustCompile(`(?:^|[;\s|&])(?:pnpm|npm|yarn|bun|npx|pytest|unittest|ruff|mypy|go\s+(?:test|vet)|cargo\s+(?:test|clippy)|mvn|gradle|dotnet\s+test|phpunit|rspec|flutter\s+test|dart\s+test|swift\s+test|mix\s+(?:test|credo|compile)|deno\s+(?:test|check|lint)|(?:node\s+(?:-\S+\s+)*|\./)(?:\S*/)?verify-all\.m[jt]s|make\s+[\w-]+|nox|mage)\b`)
 	otherChecks   = regexp.MustCompile(`cspell|gitleaks|scripts/checks/rules|semgrep`)
 	stagedScan    = regexp.MustCompile(`\bgitleaks\s+(?:git|protect)\b.*\s--staged\b|^-?\s*id:\s*gitleaks\b`)
 	gatesScan     = regexp.MustCompile(`^(?:exec\s+)?gitleaks\s+git(?:\s+--pre-commit)?\s+--staged(?:\s|$)`)

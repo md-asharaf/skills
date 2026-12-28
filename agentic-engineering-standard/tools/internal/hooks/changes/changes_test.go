@@ -11,7 +11,7 @@ import (
 const named = `
 AGENTS.md apps/api/CLAUDE.md GEMINI.md HARD-RULES.md .cursorrules .windsurfrules agent-setup.json .agents/setup.json .claude/agents/a.md
 .codex/hooks.json .cursor/hooks.json managed-settings.json agentic-engineering-standard/rules/a.md .husky/pre-commit .pre-commit-config.yaml
-lefthook.yml scripts/gates.sh scripts/checks/semgrep.yml scripts/verify-all.mjs .github/workflows/a.yml .circleci/config.yml .gitlab-ci.yml
+lefthook.yml scripts/gates.sh scripts/checks/semgrep.yml scripts/verify-all.mts .github/workflows/a.yml .circleci/config.yml .gitlab-ci.yml
 Jenkinsfile azure-pipelines.yml bitbucket-pipelines.yml eslint.config.ts .eslintrc.json biome.jsonc .stylelintrc stylelint.config.js vitest.config.ts
 jest.config.js playwright.config.mjs pytest.ini cspell.json .cspell.json cspell.config.yaml packages/eslint-config/index.js tsconfig.base.json
 .dependency-cruiser.cjs ruff.toml .ruff.toml mypy.ini pyrightconfig.json .importlinter setup.cfg .gitleaksignore .gitleaks.toml .semgrep.yml

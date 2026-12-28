@@ -19,7 +19,7 @@ var (
 	fullMemory = []string{"TASK.md", "docs/AUDIT_BACKLOG.md"}
 	testName   = regexp.MustCompile(`(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.|(^|/)test_`)
 	endings    = map[string][]string{
-		"code":           strings.Fields(".ts .tsx .js .jsx .mjs .cjs .vue .svelte .py .go .rs .java .kt .php .cs .dart .rb .swift .c .cpp .ex"),
+		"code":           strings.Fields(".ts .tsx .mts .cts .js .jsx .mjs .cjs .vue .svelte .py .go .rs .java .kt .php .cs .dart .rb .swift .c .cpp .ex"),
 		"script":         strings.Fields(".sh .bash .zsh"),
 		"infrastructure": strings.Fields(".tf .tofu"),
 		"pages":          {".html"},

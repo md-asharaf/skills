@@ -265,6 +265,14 @@
   ]
  },
  {
+  "name": "drizzle idempotency key unique in a module file",
+  "file": "src/schema.mts",
+  "body": "export const t = pgTable('t', { key: text('idempotency_key').notNull().unique() });\n",
+  "wants": [
+   "1:idempotency-key-needs-boundary"
+  ]
+ },
+ {
   "name": "drizzle key with options unique",
   "file": "src/schema2.ts",
   "body": "const a = { key: varchar('idempotency_key', { length: 255 }).notNull().unique() };\n",
