@@ -38,9 +38,8 @@ func answer(t *testing.T, cli, payload string) string {
 		t.Fatal(err)
 	}
 	var reply struct {
-		Decision   string `json:"decision"`
-		Permission string `json:"permission"`
-		Nested     struct {
+		Decision string `json:"decision"`
+		Nested   struct {
 			Decision string `json:"permissionDecision"`
 		} `json:"hookSpecificOutput"`
 	}
@@ -50,7 +49,7 @@ func answer(t *testing.T, cli, payload string) string {
 	if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
 		t.Fatalf("%v in %q", err, out.String())
 	}
-	return reply.Decision + reply.Permission + reply.Nested.Decision
+	return reply.Decision + reply.Nested.Decision
 }
 
 func encoded(t *testing.T, value string) string {
@@ -67,13 +66,11 @@ func payloads(kind, value string) map[string]string {
 		return map[string]string{
 			hook.Claude:      `{"cwd":"/x","tool_name":"Bash","tool_input":{"command":` + value + `}}`,
 			hook.Antigravity: `{"cwd":"/x","toolCall":{"name":"run_command","args":{"CommandLine":` + value + `}}}`,
-			hook.Cursor:      `{"hook_event_name":"beforeShellExecution","command":` + value + `,"workspace_roots":["/x"]}`,
 		}
 	}
 	return map[string]string{
 		hook.Claude:      `{"cwd":"/x","tool_name":"Edit","tool_input":{"file_path":` + value + `}}`,
 		hook.Antigravity: `{"cwd":"/x","toolCall":{"name":"write_to_file","args":{"TargetFile":` + value + `}}}`,
-		hook.Cursor:      `{"hook_event_name":"preToolUse","tool_name":"StrReplace","tool_input":{"file_path":` + value + `},"workspace_roots":["/x"]}`,
 	}
 }
 
@@ -120,12 +117,12 @@ func TestPayloadShapes(t *testing.T) {
 		{"relative write from a protected folder", hook.Claude, `{"cwd":"/x/.claude","tool_name":"Bash","tool_input":{"command":"rm settings.json"}}`, Ask},
 		{"reading a protected file", hook.Claude, `{"tool_name":"Read","tool_input":{"file_path":"/x/.husky/pre-commit"}}`, Allow},
 		{"viewing a protected file", hook.Antigravity, `{"toolCall":{"name":"view_file","args":{"AbsolutePath":"/x/.husky/pre-commit"}}}`, Allow},
-		{"deleting a protected file", hook.Cursor, `{"hook_event_name":"preToolUse","tool_name":"Delete","tool_input":{"file_path":"/x/.husky/pre-commit"}}`, Ask},
-		{"shell before use", hook.Cursor, `{"hook_event_name":"preToolUse","tool_name":"Shell","tool_input":{"command":"git push"}}`, Deny},
+		{"deleting a protected file", hook.Claude, `{"tool_name":"Delete","tool_input":{"file_path":"/x/.husky/pre-commit"}}`, Ask},
+		{"other shell name", hook.Claude, `{"tool_name":"Shell","tool_input":{"command":"git push"}}`, Deny},
 		{"unknown write tool", hook.Antigravity, `{"toolCall":{"name":"custom_patch_tool","args":{"Path":"/x/.husky/pre-commit"}}}`, Ask},
 		{"unknown shell tool", hook.Antigravity, `{"toolCall":{"name":"custom_exec_tool","args":{"CommandLine":"git push"}}}`, Deny},
 		{"arguments as text", hook.Antigravity, `{"toolCall":{"name":"run_command","args":"{\"CommandLine\":\"git push\"}"}}`, Deny},
-		{"patch of a protected file", hook.Cursor, `{"tool_name":"apply_patch","tool_input":{"patch":"*** Begin Patch\n*** Update File: /x/src/a.ts\n*** Move to: /x/.husky/pre-commit\n*** End Patch"}}`, Ask},
+		{"patch of a protected file", hook.Claude, `{"tool_name":"apply_patch","tool_input":{"patch":"*** Begin Patch\n*** Update File: /x/src/a.ts\n*** Move to: /x/.husky/pre-commit\n*** End Patch"}}`, Ask},
 	} {
 		if got := answer(t, item.cli, item.payload); got != item.want {
 			t.Errorf("%s: want=%s got=%s", item.label, item.want, got)

@@ -66,9 +66,6 @@ func (s *setup) inspect() {
 	if s.exists(".codex") {
 		s.tell("Codex is not supported any more; remove .codex yourself if you do not use it")
 	}
-	if s.level == project.Full && s.exists(oldChecker) && !s.exists(ruleChecker) {
-		s.tell("Optional: this project still uses the Python rule check. To move to the Go one, remove scripts/checks/{check-rules,memory_rules,rule_exceptions}.py, run setup, and call it as the gates.sh template does")
-	}
 }
 
 func (s *setup) checkMemory() {

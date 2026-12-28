@@ -38,10 +38,8 @@ func (s *setup) addLocalFiles() error {
 	if s.uses(antigravity) || s.level == project.Client || s.exists(".agents") {
 		entries = append(entries, ".agents/")
 	}
-	for cli, entry := range map[string]string{cursor: ".cursor/", copilot: ".github/copilot-instructions.md"} {
-		if s.uses(cli) {
-			entries = append(entries, entry)
-		}
+	if s.uses(copilot) {
+		entries = append(entries, ".github/copilot-instructions.md")
 	}
 	slices.Sort(entries)
 	for _, entry := range entries {

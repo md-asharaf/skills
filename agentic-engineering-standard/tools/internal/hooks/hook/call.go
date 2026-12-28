@@ -11,14 +11,13 @@ import (
 const (
 	Claude      = "claude"
 	Antigravity = "antigravity"
-	Cursor      = "cursor"
 
 	Shell = "shell"
 	Write = "write"
 	Read  = "read"
 )
 
-var CLIs = []string{Claude, Antigravity, Cursor}
+var CLIs = []string{Claude, Antigravity}
 
 var (
 	commandKeys = []string{"command", "CommandLine", "cmd", "command_line"}
@@ -28,7 +27,7 @@ var (
 	actions     = namedActions(map[string]string{
 		Shell: "bash run_command shell shell_exec shell_command execute_command run_shell run_terminal_cmd terminal local_shell command exec",
 		Write: "edit write multiedit multi_edit notebookedit edit_notebook edit_file write_file write_to_file write_blob file_change" +
-			" replace_file_content multi_replace_file_content strreplace delete delete_directory move apply_patch apply_diff create_file" +
+			" replace_file_content multi_replace_file_content delete delete_directory move apply_patch apply_diff create_file" +
 			" create_or_edit update_file remove_file rm_file search_replace patch",
 		Read: "read read_file view_file view_file_outline view_code_item glob grep find_by_name grep_search list_dir ls",
 	})
@@ -127,9 +126,6 @@ func (f Fields) tool() (string, Fields) {
 	} else {
 		name, _ = f.Text("tool_name", "tool", "name")
 		args = f.object("tool_input", "input", "args", "arguments")
-		if event, _ := f.Text("hook_event_name"); name == "" && event == "beforeShellExecution" {
-			name = Shell
-		}
 		if args == nil {
 			args = f
 		}
@@ -141,11 +137,9 @@ func (f Fields) dir() string {
 	if dir, _ := f.Text("cwd"); dir != "" {
 		return dir
 	}
-	for _, key := range []string{"workspacePaths", "workspace_roots"} {
-		var folders []string
-		if json.Unmarshal(f[key], &folders) == nil && len(folders) > 0 && folders[0] != "" {
-			return folders[0]
-		}
+	var folders []string
+	if json.Unmarshal(f["workspacePaths"], &folders) == nil && len(folders) > 0 && folders[0] != "" {
+		return folders[0]
 	}
 	dir, err := os.Getwd()
 	if err != nil {

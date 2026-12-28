@@ -22,7 +22,7 @@ gate=%[1]q
 exec %[2]q
 `
 
-var skillFolders = map[string]string{"claude": ".claude/skills", "antigravity": ".gemini/config/skills", "cursor": ".cursor/skills"}
+var skillFolders = map[string]string{"claude": ".claude/skills", "antigravity": ".gemini/config/skills"}
 
 type installer struct {
 	home, skills, standard string
@@ -33,7 +33,7 @@ type installer struct {
 func Install(args []string, out io.Writer) (int, error) {
 	var chosen []string
 	flags := flag.NewFlagSet("machine", flag.ContinueOnError)
-	flags.Func("cli", "active tools, such as claude,cursor or all (repeatable)", func(value string) error {
+	flags.Func("cli", "active tools, such as claude,antigravity or all (repeatable)", func(value string) error {
 		chosen = append(chosen, value)
 		return nil
 	})
@@ -186,15 +186,11 @@ func (i *installer) addGitHooks() error {
 	}
 	if program := setup.InstalledProgram(); project.Exists(program) {
 		check := filepath.Join(scripts, "check-skills.sh")
-		old := []string{
-			fmt.Sprintf("#!/usr/bin/env bash\nexec \"%s\"\n", check),
-			fmt.Sprintf(pythonGate, check),
-		}
-		if err := i.addGitHook(filepath.Join(folder, "pre-commit"), fmt.Sprintf(commitGate, program, check), old); err != nil {
+		if err := i.addGitHook(filepath.Join(folder, "pre-commit"), fmt.Sprintf(commitGate, program, check)); err != nil {
 			return err
 		}
 		merge := fmt.Sprintf("#!/usr/bin/env bash\nexec \"%s/pre-commit\"\n", folder)
-		if err := i.addGitHook(filepath.Join(folder, "pre-merge-commit"), merge, nil); err != nil {
+		if err := i.addGitHook(filepath.Join(folder, "pre-merge-commit"), merge); err != nil {
 			return err
 		}
 	}
@@ -203,16 +199,15 @@ func (i *installer) addGitHooks() error {
 	}
 	message := filepath.Join(folder, "commit-msg")
 	const run = "#!/usr/bin/env bash\nexec bash \"%s/enforcement/templates/%s\" \"$1\"\n"
-	before := fmt.Sprintf(run, i.standard, "commit-msg")
-	return i.addGitHook(message, fmt.Sprintf(run, i.standard, "git-hooks/commit-msg"), []string{before})
+	return i.addGitHook(message, fmt.Sprintf(run, i.standard, "git-hooks/commit-msg"))
 }
 
-func (i *installer) addGitHook(place, wanted string, old []string) error {
+func (i *installer) addGitHook(place, wanted string) error {
 	current, err := os.ReadFile(place)
 	switch {
 	case err == nil && string(current) == wanted:
 		return os.Chmod(place, 0o755)
-	case err == nil && !slices.Contains(old, string(current)):
+	case err == nil:
 		i.todo = append(i.todo, place+" differs from the generated hook and was kept. Unless it already does, make it run these lines before any `exec`:", wanted)
 		return nil
 	case err != nil && !os.IsNotExist(err):

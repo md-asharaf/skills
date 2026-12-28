@@ -12,15 +12,14 @@ import (
 )
 
 var (
-	allCLIs  = []string{antigravity, claude, cursor, copilot}
-	cliNames = map[string]string{"agy": antigravity, "gemini": antigravity, "cursor-agent": cursor}
+	allCLIs  = []string{antigravity, claude, copilot}
+	cliNames = map[string]string{"agy": antigravity, "gemini": antigravity}
 	signs    = []struct {
 		cli   string
 		files []string
 	}{
 		{antigravity, []string{".agents/hooks.json", "GEMINI.md"}},
 		{claude, []string{".claude", "CLAUDE.md"}},
-		{cursor, []string{".cursor"}},
 		{copilot, []string{".github/copilot-instructions.md"}},
 	}
 	programs = []struct {
@@ -30,7 +29,6 @@ var (
 	}{
 		{antigravity, []string{"agy", "gemini"}, []string{".gemini/antigravity-cli", ".gemini/config"}},
 		{claude, []string{"claude"}, []string{".claude"}},
-		{cursor, []string{"cursor", "cursor-agent"}, []string{".cursor"}},
 	}
 )
 

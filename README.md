@@ -8,7 +8,7 @@ Makes AI coding agents work like an experienced engineer, in any project:
 
 ## Install
 
-Works with Claude Code; Antigravity and Cursor get the same rules with fewer hooks. Tested on Linux; the scripts also handle macOS, but that is not tested here. Windows needs WSL.
+Works with Claude Code; Antigravity gets the same rules with fewer hooks. Tested on Linux; the scripts also handle macOS, but that is not tested here. Windows needs WSL.
 
 You need `git`, [Go](https://go.dev/dl) 1.26 or newer and [gitleaks](https://github.com/gitleaks/gitleaks). `full` projects also use [cspell](https://cspell.org) 10 or newer (it stops only words the project bans, not unknown ones) and [semgrep](https://semgrep.dev).
 
@@ -55,7 +55,7 @@ agentic-engineering-standard/
   enforcement/REVIEW.md        the review checklist
   enforcement/managed-settings.json  Claude permissions and hooks for the whole machine
   enforcement/templates/       files that setup copies into projects:
-    agent-hooks/ agent-rules/  hook wiring and rule pointers for Cursor and Antigravity
+    agent-hooks/ agent-rules/  hook wiring and rule pointers for Antigravity
     git-hooks/ checks/ ci/     git hooks, check files, and the CI workflow
   scripts/                     commands you run
   tools/                       the Go program behind them (start at tools/README.md)

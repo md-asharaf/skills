@@ -24,7 +24,7 @@ type sample struct {
 var (
 	standardName = regexp.MustCompile(`(backend|frontend|monorepo)-engineering-standard`)
 	ruleGroup    = regexp.MustCompile(`(?m)^  - id: ([a-z]+)-`)
-	otherTools   = []string{"GEMINI.md", ".cursor", ".codex", ".agents/hooks.json", ".agents/rules", ".agents/skills", ".claude", ".github/copilot-instructions.md"}
+	otherTools   = []string{"GEMINI.md", ".codex", ".agents/hooks.json", ".agents/rules", ".agents/skills", ".claude", ".github/copilot-instructions.md"}
 )
 
 func groups(pattern *regexp.Regexp, text string) []string {

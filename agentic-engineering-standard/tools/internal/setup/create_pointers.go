@@ -109,7 +109,7 @@ func (s *setup) addSharedPointers() error {
 
 func (s *setup) sharedGuides() []string {
 	var names []string
-	for _, guide := range [][2]string{{antigravity, "GEMINI.md"}, {copilot, ".github/copilot-instructions.md"}, {cursor, ".cursor/rules/standards.mdc"}} {
+	for _, guide := range [][2]string{{antigravity, "GEMINI.md"}, {copilot, ".github/copilot-instructions.md"}} {
 		if s.uses(guide[0]) {
 			names = append(names, guide[1])
 		}
@@ -131,9 +131,6 @@ func (s *setup) checkPointers() {
 	wants("AGENTS.md", hardRules, reviewList)
 	if s.uses(claude) {
 		wants("CLAUDE.md", "@AGENTS.md")
-	}
-	if s.uses(cursor) {
-		wants(".cursor/rules/standards.mdc", "alwaysApply: true")
 	}
 	for _, name := range s.sharedGuides() {
 		wants(name, "HARD-RULES.md", reviewList)

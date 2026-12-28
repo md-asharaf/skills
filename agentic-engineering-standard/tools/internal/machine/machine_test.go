@@ -67,14 +67,22 @@ func TestInstallTwice(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(home, ".claude/skills/gone")); err == nil {
 		t.Error("a dead link must go")
 	}
-	if _, err := os.Stat(filepath.Join(home, ".cursor")); err == nil || read(t, home, ".claude/skills/mine/SKILL.md") != "mine\n" {
-		t.Error("only chosen tools are linked and own skills are kept")
+	if read(t, home, ".claude/skills/mine/SKILL.md") != "mine\n" {
+		t.Error("own skills are kept")
 	}
 	if output := install(t); !strings.Contains(output, "already up to date") {
 		t.Error(output)
 	}
 	if strings.Count(read(t, home, ".claude/CLAUDE.md"), "HARD-RULES.md") != 1 {
 		t.Error("two installs leave one import")
+	}
+}
+
+func TestOnlyChosenToolsAreLinked(t *testing.T) {
+	home, _ := newMachine(t, false)
+	install(t, "--cli", "claude")
+	if _, err := os.Stat(filepath.Join(home, ".gemini")); err == nil {
+		t.Error("a tool that was not chosen must stay untouched")
 	}
 }
 
@@ -91,17 +99,11 @@ func TestShortImportIsRecognised(t *testing.T) {
 func TestGitHooks(t *testing.T) {
 	_, skills := newMachine(t, true)
 	hooks := filepath.Join(skills, ".git/hooks")
-	check := filepath.Join(skills, "agentic-engineering-standard/scripts/check-skills.sh")
-	for _, old := range []string{"", "#!/usr/bin/env bash\nexec \"" + check + "\"\n", strings.Replace(pythonGate, "%s", check, 1)} {
-		if old != "" {
-			hooktest.Put(t, hooks, "pre-commit", old)
-		}
-		install(t, "--cli", "claude")
-		for _, name := range []string{"pre-commit", "pre-merge-commit"} {
-			output, err := exec.Command(filepath.Join(hooks, name)).CombinedOutput()
-			if err == nil || !strings.Contains(string(output), "gate review-gate check") {
-				t.Errorf("%s must run the installed gate first: %s", name, output)
-			}
+	install(t, "--cli", "claude")
+	for _, name := range []string{"pre-commit", "pre-merge-commit"} {
+		output, err := exec.Command(filepath.Join(hooks, name)).CombinedOutput()
+		if err == nil || !strings.Contains(string(output), "gate review-gate check") {
+			t.Errorf("%s must run the installed gate first: %s", name, output)
 		}
 	}
 	const own = "#!/bin/sh\nexit 0\n"
@@ -131,32 +133,9 @@ func TestOutdatedLayerIsReported(t *testing.T) {
 	}
 }
 
-func TestDeadHooksGoWithoutTheProgram(t *testing.T) {
-	home, _ := newMachine(t, false)
-	hooktest.Put(t, home, ".claude/settings.json", `{"hooks": {"PreToolUse": [{"hooks": [{"command": "python3 /x/agentic-engineering-standard/enforcement/hooks/guard.py"}]}, {"hooks": [{"command": "mine"}]}]}}`)
-	output := install(t, "--cli", "claude")
-	if text := read(t, home, ".claude/settings.json"); strings.Contains(text, "guard.py") || !strings.Contains(text, "mine") || !strings.Contains(output, "managed-layer.sh install") {
-		t.Errorf("%s %s", output, text)
-	}
-}
-
-func TestOwnHookBesideAnOldOneIsKept(t *testing.T) {
-	home, skills := newMachine(t, true)
-	hooktest.Put(t, home, ".claude/settings.json", `{"hooks": {"PreToolUse": [{"matcher": "Bash", "timeout": 5, "hooks": [{"command": "/home/me/mine.sh"}, {"command": "python3 /x/agentic-engineering-standard/enforcement/hooks/guard.py"}]}]}}`)
-	hooktest.Put(t, skills, ".git/hooks/commit-msg", "own\n")
-	output := install(t, "--cli", "claude")
-	text := read(t, home, ".claude/settings.json")
-	if !strings.Contains(text, "/home/me/mine.sh") || !strings.Contains(text, `"timeout": 5`) || strings.Contains(text, "guard.py") {
-		t.Errorf("only the old hook goes: %s", text)
-	}
-	if !strings.Contains(output, "commit-msg differs") {
-		t.Errorf("a kept hook must be named: %s", output)
-	}
-}
-
 func TestSettingsKeepTheirOrder(t *testing.T) {
 	home, _ := newMachine(t, true)
-	hooktest.Put(t, home, ".claude/settings.json", `{"zeta": 1, "permissions": {"allow": ["Bash(git push *)", "Bash(a && b)"]}, "hooks": {"Stop": [{"hooks": [{"command": "/x/agentic-engineering-standard/enforcement/hooks/stop-check.py"}]}, {"hooks": [{"command": "mine"}]}], "PreToolUse": [{"hooks": [{"command": "/x/agentic-engineering-standard/enforcement/hooks/guard.py"}]}]}, "alpha": "<b>"}`)
+	hooktest.Put(t, home, ".claude/settings.json", `{"zeta": 1, "permissions": {"allow": ["Bash(git push *)", "Bash(a && b)"]}, "hooks": {"Stop": [{"hooks": [{"command": "mine"}]}]}, "alpha": "<b>"}`)
 	output := install(t, "--cli", "claude")
 	text := read(t, home, ".claude/settings.json")
 	if strings.Index(text, "zeta") > strings.Index(text, "permissions") || strings.Index(text, "hooks") > strings.Index(text, "alpha") {
@@ -167,7 +146,7 @@ func TestSettingsKeepTheirOrder(t *testing.T) {
 			t.Errorf("missing %s: %s", want, text)
 		}
 	}
-	if strings.Contains(text, "guard.py") || strings.Contains(text, "stop-check.py") || !strings.Contains(output, "REVIEW allow rule that weakens the guard: Bash(git push *)") {
+	if !strings.Contains(output, "REVIEW allow rule that weakens the guard: Bash(git push *)") {
 		t.Errorf("%s %s", output, text)
 	}
 	hooktest.Put(t, home, ".claude/settings.json", "{broken")
@@ -184,7 +163,7 @@ func TestRemove(t *testing.T) {
 	install(t, "--cli", "all")
 	hooktest.Must(t, os.Symlink(filepath.Join(home, "elsewhere"), filepath.Join(home, ".claude/skills/other")))
 	output := install(t, "--remove")
-	for _, name := range []string{".claude/skills/one", ".agents/skills/one", ".gemini/config/skills/one", ".cursor/skills/one", ".claude/agents/reviewer.md", ".agents/agents/reviewer.md", ".local/bin/claude-guard", ".config/agentic-standards/clis"} {
+	for _, name := range []string{".claude/skills/one", ".agents/skills/one", ".gemini/config/skills/one", ".claude/agents/reviewer.md", ".agents/agents/reviewer.md", ".local/bin/claude-guard", ".config/agentic-standards/clis"} {
 		if _, err := os.Lstat(filepath.Join(home, name)); err == nil {
 			t.Errorf("%s must go", name)
 		}

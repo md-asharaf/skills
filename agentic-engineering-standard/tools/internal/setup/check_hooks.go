@@ -1,8 +1,6 @@
 package setup
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -16,22 +14,13 @@ import (
 	"agent-standards/internal/project"
 )
 
-const (
-	antigravityHooks = ".agents/hooks.json"
-	cursorHooks      = ".cursor/hooks.json"
-	deadHooks        = ": calls the removed Python hooks, so nothing guards this tool; "
-)
+const antigravityHooks = ".agents/hooks.json"
 
 var (
-	oldHookFiles = []string{"6124079dda2a2821e6938b13b05c2c68f9177ad645b08420734d51b7e9c9871b", "3a1a332b8c58ad260a2dadf8177b35f9b74153662b8b87e43ea5829c4de0364c"}
-	globalHook   = regexp.MustCompile(`(?:enforcement|claude-code|ClaudeCode)["']?/hooks/([\w-]+)\.py|agent-standards["']?\s+([\w-]+)`)
-	pythonHook   = regexp.MustCompile(`enforcement/hooks/[\w-]+\.py`)
-	flatEvents   = []string{"SessionStart", "Stop", "PreInvocation", "PostInvocation"}
-	groupEvents  = []string{"PreToolUse", "PostToolUse"}
-	hookNeeds    = map[string][][2]string{
-		antigravity: {{"PreToolUse", "guard"}, {"PreToolUse", "inspection-log"}, {"PostToolUse", "post-edit"}, {"PreInvocation", "context-budget"}, {"Stop", "stop"}, {"SessionStart", "session-check"}},
-		cursor:      {{"preToolUse", "guard"}, {"preToolUse", "inspection-log"}, {"postToolUse", "post-edit"}, {"beforeShellExecution", "guard"}, {"sessionStart", "session-check"}},
-	}
+	globalHook  = regexp.MustCompile(`agent-standards["']?\s+([\w-]+)`)
+	flatEvents  = []string{"SessionStart", "Stop", "PreInvocation", "PostInvocation"}
+	groupEvents = []string{"PreToolUse", "PostToolUse"}
+	hookNeeds   = [][2]string{{"PreToolUse", "guard"}, {"PreToolUse", "inspection-log"}, {"PostToolUse", "post-edit"}, {"PreInvocation", "context-budget"}, {"Stop", "stop"}, {"SessionStart", "session-check"}}
 )
 
 type hookEntry struct {
@@ -71,46 +60,19 @@ func RefusesPush() bool {
 }
 
 func (s *setup) addHookFiles() error {
-	for _, file := range [][3]string{{antigravity, antigravityHooks, "agent-hooks/antigravity.json"}, {cursor, cursorHooks, "agent-hooks/cursor.json"}} {
-		if !s.uses(file[0]) {
-			continue
-		}
-		text, err := s.template(file[2])
-		if err != nil {
-			return err
-		}
-		if err := s.addHookFile(file[1], text); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *setup) addHookFile(name, text string) error {
-	current := s.read(name)
-	sum := sha256.Sum256([]byte(current))
-	switch {
-	case current == "":
-		return s.create("agent-links", name, text)
-	case current == text || !pythonHook.MatchString(current):
-		return nil
-	case !RefusesPush():
-		s.need("agent-links", name+deadHooks+"install the managed layer, then run setup again")
-		return nil
-	case s.check || !slices.Contains(oldHookFiles, hex.EncodeToString(sum[:])):
-		s.need("agent-links", name+deadHooks+"run setup, or replace the file with the template when you changed it yourself")
+	if !s.uses(antigravity) {
 		return nil
 	}
-	s.created = append(s.created, name+" (now calls the Go program)")
-	return s.write(name, text)
+	text, err := s.template("agent-hooks/antigravity.json")
+	if err != nil {
+		return err
+	}
+	return s.create("agent-links", antigravityHooks, text)
 }
 
 func (s *setup) checkHookFiles() {
 	if s.exists(antigravityHooks) {
-		s.reportHooks(antigravityHooks, antigravity, readAntigravity)
-	}
-	if s.exists(cursorHooks) {
-		s.reportHooks(cursorHooks, cursor, readCursor)
+		s.checkAntigravity()
 	}
 	for _, name := range []string{".claude/settings.json", ".claude/settings.local.json"} {
 		if s.exists(name) {
@@ -122,29 +84,23 @@ func (s *setup) checkHookFiles() {
 	}
 }
 
-func (s *setup) reportHooks(name, cli string, read func(text string) (map[string][]string, string)) {
-	text := s.read(name)
-	commands, problem := read(text)
+func (s *setup) checkAntigravity() {
+	text := s.read(antigravityHooks)
+	commands, problem := readAntigravity(text)
 	if problem != "" {
-		s.need("agent-links", name+": "+problem)
+		s.need("agent-links", antigravityHooks+": "+problem)
 		return
 	}
-	if pythonHook.MatchString(text) {
-		if !s.uses(cli) {
-			s.need("agent-links", name+deadHooks+"run setup with --cli and every tool in use, "+cli+" included, or delete the file")
-		}
-		return
-	}
-	for _, need := range hookNeeds[cli] {
+	for _, need := range hookNeeds {
 		if !slices.ContainsFunc(commands[need[0]], func(command string) bool {
-			return strings.Contains(command, "agent-standards") && strings.Contains(command, " "+need[1]+" --cli="+cli)
+			return strings.Contains(command, "agent-standards") && strings.Contains(command, " "+need[1]+" --cli="+antigravity)
 		}) {
-			s.need("agent-links", name+": "+need[0]+" must run agent-standards "+need[1]+" --cli="+cli)
+			s.need("agent-links", antigravityHooks+": "+need[0]+" must run agent-standards "+need[1]+" --cli="+antigravity)
 			return
 		}
 	}
-	if wanted, err := s.template("agent-hooks/" + cli + ".json"); err == nil && wanted != text {
-		s.tell("Optional update: " + name + " differs from the skills template " + filepath.Join(s.standard, "enforcement/templates/agent-hooks", cli+".json"))
+	if wanted, err := s.template("agent-hooks/antigravity.json"); err == nil && wanted != text {
+		s.tell("Optional update: " + antigravityHooks + " differs from the skills template " + filepath.Join(s.standard, "enforcement/templates/agent-hooks/antigravity.json"))
 	}
 }
 
@@ -170,29 +126,6 @@ func readAntigravity(text string) (map[string][]string, string) {
 			for _, entry := range entries {
 				found[event] = append(found[event], entry.commands()...)
 			}
-		}
-	}
-	return found, ""
-}
-
-func readCursor(text string) (map[string][]string, string) {
-	var file struct {
-		Version int                    `json:"version"`
-		Hooks   map[string][]hookEntry `json:"hooks"`
-	}
-	if json.Unmarshal([]byte(text), &file) != nil || file.Version != 1 || file.Hooks == nil {
-		return nil, "requires version 1 and hooks object"
-	}
-	runsTwice := len(file.Hooks["beforeShellExecution"]) > 0 && slices.ContainsFunc(file.Hooks["preToolUse"], func(entry hookEntry) bool {
-		return entry.Matcher != nil && strings.Contains(*entry.Matcher, "Shell")
-	})
-	if runsTwice {
-		return nil, "hooks.preToolUse must not match Shell when beforeShellExecution runs the guard"
-	}
-	found := map[string][]string{}
-	for event, entries := range file.Hooks {
-		for _, entry := range entries {
-			found[event] = append(found[event], entry.commands()...)
 		}
 	}
 	return found, ""
@@ -226,7 +159,7 @@ func (s *setup) checkClaude(name string) {
 func (s *setup) checkOwnHooks(name, event string, commands []string) {
 	for _, command := range commands {
 		if found := globalHook.FindStringSubmatch(command); found != nil {
-			s.tell(name + ": hooks." + event + " repeats the global " + found[1] + found[2] + " hook, so it runs twice; remove it there")
+			s.tell(name + ": hooks." + event + " repeats the global " + found[1] + " hook, so it runs twice; remove it there")
 		} else if event == "PreToolUse" && strings.Contains(command, "guard") {
 			s.tell(name + ": its own guard (" + command + ") runs beside the global guard; compare them and keep only what the global one does not refuse")
 		}

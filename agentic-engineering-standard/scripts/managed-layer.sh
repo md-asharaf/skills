@@ -15,7 +15,7 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
 is_complete() {
-  [ -f "$1/managed-settings.json" ] && { [ -f "$1/bin/agent-standards" ] || [ -f "$1/hooks/guard.py" ]; }
+  [ -f "$1/managed-settings.json" ] && [ -f "$1/bin/agent-standards" ]
 }
 
 restore_saved() {
@@ -34,15 +34,10 @@ prepare_next() {
 }
 
 fill_next() {
-  local folder
   prepare_next
-  if [ -d "$TARGET/bin" ]; then sudo rm -rf "$NEXT/hooks"; fi
-  for folder in bin hooks; do
-    [ -d "$1/$folder" ] || continue
-    sudo rm -rf "$NEXT/$folder"
-    sudo install -d -m 755 "$NEXT/$folder"
-    sudo install -m 755 "$1/$folder"/* "$NEXT/$folder/"
-  done
+  sudo rm -rf "$NEXT/bin"
+  sudo install -d -m 755 "$NEXT/bin"
+  sudo install -m 755 "$1/bin"/* "$NEXT/bin/"
   sudo install -m 644 "$1/managed-settings.json" "$NEXT/managed-settings.json"
 }
 
@@ -90,7 +85,7 @@ case "${1:-}" in
     ;;
   remove)
     prepare_next
-    sudo rm -rf "$NEXT/managed-settings.json" "$NEXT/hooks" "$NEXT/bin"
+    sudo rm -rf "$NEXT/managed-settings.json" "$NEXT/bin"
     swap_in_next
     echo "Removed the global hooks and settings; bring them back with: $0 rollback"
     ;;

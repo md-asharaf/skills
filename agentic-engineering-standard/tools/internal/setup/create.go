@@ -13,7 +13,6 @@ const (
 	uiRules     = "frontend-engineering-standard"
 	repoRules   = "monorepo-engineering-standard"
 	ruleChecker = "scripts/checks/rules"
-	oldChecker  = "scripts/checks/check-rules.py"
 	knownList   = "scripts/checks/known-problems.json"
 	semgrepFile = "scripts/checks/semgrep.yml"
 	gatesFile   = "scripts/gates.sh"
@@ -22,8 +21,6 @@ const (
 var (
 	codeProblem  = regexp.MustCompile(`:\d+ [a-z-]+: `)
 	semgrepRule  = regexp.MustCompile(`(?m)^  - id: ([\w.-]+)$`)
-	ruleHeader   = regexp.MustCompile(`(?s)^---\n(.*?)\n---\n(.*)$`)
-	globsLine    = regexp.MustCompile(`(?m)^globs:\s*(.*)$`)
 	spellConfigs = []string{"cspell.json", ".cspell.json", "cspell.config.*"}
 	hookManagers = []string{".husky/pre-commit", "lefthook.yml", "lefthook.yaml", ".pre-commit-config.yaml"}
 )

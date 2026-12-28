@@ -41,4 +41,4 @@ Give a role facts only: the acceptance list, the spec sections and `git diff --s
 
 - **Claude Code:** the agent of that name (`~/.claude/agents/<role>.md`).
 - **Antigravity:** pass the text of `agentic-engineering-standard/agents/<role>.md` through `define_subagent` / `invoke_subagent`, without write tools.
-- **Cursor, or no subagents:** work through `agentic-engineering-standard/agents/<role>.md` in a new chat for every review where possible; otherwise in a separate turn, reading the diff and `REVIEW.md` again, and report that the review was not independent.
+- **No subagents:** work through `agentic-engineering-standard/agents/<role>.md` in a new chat for every review where possible; otherwise in a separate turn, reading the diff and `REVIEW.md` again, and report that the review was not independent.

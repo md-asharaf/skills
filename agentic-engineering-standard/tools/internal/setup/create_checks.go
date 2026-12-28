@@ -42,7 +42,7 @@ func (s *setup) addChecks() error {
 }
 
 func (s *setup) addRuleChecker() error {
-	if s.exists(ruleChecker) || s.exists(oldChecker) && (s.check || s.settings.checks != "" || s.exists(gatesFile)) {
+	if s.exists(ruleChecker) {
 		return nil
 	}
 	if s.check {

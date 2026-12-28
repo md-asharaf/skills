@@ -39,23 +39,23 @@ func TestProtection(t *testing.T) {
 	}
 	const open = `sh -c 'echo {\\\"decision\\\":\\\"ask\\\"}' guard`
 	cases := []struct {
-		name, claude, cursor string
-		code                 int
-		wanted               string
+		name, claude, antigravity string
+		code                      int
+		wanted                    string
 	}{
 		{"working guard", program + " guard", "", 0, "PASS Claude: refused push, skipping hooks, real migration, wrapped push"},
 		{"guard that allows all", "true", "", 1, "FAIL Claude"},
 		{"guard that asks", open, "", 1, "FAIL Claude"},
 		{"missing guard", "/nowhere/guard", "", 1, "FAIL Claude"},
-		{"cursor guard", program + " guard", program + " guard --cli=cursor", 0, "PASS Cursor"},
-		{"cursor without guard", program + " guard", "true", 1, "FAIL Cursor"},
+		{"antigravity guard", program + " guard", program + " guard --cli=antigravity", 0, "PASS Antigravity"},
+		{"antigravity without guard", program + " guard", "true", 1, "FAIL Antigravity"},
 	}
 	for _, item := range cases {
 		managed, root, state := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "state")
 		t.Setenv("XDG_STATE_HOME", state)
 		hooktest.Put(t, managed, "managed-settings.json", `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":"`+item.claude+`"}]}]}}`)
-		if item.cursor != "" {
-			hooktest.Put(t, root, cursorHooks, `{"version":1,"hooks":{"beforeShellExecution":[{"command":"`+item.cursor+`"}]}}`)
+		if item.antigravity != "" {
+			hooktest.Put(t, root, antigravityHooks, `{"a":{"PreToolUse":[{"matcher":"*","hooks":[{"command":"`+item.antigravity+`"}]}]}}`)
 		}
 		var out bytes.Buffer
 		code, err := Protection([]string{"--managed", managed, "--project", root}, &out)

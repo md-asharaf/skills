@@ -20,7 +20,6 @@ import (
 const (
 	antigravity = "antigravity"
 	claude      = "claude"
-	cursor      = "cursor"
 	copilot     = "copilot"
 )
 
@@ -85,7 +84,7 @@ func parse(args []string) (options, error) {
 	}
 	flags.BoolVar(&chosen.check, "check", false, "only report, change nothing")
 	flags.StringVar(&chosen.level, "level", "", "full, light or client")
-	flags.Func("cli", "active tools, such as claude,cursor or all (repeatable)", repeated(&chosen.clis))
+	flags.Func("cli", "active tools, such as claude,antigravity or all (repeatable)", repeated(&chosen.clis))
 	flags.Func("backend", "folder with server code (repeatable)", repeated(&chosen.servers))
 	flags.Func("frontend", "folder with UI code (repeatable)", repeated(&chosen.uis))
 	var places []string

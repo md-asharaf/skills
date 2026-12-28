@@ -16,7 +16,6 @@ func TestWorkingGatesPass(t *testing.T) {
 	split := strings.Replace(strings.Replace(goodGate, "  ci)\n", "  static)\n    gitleaks git .\n", 1), "    npm test\n    ;;\nesac", "    ;;\n  runtime)\n    npm test\n    ;;\nesac", 1)
 	cases := map[string]files{
 		"valid":            nil,
-		"python checker":   {"scripts/gates.sh": strings.ReplaceAll(goodGate, "go run -C scripts/checks/rules . ", "python3 -I scripts/checks/check-rules.py "), "scripts/checks/check-rules.py": "x = 1\n"},
 		"bounded":          {"scripts/gates.sh": strings.Replace(goodGate, "gitleaks git", "run_bounded scan gitleaks git", 1)},
 		"split":            {"scripts/gates.sh": split, ".github/workflows/ci.yml": "steps:\n  - run: scripts/gates.sh static\n  - run: scripts/gates.sh runtime\n"},
 		"jenkins":          {".github/workflows/ci.yml": "", "Jenkinsfile": "steps { sh 'gitleaks git .' }\nsteps { sh './scripts/gates.sh ci' }\n"},
@@ -187,11 +186,8 @@ func TestHookFilesAreChecked(t *testing.T) {
 	cases := []struct {
 		name, file, body, title, wanted string
 	}{
+		{"antigravity without guard", antigravityHooks, `{"a":{"SessionStart":[]}}`, "Still missing", "must run agent-standards guard"},
 		{"nested session hook", antigravityHooks, `{"a":{"SessionStart":[{"hooks":[{"command":"x"}]}]}}`, "Still missing", "requires flat handler objects"},
-		{"cursor version", cursorHooks, `{}`, "Still missing", "requires version 1"},
-		{"cursor without guard", cursorHooks, `{"version":1,"hooks":{}}`, "Still missing", "must run agent-standards guard"},
-		{"cursor guard twice", cursorHooks, `{"version":1,"hooks":{"preToolUse":[{"matcher":"Shell","command":"x"}],"beforeShellExecution":[{"command":"x"}]}}`, "Still missing", "must not match Shell"},
-		{"repeated project hook", ".claude/settings.json", strings.Replace(repeated, "%s", "python3 .skills/agentic-engineering-standard/enforcement/hooks/stop-check.py", 1), "Owner actions", "repeats the global stop-check hook"},
 		{"repeated managed hook", ".claude/settings.local.json", strings.Replace(repeated, "%s", "/etc/claude-code/bin/agent-standards stop", 1), "Owner actions", "repeats the global stop hook"},
 		{"own guard", ".claude/settings.json", `{"hooks":{"PreToolUse":[{"hooks":[{"command":"bash scripts/agent-guard.sh"}]}]}}`, "Owner actions", "scripts/agent-guard.sh) runs beside the global guard"},
 		{"not an object", ".claude/settings.json", `[]`, "Still missing", "hooks must be a JSON object"},
@@ -201,7 +197,7 @@ func TestHookFilesAreChecked(t *testing.T) {
 	}
 	for _, item := range cases {
 		root := hooktest.Repo(t, files{"agent-setup.json": `{"level":"light"}`, item.file: item.body})
-		_, output := setUp(t, root, "--check", "--cli", "claude,cursor,antigravity")
+		_, output := setUp(t, root, "--check", "--cli", "claude,antigravity")
 		if !strings.Contains(section(output, item.title), item.wanted) {
 			t.Errorf("%s: %s", item.name, output)
 		}

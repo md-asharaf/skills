@@ -76,7 +76,7 @@ func (f Fields) Transcript() string {
 }
 
 func (f Fields) Session() string {
-	session, _ := f.Text("session_id", "conversationId", "conversation_id")
+	session, _ := f.Text("session_id", "conversationId")
 	return session
 }
 

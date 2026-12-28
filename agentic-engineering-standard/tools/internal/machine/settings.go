@@ -11,17 +11,8 @@ import (
 	"slices"
 )
 
-const pythonGate = `#!/usr/bin/env bash
-set -euo pipefail
-gate=agentic-engineering-standard/scripts/review-gate.py
-git cat-file -e "HEAD:$gate" 2>/dev/null || { echo "review-gate: this branch has no committed $gate; rebase it onto the default branch first" >&2; exit 1; }
-git show "HEAD:$gate" | python3 -I - check
-exec "%s"
-`
-
 var (
 	weakRule         = regexp.MustCompile(`\bpush\b|filter-branch|filter-repo|git rebase|git reset|--no-verify|(npm|pnpm|yarn) (install|add) \*`)
-	projectHook      = regexp.MustCompile(`agentic-engineering-standard/enforcement/hooks/[\w-]+\.py`)
 	antigravityRules = []string{
 		"command(git push*)", "command(*--no-verify*)", "command(*git commit -n*)", "command(*HUSKY=0*)", "command(*git filter-branch*)",
 		"command(*git filter-repo*)", "command(*drizzle-kit migrate*)", "command(*drizzle-kit push*)",
@@ -78,10 +69,6 @@ func (o object) with(name string, value json.RawMessage) object {
 		}
 	}
 	return append(slices.Clone(o), field{name, value})
-}
-
-func (o object) without(name string) object {
-	return slices.DeleteFunc(slices.Clone(o), func(item field) bool { return item.name == name })
 }
 
 func (o object) text() json.RawMessage {
@@ -226,11 +213,7 @@ func (i *installer) updateClaude() error {
 			return nil, err
 		}
 		i.reportWeakRules(permissions)
-		data = data.with("permissions", permissions.text())
-		if data.get("hooks") == nil {
-			return data, nil
-		}
-		return withoutOldHooks(data)
+		return data.with("permissions", permissions.text()), nil
 	})
 	if isChanged {
 		i.done = append(i.done, "updated "+place)
@@ -248,68 +231,4 @@ func (i *installer) reportWeakRules(permissions object) {
 			i.todo = append(i.todo, "REVIEW allow rule that weakens the guard: "+rule)
 		}
 	}
-}
-
-func withoutOldHooks(data object) (object, error) {
-	events, err := readObject(data.get("hooks"))
-	if err != nil {
-		return nil, err
-	}
-	for _, event := range slices.Clone(events) {
-		var entries []json.RawMessage
-		if json.Unmarshal(event.value, &entries) != nil {
-			continue
-		}
-		if !projectHook.Match(event.value) {
-			continue
-		}
-		var kept []json.RawMessage
-		for _, entry := range entries {
-			left, err := withoutOldCommands(entry)
-			if err != nil {
-				return nil, err
-			}
-			if left != nil {
-				kept = append(kept, left)
-			}
-		}
-		switch {
-		case len(kept) == 0:
-			events = events.without(event.name)
-		default:
-			events = events.with(event.name, list(kept))
-		}
-	}
-	return data.with("hooks", events.text()), nil
-}
-
-func withoutOldCommands(raw json.RawMessage) (json.RawMessage, error) {
-	if !projectHook.Match(raw) {
-		return raw, nil
-	}
-	entry, err := readObject(raw)
-	if err != nil {
-		return nil, err
-	}
-	var hooks []json.RawMessage
-	if err := json.Unmarshal(entry.get("hooks"), &hooks); err != nil {
-		return nil, err
-	}
-	kept := slices.DeleteFunc(hooks, func(hook json.RawMessage) bool { return projectHook.Match(hook) })
-	if len(kept) == 0 {
-		return nil, nil
-	}
-	return entry.with("hooks", list(kept)).text(), nil
-}
-
-func list(items []json.RawMessage) json.RawMessage {
-	return slices.Concat([]byte("["), bytes.Join(asBytes(items), []byte(",")), []byte("]"))
-}
-
-func asBytes(items []json.RawMessage) [][]byte {
-	parts := make([][]byte, len(items))
-	for index, item := range items {
-		parts[index] = item
-	}
-	return parts
 }

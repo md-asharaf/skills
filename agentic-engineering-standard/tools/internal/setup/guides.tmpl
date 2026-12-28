@@ -71,13 +71,6 @@ Read the matching index & atomic `rules/*.md` files before editing (never inline
 {{define "pointer" -}}
 Read and follow AGENTS.md and .skills/agentic-engineering-standard/HARD-RULES.md before any change.{{if .Servers}} Server code also follows .skills/backend-engineering-standard/SKILL.md.{{end}}{{if .UIs}} UI code follows .skills/frontend-engineering-standard/SKILL.md.{{end}}{{if .Workspace}} Monorepo layout follows .skills/monorepo-engineering-standard/SKILL.md.{{end}} Read matching rules/*.md files before the first edit. Before committing, review the diff against .skills/agentic-engineering-standard/enforcement/REVIEW.md. Never push; the owner pushes.
 {{end}}
-{{define "cursor" -}}
----
-description: Owner standards for every change
-alwaysApply: true
----
-Read and follow AGENTS.md and .skills/agentic-engineering-standard/HARD-RULES.md before any change.{{if .Servers}} Server code also follows .skills/backend-engineering-standard/SKILL.md.{{end}}{{if .UIs}} UI code follows .skills/frontend-engineering-standard/SKILL.md.{{end}}{{if .Workspace}} Monorepo layout follows .skills/monorepo-engineering-standard/SKILL.md.{{end}} Read matching rules/*.md files before the first edit. Before committing, review the diff against .skills/agentic-engineering-standard/enforcement/REVIEW.md. Never push; the owner pushes.
-{{end}}
 {{define "task" -}}
 # Active Task State
 

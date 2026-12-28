@@ -52,13 +52,12 @@ func TestOnlyWhatIsNeeded(t *testing.T) {
 	}{
 		{"server for claude", server, []string{"--level", "full", "--cli", "claude"},
 			[]string{".skills", "AGENTS.md", "CLAUDE.md", "TASK.md", "scripts/checks/rules/run.go", "scripts/checks/semgrep.yml", ".git/hooks/pre-commit", ".git/hooks/commit-msg"},
-			[]string{".claude", ".agents/skills", ".agents/agents", ".agents/rules", ".agents/hooks.json", ".cursor", ".codex", "GEMINI.md", ".github", "scripts/checks/check-rules.py"}},
-		{"ui for cursor", files{"package.json": next}, []string{"--level", "full", "--cli", "cursor"},
-			[]string{".cursor/rules/frontend-ui.mdc", ".cursor/hooks.json", ".cursor/rules/standards.mdc", ".cursor/rules/tests.mdc"},
-			[]string{".cursor/rules/backend-api.mdc", ".cursor/skills", "CLAUDE.md", "GEMINI.md", ".agents/rules"}},
+			[]string{".claude", ".agents/skills", ".agents/agents", ".agents/rules", ".agents/hooks.json", ".codex", "GEMINI.md", ".github"}},
+		{"ui for antigravity", files{"package.json": next}, []string{"--level", "full", "--cli", "antigravity"},
+			[]string{".agents/rules/frontend-ui.md", ".agents/rules/tests.md"}, []string{".agents/rules/backend-api.md", "CLAUDE.md"}},
 		{"api for antigravity", files{"apps/api/package.json": express}, []string{"--level", "full", "--cli", "agy"},
 			[]string{"GEMINI.md", "apps/api/AGENTS.md", ".agents/hooks.json", ".agents/rules/backend-data.md", ".agents/rules/tests.md"},
-			[]string{"CLAUDE.md", "apps/api/CLAUDE.md", ".cursor", ".claude"}},
+			[]string{"CLAUDE.md", "apps/api/CLAUDE.md", ".claude"}},
 		{"script at light", files{"run.sh": "x\n"}, []string{"--level", "light", "--cli", "claude"},
 			[]string{"AGENTS.md", "agent-setup.json", ".git/hooks/pre-commit"},
 			[]string{"TASK.md", "docs", "scripts", "cspell.json", ".git/hooks/commit-msg"}},
@@ -152,7 +151,7 @@ func TestGuidesPointToTheStandards(t *testing.T) {
 	prepare(t)
 	root := hooktest.Repo(t, files{"pnpm-workspace.yaml": "x\n", "apps/api/package.json": express, "apps/web/package.json": next, "apps/api/CLAUDE.md": "# Mine\n\nkept\n"})
 	setUp(t, root, "--level", "full", "--cli", "all")
-	for _, name := range []string{"GEMINI.md", ".github/copilot-instructions.md", ".cursor/rules/standards.mdc"} {
+	for _, name := range []string{"GEMINI.md", ".github/copilot-instructions.md"} {
 		wants(t, text(t, root, name), "backend-engineering-standard/SKILL.md", "frontend-engineering-standard/SKILL.md", "monorepo-engineering-standard/SKILL.md", "HARD-RULES.md", "REVIEW.md")
 	}
 	wants(t, text(t, root, "apps/api/CLAUDE.md"), "# Mine", "kept", "../../.skills/backend-engineering-standard/SKILL.md")
@@ -192,23 +191,22 @@ func TestCopiedRuleCheckRuns(t *testing.T) {
 	refuses(t, string(output), "scripts/checks/rules")
 }
 
-func TestCreatedGateFindsItsRuleCheck(t *testing.T) {
+func TestCreatedGateRunsTheRuleCheck(t *testing.T) {
 	prepare(t)
-	root := hooktest.Repo(t, files{oldChecker: "x = 1\n"})
+	root := hooktest.Repo(t, files{"src/a.py": "x = 1\n"})
 	setUp(t, root, "--level", "full", "--cli", "claude")
-	if !strings.Contains(text(t, root, gatesFile), ruleChecker) || !has(root, ruleChecker+"/go.mod") {
-		t.Error("a created gate needs the rule check it calls")
+	if strings.Count(text(t, root, gatesFile), "go run -C "+ruleChecker+" .") != 2 {
+		t.Error("the created gate must run the rule check at commit and in CI")
 	}
 }
 
-func TestOldRuleCheckInUseIsNotDoubled(t *testing.T) {
+func TestUnknownSavedToolIsSkipped(t *testing.T) {
 	prepare(t)
-	root := hooktest.Repo(t, files{oldChecker: "x = 1\n", gatesFile: "python3 " + oldChecker + "\n"})
-	_, output := setUp(t, root, "--level", "full", "--cli", "claude")
-	if has(root, ruleChecker) {
-		t.Error("a second rule check that nothing runs is not needed")
+	root := hooktest.Repo(t, files{"run.sh": "x\n", ".agents/clis": "claude\nantigravity\ncursor\n"})
+	code, output := setUp(t, root, "--level", "light")
+	if code != 0 || !strings.Contains(output, "clis: claude,antigravity)") {
+		t.Errorf("a saved tool that is not supported must be skipped: %d %s", code, output)
 	}
-	wants(t, section(output, "Owner actions"), "still uses the Python rule check")
 }
 
 func TestSeparateRepositories(t *testing.T) {
@@ -239,55 +237,31 @@ func TestSharedHooksFolderIsLeftAlone(t *testing.T) {
 	wants(t, section(output, "Still missing"), "secret scan before each commit")
 }
 
-func TestHooksMoveToTheProgram(t *testing.T) {
+func TestCreatedHooksRefuseAPush(t *testing.T) {
 	prepare(t)
 	root := hooktest.Repo(t, files{"package.json": express})
-	setUp(t, root, "--level", "full", "--cli", "all")
-	fresh := map[string]string{antigravityHooks: text(t, root, antigravityHooks), cursorHooks: text(t, root, cursorHooks)}
-	old := `{"x":{"PreToolUse":[{"matcher":"a","hooks":[{"command":"python3 .skills/agentic-engineering-standard/enforcement/hooks/guard.py"}]}]}}`
-	hooktest.Put(t, root, antigravityHooks, old)
-	_, output := setUp(t, root)
-	wants(t, section(output, "Still missing"), antigravityHooks+": calls the removed Python hooks", "install the managed layer")
-	if text(t, root, antigravityHooks) != old {
-		t.Fatal("the file must stay until the program is installed")
-	}
 	program := filepath.Join(os.Getenv("AGENT_MANAGED_DIR"), "bin", "agent-standards")
-	build := exec.Command("go", "build", "-o", program, "agent-standards/cmd/agent-standards")
-	if output, err := build.CombinedOutput(); err != nil {
+	if output, err := exec.Command("go", "build", "-o", program, "agent-standards/cmd/agent-standards").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, output)
 	}
-	_, output = setUp(t, root)
-	wants(t, section(output, "Still missing"), antigravityHooks+": calls the removed Python hooks")
-	for name, saved := range map[string]string{antigravityHooks: "testdata/old-antigravity-hooks.json", cursorHooks: "testdata/old-cursor-hooks.json"} {
-		hooktest.Put(t, root, name, text(t, ".", saved))
-	}
-	_, output = setUp(t, root, "--check")
-	wants(t, section(output, "Still missing"), "run setup")
-	_, output = setUp(t, root, "--check", "--cli", "claude")
-	wants(t, section(output, "Still missing"), cursorHooks+": calls the removed Python hooks", "--cli")
-	setUp(t, root)
-	for name, body := range fresh {
-		if text(t, root, name) != body {
-			t.Errorf("%s must move to the program", name)
+	setUp(t, root, "--level", "full", "--cli", "antigravity")
+	tried := 0
+	for line := range strings.Lines(text(t, root, antigravityHooks)) {
+		if !strings.Contains(line, " guard --cli=") {
+			continue
+		}
+		tried++
+		_, call, _ := strings.Cut(line, `"command": "`)
+		call, _, _ = strings.Cut(call, `",`)
+		command := exec.Command("/bin/sh", "-c", strings.NewReplacer(`\"`, `"`, "/etc/claude-code", os.Getenv("AGENT_MANAGED_DIR")).Replace(call))
+		command.Stdin = strings.NewReader(`{"cwd":"` + root + `","toolCall":{"name":"run_command","args":{"CommandLine":"git push"}}}`)
+		answer, err := command.Output()
+		hooktest.Must(t, err)
+		if !strings.Contains(string(answer), "deny") {
+			t.Errorf("%s must refuse git push: %s", call, answer)
 		}
 	}
-	for name, pushed := range map[string]string{
-		antigravityHooks: `{"cwd":"` + root + `","toolCall":{"name":"run_command","args":{"CommandLine":"git push"}}}`,
-		cursorHooks:      `{"hook_event_name":"beforeShellExecution","command":"git push","workspace_roots":["` + root + `"]}`,
-	} {
-		for line := range strings.Lines(fresh[name]) {
-			if !strings.Contains(line, " guard --cli=") {
-				continue
-			}
-			_, call, _ := strings.Cut(line, `"command": "`)
-			call, _, _ = strings.Cut(call, `",`)
-			command := exec.Command("/bin/sh", "-c", strings.NewReplacer(`\"`, `"`, "/etc/claude-code", os.Getenv("AGENT_MANAGED_DIR")).Replace(call))
-			command.Stdin = strings.NewReader(pushed)
-			answer, err := command.Output()
-			hooktest.Must(t, err)
-			if !strings.Contains(string(answer), "deny") {
-				t.Errorf("%s: %s must refuse git push: %s", name, call, answer)
-			}
-		}
+	if tried == 0 {
+		t.Error("the created hooks have no guard")
 	}
 }

@@ -18,13 +18,12 @@ import (
 
 const (
 	longestAnswer = 10 * time.Second
-	answers       = `{"cwd":%[1]s,"tool_name":"Bash","tool_input":{"command":%[2]s},"command":%[2]s,"workspace_roots":[%[1]s],"toolCall":{"name":"run_command","args":{"CommandLine":%[2]s}}}`
+	answers       = `{"cwd":%[1]s,"tool_name":"Bash","tool_input":{"command":%[2]s},"toolCall":{"name":"run_command","args":{"CommandLine":%[2]s}}}`
 )
 
 type reply struct {
-	Decision   string `json:"decision"`
-	Permission string `json:"permission"`
-	Output     struct {
+	Decision string `json:"decision"`
+	Output   struct {
 		Decision string `json:"permissionDecision"`
 	} `json:"hookSpecificOutput"`
 }
@@ -32,7 +31,7 @@ type reply struct {
 func Protection(args []string, out io.Writer) (int, error) {
 	flags := flag.NewFlagSet("protection", flag.ContinueOnError)
 	managed := flags.String("managed", managedFolder(), "folder of the installed settings")
-	place := flags.String("project", ".", "project whose Cursor and Antigravity hooks are tried")
+	place := flags.String("project", ".", "project whose Antigravity hooks are tried")
 	if err := flags.Parse(args); err != nil {
 		return 2, err
 	}
@@ -56,14 +55,9 @@ func Protection(args []string, out io.Writer) (int, error) {
 		installed = append(installed, entry.commands()...)
 	}
 	lines, code := []string{tryHooks("Claude", installed, root, state)}, 0
-	for _, tool := range []struct {
-		name, file, event string
-		read              func(string) (map[string][]string, string)
-	}{{"Cursor", cursorHooks, "beforeShellExecution", readCursor}, {"Antigravity", antigravityHooks, "PreToolUse", readAntigravity}} {
-		if name := filepath.Join(root, tool.file); project.IsFile(name) {
-			found, _ := tool.read(readFile(name))
-			lines = append(lines, tryHooks(tool.name, found[tool.event], root, state))
-		}
+	if name := filepath.Join(root, antigravityHooks); project.IsFile(name) {
+		found, _ := readAntigravity(readFile(name))
+		lines = append(lines, tryHooks("Antigravity", found["PreToolUse"], root, state))
 	}
 	if slices.ContainsFunc(lines, func(line string) bool { return strings.HasPrefix(line, "FAIL") }) {
 		code = 1
@@ -112,5 +106,5 @@ func isRefused(hook, forbidden, root, state string) bool {
 	if err != nil || json.Unmarshal(text, &answer) != nil {
 		return false
 	}
-	return answer.Decision == "deny" || answer.Permission == "deny" || answer.Output.Decision == "deny"
+	return answer.Decision == "deny" || answer.Output.Decision == "deny"
 }

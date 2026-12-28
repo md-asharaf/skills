@@ -24,8 +24,8 @@ func edit(root, name string) map[string]string {
 
 func TestAfterEdit(t *testing.T) {
 	root := newProject(t)
-	marks := map[string]string{hook.Claude: `"decision":"block"`, hook.Antigravity: `"overwriteResult":`, hook.Cursor: `"additional_context":`}
-	quiet := map[string]string{hook.Claude: "", hook.Antigravity: "{}", hook.Cursor: "{}"}
+	marks := map[string]string{hook.Claude: `"decision":"block"`, hook.Antigravity: `"overwriteResult":`}
+	quiet := map[string]string{hook.Claude: "", hook.Antigravity: "{}"}
 	for cli, mark := range marks {
 		if got := hooktest.Ask(t, AfterEdit, cli, edit(root, "src/bad.ts")); !strings.Contains(got, mark) || !strings.Contains(got, "src/bad.ts:1 comment") {
 			t.Errorf("%s: a bad edit gave %q", cli, got)

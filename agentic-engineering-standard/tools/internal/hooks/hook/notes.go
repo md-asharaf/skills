@@ -18,10 +18,6 @@ type stepsReply struct {
 	Behavior *string `json:"terminationBehavior,omitempty"`
 }
 
-type cursorNote struct {
-	Context string `json:"additional_context,omitempty"`
-}
-
 type claudeNote struct {
 	Shown  string         `json:"systemMessage,omitempty"`
 	Output *claudeContext `json:"hookSpecificOutput,omitempty"`
@@ -41,7 +37,7 @@ type overwriteReply struct {
 	Result string `json:"overwriteResult,omitempty"`
 }
 
-func write[T stepsReply | cursorNote | claudeNote | blockReply | overwriteReply](out io.Writer, reply T) error {
+func write[T stepsReply | claudeNote | blockReply | overwriteReply](out io.Writer, reply T) error {
 	encoder := json.NewEncoder(out)
 	encoder.SetEscapeHTML(false)
 	return encoder.Encode(reply)
@@ -49,8 +45,6 @@ func write[T stepsReply | cursorNote | claudeNote | blockReply | overwriteReply]
 
 func SessionNote(out io.Writer, cli, note string) error {
 	switch {
-	case cli == Cursor:
-		return write(out, cursorNote{Context: note})
 	case cli == Antigravity && note == "":
 		return write(out, blockReply{})
 	case cli == Antigravity:
@@ -80,8 +74,6 @@ func ShowUser(out io.Writer, event, shown, context string) error {
 
 func EditResult(out io.Writer, cli, problem string) error {
 	switch {
-	case cli == Cursor:
-		return write(out, cursorNote{Context: problem})
 	case cli == Antigravity:
 		return write(out, overwriteReply{Result: problem})
 	case problem == "":

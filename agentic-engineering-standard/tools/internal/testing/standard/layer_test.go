@@ -12,6 +12,7 @@ import (
 
 const (
 	firstSettings = "{\"first\": true}\n"
+	firstProgram  = "first\n"
 	lastStep      = 22
 	fakeSudo      = `#!/bin/sh
 count=$(cat "$COUNT_FILE" 2>/dev/null || echo 0)
@@ -26,7 +27,7 @@ func newLayer(t *testing.T) string {
 	t.Helper()
 	folder := filepath.Join(t.TempDir(), "layer folder")
 	hooktest.Put(t, folder, "managed-settings.json", firstSettings)
-	hooktest.Put(t, folder, "hooks/guard.py", "first\n")
+	hooktest.Put(t, folder, "bin/agent-standards", firstProgram)
 	hooktest.Put(t, folder, "guard.off", "")
 	return folder
 }
@@ -44,14 +45,13 @@ func layer(t *testing.T, folder, word string, failAt int) (int, string) {
 
 func state(folder string) string {
 	settings, err := os.ReadFile(filepath.Join(folder, "managed-settings.json"))
-	_, programErr := os.Stat(filepath.Join(folder, "bin/agent-standards"))
-	_, guardErr := os.Stat(filepath.Join(folder, "hooks/guard.py"))
+	program, programErr := os.ReadFile(filepath.Join(folder, "bin/agent-standards"))
 	switch {
-	case err != nil && programErr != nil && guardErr != nil:
+	case err != nil && programErr != nil:
 		return "none"
-	case err == nil && string(settings) == firstSettings && guardErr == nil:
+	case err == nil && string(settings) == firstSettings && string(program) == firstProgram:
 		return "first"
-	case err == nil && string(settings) != firstSettings && programErr == nil:
+	case err == nil && string(settings) != firstSettings && programErr == nil && string(program) != firstProgram:
 		return "current"
 	}
 	return "half"
@@ -70,13 +70,12 @@ func TestLayerSteps(t *testing.T) {
 			t.Fatalf("%s: exit %d, %s, wanted %s: %s", step.word, code, state(folder), step.want, output)
 		}
 	}
-	hooktest.Put(t, folder, "hooks/guard.py", "old\n")
 	hooktest.Put(t, folder, "bin/agent-standards", "outdated\n")
 	if code, output := layer(t, folder, "install", 0); code != 0 || state(folder) != "current" {
 		t.Fatalf("an update must work: %s", output)
 	}
-	if _, err := os.Stat(filepath.Join(folder, "hooks")); err == nil {
-		t.Error("an update must drop the old hooks folder")
+	if program, err := os.ReadFile(filepath.Join(folder, "bin/agent-standards")); err != nil || string(program) == "outdated\n" {
+		t.Errorf("an update must replace the program: %v", err)
 	}
 	hooktest.Must(t, os.Rename(folder+".previous", folder+".discard"))
 	if code, output := layer(t, folder, "rollback", 0); code != 0 || state(folder) == "half" {
