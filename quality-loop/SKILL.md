@@ -19,7 +19,7 @@ Each step ends with something the next step needs, so follow them in order. The 
 
 ## Steps
 
-1. **Understand.** Read the spec, the matching rules and the nearest existing pattern. When the work spans more than 3 files in an unfamiliar area, use `codebase-researcher`. Ask the owner only what neither the spec nor the code answers and what would change the result: all questions in one message, each with your recommendation.
+1. **Understand.** Read the spec, the matching rules and the nearest existing pattern. When the work spans more than 3 files in an unfamiliar area, use `codebase-researcher`. Ask the owner only what neither the spec nor the code answers and what would change the result: all questions in one message, each with your recommendation. Before you ask, look at how real systems solve the same problem, weigh that against this product's goal, and name the `Basis:` in the recommended option (hard rule 4).
 2. **Plan.** Write the acceptance list (`process-inspection-verification` §7.1), one line for each thing that must work, also when it fails, is repeated or is refused:
    `- [ ] Must: <what works> | fails when: <what you would see if it did not>`
    Add `| open: <question>` where the spec does not decide. Then check the plan: every part of the request has a line, every line can be proved, and nothing is planned that no line needs. For large work cut slices that each work and can be committed alone, riskiest first. Show the owner the list and wait when the work is large or a line is open; otherwise go on.
