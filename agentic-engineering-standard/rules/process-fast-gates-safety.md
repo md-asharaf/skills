@@ -41,7 +41,7 @@ Ask with the agent's question dialog where it has one, each question clear on it
 - Never modify gate scripts, hooks, lint/type rules, CI workflows, allowlists, or `.env` files unless explicitly instructed (show diff first).
 - Check `git diff --stat` before committing; revert unrelated churn.
 - Remove temporary worktrees (`git worktree remove --force`), test containers (`docker rm -f`), caches, and scratch files before finishing.
-- After verifying and committing a step, immediately start the next queued step in `TASK.md` unless blocked by §5.1, §5.3, credentials, or migrations. Write the context-reset line only when you stop.
+- Finish and commit one slice, or one small group of related items, per session. Then record the state in `TASK.md` (where the project has one), stop and write the context-reset line; start the next one in the same session only when the owner asks. Without a `TASK.md`, do not reset while acceptance lines are open: write `No reset yet: <open lines>`.
 
 ### Banned Destructive Actions (§5.3)
 Never execute without explicit user instruction:
