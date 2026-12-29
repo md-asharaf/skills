@@ -65,7 +65,10 @@ func TestEveryQuestionIsChecked(t *testing.T) {
 	if !strings.Contains(got, `"deny"`) || !strings.Contains(got, "C (Recommended)") || strings.Contains(got, "A (Recommended)") {
 		t.Errorf("only the second question should be named, got %q", got)
 	}
-	for _, help := range []string{"`Basis:` with a link", "`Basis: my judgment only`"} {
+	for _, help := range []string{
+		"compare the options again", "recommend another one if the source favours it",
+		"`Basis:` with a link", "`Basis: my judgment only`", "never when you did not look",
+	} {
 		if !strings.Contains(got, help) {
 			t.Errorf("the reason should say %q, got %q", help, got)
 		}

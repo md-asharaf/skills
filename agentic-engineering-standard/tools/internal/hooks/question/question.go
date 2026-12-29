@@ -10,9 +10,10 @@ import (
 	"agent-standards/internal/hooks/hook"
 )
 
-const reason = "Name the basis first (§12.4): %s. In the description of each recommended option write `Basis:` with a link to " +
-	"official documentation or a real production system that you opened, or `Basis: my judgment only` when you looked and found no source, " +
-	"and state its main downside and refactor cost. Then ask again."
+const reason = "Name the basis first (§12.4): %s. Open official documentation or a real production system for each one, " +
+	"then compare the options again and recommend another one if the source favours it. In the description of each recommended option " +
+	"write `Basis:` with a link to what you opened, or `Basis: my judgment only` when you looked and found no source, " +
+	"never when you did not look, and state its main downside and refactor cost. Then ask again."
 
 var (
 	recommended = regexp.MustCompile(`(?i)\(recommended\)`)
