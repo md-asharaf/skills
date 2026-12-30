@@ -37,5 +37,5 @@ Return `{ statusCode, code, message, details?, requestId, timestamp, path }` on 
 - Never expose SQL queries, table/column names, credentials, file paths, or stack traces in HTTP responses. Log full context internally with `requestId` and return a sanitized `INTERNAL_SERVER_ERROR` envelope.
 
 ### No False Success (§4.6)
-- Answer success only when the requested change took effect; queued work answers as queued (§5.1), and its failure is visible later. A safe repeat (the same `PUT`, `DELETE` or `Idempotency-Key`) counts as success.
+- Answer success only when the requested change took effect; queued work answers as queued (`api-contracts-idempotency` §5.1), and its failure is visible later. A safe repeat (the same `PUT`, `DELETE` or `Idempotency-Key`) counts as success.
 - Refuse unknown or unusable values from API clients by name instead of ignoring them. Webhook receivers instead acknowledge and log verified events and fields they do not handle, so that the provider does not keep retrying.

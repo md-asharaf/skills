@@ -8,7 +8,7 @@ enforced_by: agent-standards inspection-log + agent-standards check (acceptance 
 ## Primary Source Inspection, Honest Verification & Doc-Sync
 
 ### Read Before Editing (§2)
-Before the first code edit of a task, open the rule files that match it, the spec section and the nearest existing pattern in the repository. Open them again when a refactor or a context compaction leaves you unsure of what they say. The `inspection-log` hook looks at which rule files the session opened; it asks for no text in chat.
+Before the first code edit, open all rule files of each area you touch (hard rule 2 lists them), the spec section and the nearest existing pattern in the repository. Do not choose among the files of an area: all server rules together are only about 8,000 tokens, and all UI rules about 3,000. Open them again after a context compaction, because the summary does not keep them. The `inspection-log` hook looks at which rule files the session opened since then; it asks for no text in chat.
 
 The closing report names them in one line: `Read: <spec and rule sections> | Pattern: <path>`.
 
@@ -37,4 +37,4 @@ Static builds and linters never prove runtime correctness. Exercise changed endp
 
 ### Continuous Documentation Synchronization (§8)
 - Update affected docs/specs (routes, error codes, DB columns, env vars + `.env.example`) **in the same commit** as the code change.
-- If an existing spec conflicts with the requested behavior or is ambiguous, stop and ask (§5.1) before rewriting the spec; otherwise record spec gaps in the completion report.
+- If an existing spec conflicts with the requested behavior or is ambiguous, stop and ask (`process-fast-gates-safety` §5.1) before rewriting the spec; otherwise record spec gaps in the completion report.

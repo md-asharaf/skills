@@ -16,7 +16,7 @@ enforced_by: agent-standards check (--require-tests) + question-basis + review
 ### Precedence Hierarchy of Truth (§11)
 1. **Tier 1 (Highest):** Project primary specification (`SPEC.md`, OpenAPI, `ARCHITECTURE.md`).
 2. **Tier 2:** Engineering standards & project rules (`HARD-RULES.md`, `AGENTS.md`, `CLAUDE.md`, `.skills/`).
-3. **Tier 3:** Existing codebase patterns. Legacy code violating Tier 1 or Tier 2 is a defect to fix, never a pattern to copy. Report any Tier 1 vs Tier 2 conflict immediately (§5.1).
+3. **Tier 3:** Existing codebase patterns. Legacy code violating Tier 1 or Tier 2 is a defect to fix, never a pattern to copy. Report any Tier 1 vs Tier 2 conflict immediately (`process-fast-gates-safety` §5.1).
 - **Applicability (§11.1):** Process rules (§1–§13) apply universally; backend, frontend, and monorepo standards apply only to matching areas; technology-specific rules apply only when that stack is used.
 
 ### Decision Standard & Honest Disagreement (§12)

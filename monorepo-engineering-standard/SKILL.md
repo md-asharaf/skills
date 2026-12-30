@@ -9,9 +9,9 @@ description: Monorepo workspace topology, unidirectional app-to-package DAG, sin
 **Shared laws:** Agent workflow and code invariants (§13) live in `agentic-engineering-standard`. Server: `backend-engineering-standard`. UI: `frontend-engineering-standard`.
 **Reference configs:** [references/configs.md](references/configs.md).
 
-## Rules (Read the Matching Files Before Editing)
+## Rules (Read All of Them Before the First Edit)
 
-| Read when you touch | File in `rules/` | Covers |
+| Matters most when you touch | File in `rules/` | Covers |
 | :--- | :--- | :--- |
 | Packages, apps, imports, workspace boundaries | `mono-dag-topology.md` | §1, §2: `apps/*` vs `packages/*`, apps import packages only, no cycles, allowed dependencies |
 | Dependencies, lockfiles, `tsconfig`, lint presets | `mono-package-protocol.md` | §3, §5: one lockfile, `workspace:*`, no undeclared imports, one version, shared configs |

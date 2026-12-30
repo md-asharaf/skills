@@ -1,7 +1,7 @@
 ---
 title: Five Mandatory View Lifecycle States
 impact: CRITICAL
-sections: "§3, §3.1, §3.2, §3.3, §3.4, §3.5"
+sections: "§3, §3.1, §3.2, §3.3, §3.4, §3.5, §3.6"
 enforced_by: 5-state component tests (Testing Library / Storybook / Flutter widget) + visual screenshot checks + review
 ---
 
@@ -22,3 +22,4 @@ Every async data view, page, table, drawer, modal, and widget must explicitly ha
 - **Success Feedback & Cache Sync (§3.3):** Confirm mutations via non-intrusive Toast (`<= 2` lines) or updated status, and invalidate affected queries so badges/counts refresh immediately.
 - **Empty States (§3.4):** Never render an empty table or blank collapsed card; include (1) semantic icon, (2) plain explanation, and (3) primary CTA or filter-reset action.
 - **Resilient Error States & Boundaries (§3.5):** Wrap independent widgets/sections in Error Boundaries so one widget failure never crashes the shell; always show plain text + `[Retry]`. A failed load never looks like an empty list, "not found" or a zero, and typed text stays in the form when saving fails.
+- **Lost Answers (§3.6):** When a change was sent and no clear answer came back (timeout, dropped connection, `502`/`504`), say that it is not known whether the change was made, never that it failed or worked. Read the current state again and show it. Offer to send the change again only when that cannot make it twice (the same `Idempotency-Key`). Keep the warning until the state is known; a later refused try does not remove it. Every result text claims only what the answer proves: queued is not sent, and sent is not delivered.

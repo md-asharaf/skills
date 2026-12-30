@@ -10,9 +10,11 @@ description: Universal backend architecture, hexagonal layering, domain errors, 
 **Reference examples:** [references/examples.md](references/examples.md).
 **Applicability:** Apply rules matching the project's spec and stack; never introduce DB/queue/storage tech solely to satisfy an example. If unclear or conflicting with `SPEC.md`, stop and ask.
 
-## Rules (Read the Matching Files Before Editing)
+## Rules (Read All of Them Before the First Edit)
 
-| Read when you touch | File in `rules/` | Covers |
+All 15 files together are about 8,000 tokens. Read them in two calls, because longer output is cut off: `rules/{a,o}*.md`, then `rules/{d,s,t}*.md`. The table says where each topic is.
+
+| Matters most when you touch | File in `rules/` | Covers |
 | :--- | :--- | :--- |
 | New module, any import between layers | `arch-three-rings.md` | Transport / Domain / Infrastructure rings, layer DAG, zero cycles |
 | Any controller, service, repository, job, port, DTO | `arch-file-roles.md` | What each file kind may do, `<= 1` service call per controller, DTOs stop at the controller |

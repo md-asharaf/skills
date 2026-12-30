@@ -8,13 +8,15 @@ description: UI component reuse, strict prop contracts, 5 view lifecycle states,
 **Applies to:** Web and mobile UIs (React, Next.js, Vue, Svelte, Vite, React Native, Tailwind, Flutter).
 **Shared laws:** Agent workflow and code invariants live in `agentic-engineering-standard`. Server: `backend-engineering-standard`. Monorepo: `monorepo-engineering-standard`.
 
-## Rules (Read the Matching Files Before Editing)
+## Rules (Read All of Them Before the First Edit)
 
-| Read when you touch | File in `rules/` | Covers |
+All 7 files together are about 3,000 tokens: `rules/*.md`. The table says where each topic is.
+
+| Matters most when you touch | File in `rules/` | Covers |
 | :--- | :--- | :--- |
 | Components, buttons, forms, tables, modals | `ui-primitives-props.md` | Shared primitives, typed variants, `icon`, `isLoading`, `LinkButton`, `aria-label`, units of amounts and dates |
 | Styling, colours, spacing | `ui-design-tokens.md` | Semantic tokens only, no raw hex/RGB or arbitrary Tailwind values |
-| Pages, async views, data tables, mutations, empty or error UI | `ui-five-view-states.md` | Loading, Success, Empty, Pending, Error; optimistic updates |
+| Pages, async views, data tables, mutations, empty or error UI | `ui-five-view-states.md` | Loading, Success, Empty, Pending, Error; optimistic updates; lost answers |
 | Pages, forms, settings, navigation, dialogs, bulk actions | `ui-ux-golden-rules.md` | Settings locality, one primary action, unsaved guard, URL as state, bulk bar |
 | Any text people read | `ui-plain-copy.md` | Plain language, banned developer words |
 | Layouts, responsive styling, SSR/RSC, navigation, contrast | `ui-a11y-rendering.md` | WCAG 2.2 AA, keyboard, touch targets, `>= 320px`, server-first rendering |
