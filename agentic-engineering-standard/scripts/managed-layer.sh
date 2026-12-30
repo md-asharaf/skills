@@ -60,7 +60,7 @@ build_new() {
   command -v go >/dev/null || { echo "Go is required (https://go.dev/dl). Install it and run again." >&2; exit 1; }
   built=$(cd "$SCRIPTS/../tools" && go run ./cmd/agent-standards fingerprint .)
   (cd "$SCRIPTS/../tools" && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X agent-standards/internal/source.Built=$built" -o "$STAGE/bin/agent-standards" ./cmd/agent-standards)
-  AGENT_GUARD_ALWAYS_ON=1 "$STAGE/bin/agent-standards" guard <<<'{"cwd":"/","tool_name":"Bash","tool_input":{"command":"git push"}}' | grep -q '"deny"' || { echo "The new guard does not refuse git push, so nothing was installed" >&2; exit 1; }
+  AGENT_GUARD_ALWAYS_ON=1 XDG_STATE_HOME=/dev/null "$STAGE/bin/agent-standards" guard <<<'{"cwd":"/","tool_name":"Bash","tool_input":{"command":"git push"}}' | grep -q '"deny"' || { echo "The new guard does not refuse git push, so nothing was installed" >&2; exit 1; }
   sed "s#/etc/claude-code#$TARGET#g" "$ENFORCEMENT/managed-settings.json" > "$STAGE/managed-settings.json"
 }
 

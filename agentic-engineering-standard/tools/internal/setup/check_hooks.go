@@ -53,7 +53,7 @@ func InstalledProgram() string { return filepath.Join(managedFolder(), "bin", "a
 
 func RefusesPush() bool {
 	command := exec.Command(InstalledProgram(), "guard", "--cli="+antigravity)
-	command.Env = append(os.Environ(), "AGENT_GUARD_ALWAYS_ON=1")
+	command.Env = append(os.Environ(), "AGENT_GUARD_ALWAYS_ON=1", "XDG_STATE_HOME="+os.DevNull)
 	command.Stdin = strings.NewReader(`{"cwd":".","toolCall":{"name":"run_command","args":{"CommandLine":"git push"}}}`)
 	answer, err := command.Output()
 	return err == nil && strings.Contains(string(answer), `"deny"`)

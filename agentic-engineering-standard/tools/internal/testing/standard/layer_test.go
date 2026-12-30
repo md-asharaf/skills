@@ -38,7 +38,7 @@ func layer(t *testing.T, folder, word string, failAt int) (int, string) {
 	hooktest.Put(t, tools, "sudo", fakeSudo)
 	hooktest.Must(t, os.Chmod(filepath.Join(tools, "sudo"), 0o755))
 	command := exec.Command("bash", standard+"scripts/managed-layer.sh", word)
-	command.Env = append(os.Environ(), "AGENT_MANAGED_DIR="+folder, "PATH="+tools+":"+os.Getenv("PATH"), "COUNT_FILE="+filepath.Join(tools, "count"), fmt.Sprintf("FAIL_AT=%d", failAt))
+	command.Env = append(os.Environ(), "AGENT_MANAGED_DIR="+folder, "PATH="+tools+":"+os.Getenv("PATH"), "XDG_STATE_HOME="+folder+".log", "COUNT_FILE="+filepath.Join(tools, "count"), fmt.Sprintf("FAIL_AT=%d", failAt))
 	output, _ := command.CombinedOutput()
 	return command.ProcessState.ExitCode(), string(output)
 }
@@ -69,6 +69,9 @@ func TestLayerSteps(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(folder, "guard.off")); code != step.code || state(folder) != step.want || err != nil {
 			t.Fatalf("%s: exit %d, %s, wanted %s: %s", step.word, code, state(folder), step.want, output)
 		}
+	}
+	if _, err := os.Stat(folder + ".log"); err == nil {
+		t.Error("the probe of the new guard must stay out of the owner's log")
 	}
 	hooktest.Put(t, folder, "bin/agent-standards", "outdated\n")
 	if code, output := layer(t, folder, "install", 0); code != 0 || state(folder) != "current" {

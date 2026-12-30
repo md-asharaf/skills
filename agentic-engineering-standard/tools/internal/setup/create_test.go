@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"agent-standards/internal/project"
 	"agent-standards/internal/testing/hooktest"
 )
 
@@ -244,6 +245,9 @@ func TestCreatedHooksRefuseAPush(t *testing.T) {
 	program := filepath.Join(os.Getenv("AGENT_MANAGED_DIR"), "bin", "agent-standards")
 	if output, err := exec.Command("go", "build", "-o", program, "agent-standards/cmd/agent-standards").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, output)
+	}
+	if log := filepath.Join(os.Getenv("HOME"), ".local", "state", "agent-guard"); !RefusesPush() || project.Exists(log) {
+		t.Error("the probe must be refused and stay out of the owner's log")
 	}
 	setUp(t, root, "--level", "full", "--cli", "antigravity")
 	tried := 0
