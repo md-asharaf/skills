@@ -42,6 +42,11 @@ func (s *setup) point(folder, standard, title string) error {
 	if err != nil {
 		return err
 	}
+	rules := "the index `" + filepath.ToSlash(index) + "` and all its `rules/*.md` files"
+	line := "Read " + rules + " before the first edit, at most 8 in one call."
+	if standard == repoRules {
+		line = "Before changing the workspace, packages or pipeline, read " + rules + "."
+	}
 	var names []string
 	if s.uses(claude) {
 		names = append(names, "CLAUDE.md")
@@ -50,7 +55,7 @@ func (s *setup) point(folder, standard, title string) error {
 		names = append(names, "AGENTS.md")
 	}
 	for _, name := range names {
-		if err := s.pointFrom(path.Join(folder, name), standard, title, "Read the index `"+filepath.ToSlash(index)+"` and all its `rules/*.md` files before the first edit, at most 8 in one call."); err != nil {
+		if err := s.pointFrom(path.Join(folder, name), standard, title, line); err != nil {
 			return err
 		}
 	}

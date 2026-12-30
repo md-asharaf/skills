@@ -158,7 +158,7 @@ func TestGuidesPointToTheStandards(t *testing.T) {
 	}
 	wants(t, text(t, root, "apps/api/CLAUDE.md"), "# Mine", "kept", "../../.skills/backend-engineering-standard/SKILL.md")
 	wants(t, text(t, root, "AGENTS.md"), "Vertical slice", "Screen with 5 async view states")
-	wants(t, text(t, root, "CLAUDE.md"), "monorepo-engineering-standard")
+	wants(t, text(t, root, "CLAUDE.md"), "Before changing the workspace, packages or pipeline, read the index `.skills/monorepo-engineering-standard/SKILL.md`")
 	refuses(t, text(t, root, "apps/web/AGENTS.md"), "backend-engineering-standard")
 }
 
