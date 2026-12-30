@@ -218,6 +218,26 @@ func TestDiffContext(t *testing.T) {
 	}
 }
 
+func TestDiffKnowsTheServerOfTheProject(t *testing.T) {
+	const store = "internal/infrastructure/postgres/orders_store.go"
+	root := hooktest.Repo(t, map[string]string{"go.mod": "module a\nrequire github.com/gin-gonic/gin v1\n", store: "package postgres\n", "docs/guide.md": "x\n"})
+	hooktest.Commit(t, root)
+	stage(t, root, "docs/guide.md", "y\n")
+	if _, got := diff(t, root, "--no-diff"); strings.Contains(got, "backend-engineering-standard") {
+		t.Errorf("a document is no server code: %s", got)
+	}
+	stage(t, root, store, "package postgres\n\nvar a = 1\n")
+	_, got := diff(t, root, "--no-diff")
+	for _, want := range []string{"backend-engineering-standard/SKILL.md", "db-set-based-queries.md", "arch-file-roles.md", "acceptance: server or UI code changed"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "frontend-engineering-standard") {
+		t.Errorf("no UI changed: %s", got)
+	}
+}
+
 func TestDiffAsksWhoApprovedNewSettings(t *testing.T) {
 	root := hooktest.Repo(t, map[string]string{"apps/api/.env.example": "PORT=1\nOLD_NAME=1\n", "docs/setup.md": "x\n"})
 	hooktest.Commit(t, root)

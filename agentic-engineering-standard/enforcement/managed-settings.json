@@ -61,7 +61,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|NotebookEdit",
+        "matcher": "Bash|Edit|Write|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -76,6 +76,18 @@
           {
             "type": "command",
             "command": "\"/etc/claude-code/bin/agent-standards\" rule-changes",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/etc/claude-code/bin/agent-standards\" post-edit",
             "timeout": 10
           }
         ]

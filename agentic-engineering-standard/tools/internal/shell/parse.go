@@ -137,7 +137,7 @@ func (w *walker) statement(stmt *syntax.Stmt, dirs []string, in input) []string 
 	if stmt.Background || stmt.Coprocess {
 		defer w.markChanged(w.variables.copied())
 	}
-	after := dirs
+	var after []string
 	if call, ok := stmt.Cmd.(*syntax.CallExpr); ok {
 		after = w.call(call, writes, dirs, in)
 	} else {

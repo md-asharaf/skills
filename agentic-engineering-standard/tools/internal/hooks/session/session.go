@@ -32,7 +32,7 @@ var (
 
 func Start(cli string, in io.Reader, out io.Writer) error {
 	call := hook.ReadCall(in)
-	skills := skillsFolder()
+	skills := project.SkillsFolder()
 	notes := machineNotes(cli, skills)
 	if project.IsFile(filepath.Join(ManagedFolder(), "guard.off")) {
 		notes = append(notes, "The guard is switched off in every project by the owner; `claude-guard on` turns it back on.")
@@ -50,17 +50,6 @@ func ManagedFolder() string {
 		return "/Library/Application Support/ClaudeCode"
 	}
 	return "/etc/claude-code"
-}
-
-func skillsFolder() string {
-	if folder := os.Getenv("SKILLS_SOURCE"); folder != "" {
-		return folder
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, "coding", "skills")
 }
 
 func machineNotes(cli, skills string) []string {
@@ -100,8 +89,8 @@ func projectNotes(root string) []string {
 	if len(missing) > 0 {
 		return []string{fmt.Sprintf("This project (%s) is not set up with the owner's standards: missing %s. "+
 			"Before any other work, tell the owner in one line and offer to run the project-setup skill "+
-			"(/project-setup). Until it is set up, still follow the owner's standards: read the matching "+
-			"section and the existing pattern before every edit.", root, strings.Join(missing, ", "))}
+			"(/project-setup). Until it is set up, still follow the owner's standards: read all rule files of "+
+			"each area you touch and the existing pattern before the first edit.", root, strings.Join(missing, ", "))}
 	}
 	var notes []string
 	if task, err := os.ReadFile(filepath.Join(root, "TASK.md")); err == nil && len(strings.Split(strings.TrimRight(string(task), "\n"), "\n")) > taskLimit {
@@ -125,7 +114,7 @@ func ruleNotes(root string) []string {
 	if isExcepted(root, "rule-answers") {
 		return nil
 	}
-	found, err := coverage.Check(root, skillsFolder(), nil)
+	found, err := coverage.Check(root, project.SkillsFolder(), nil)
 	if err != nil {
 		return []string{err.Error() + "."}
 	}

@@ -3,49 +3,87 @@ package edits
 import (
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"agent-standards/internal/hooks/hook"
 	"agent-standards/internal/project"
 	"agent-standards/internal/rules"
 )
 
-const mostShown = 15
+const (
+	mostShown      = 15
+	longestCommand = 10 * time.Minute
+	clockSlack     = 5 * time.Second
+)
 
 var finalReasons = strings.Fields("USER_CANCELED MAX_INVOCATIONS MAX_FORCED_INVOCATIONS MAX_TOKEN_BUDGET_EXCEEDED ERROR TERMINAL_CUSTOM_HOOK")
 
 func AfterEdit(cli string, in io.Reader, out io.Writer) error {
 	call := hook.ReadCall(in)
-	if call.Action == hook.Read {
-		return hook.EditResult(out, cli, "")
+	if call.RunsShell() && strings.Contains(call.Command, "cd ") {
+		call.Dir = folderBefore(call)
 	}
+	started := startOf(call)
 	byRoot := map[string][]string{}
 	var roots []string
-	for _, name := range call.Paths {
-		if !filepath.IsAbs(name) {
-			name = filepath.Join(call.Dir, name)
+	for _, written := range call.WrittenFiles() {
+		for _, name := range written.Places {
+			actual, err := filepath.EvalSymlinks(name)
+			if err != nil || !isWritten(actual, written.IsSure, started) {
+				continue
+			}
+			root := checkedRoot(filepath.Dir(actual))
+			if root == "" || slices.Contains(byRoot[root], actual) {
+				continue
+			}
+			if byRoot[root] == nil {
+				roots = append(roots, root)
+			}
+			byRoot[root] = append(byRoot[root], actual)
 		}
-		actual, err := filepath.EvalSymlinks(name)
-		if err != nil || !project.IsFile(actual) {
-			continue
-		}
-		root := checkedRoot(filepath.Dir(actual))
-		if root == "" {
-			continue
-		}
-		if byRoot[root] == nil {
-			roots = append(roots, root)
-		}
-		byRoot[root] = append(byRoot[root], actual)
 	}
 	var problems []string
 	for _, root := range roots {
 		problems = append(problems, check(root, byRoot[root])...)
 	}
-	return hook.EditResult(out, cli, explain("This edit breaks project rules. Fix these before continuing:", problems))
+	event, _ := call.Payload.Text("hook_event_name")
+	return hook.EditResult(out, cli, event, explain("This edit breaks project rules. Fix these before continuing:", problems))
+}
+
+func folderBefore(call hook.Call) string {
+	id, _ := call.Payload.Text("tool_use_id")
+	folder := call.Dir
+	for _, transcript := range call.Payload.Transcripts() {
+		err := hook.EachEntry(transcript, func(entry hook.Entry, _ int) {
+			for _, use := range entry.Calls() {
+				if id != "" && use.ID == id {
+					folder = use.Dir
+				}
+			}
+		})
+		if err != nil {
+			return call.Dir
+		}
+	}
+	return folder
+}
+
+func startOf(call hook.Call) time.Time {
+	took := time.Duration(call.Payload.Number("duration_ms")) * time.Millisecond
+	if took <= 0 {
+		took = longestCommand
+	}
+	return time.Now().Add(-took - clockSlack)
+}
+
+func isWritten(name string, isSure bool, started time.Time) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.Mode().IsRegular() && (isSure || !info.ModTime().Before(started))
 }
 
 func BeforeStop(cli string, in io.Reader, out io.Writer) error {
@@ -59,8 +97,12 @@ func BeforeStop(cli string, in io.Reader, out io.Writer) error {
 	if root == "" {
 		return hook.StopResult(out, cli, "")
 	}
-	problems := check(root, uncommitted(root))
-	return hook.StopResult(out, cli, explain("Uncommitted changes break project rules. Fix these before finishing:", problems))
+	names := uncommitted(root)
+	problems := check(root, names)
+	if len(problems) > 0 {
+		problems = check(root, ownFiles(call, root, names))
+	}
+	return hook.StopResult(out, cli, explain("Uncommitted changes of this session break project rules. Fix these before finishing:", problems))
 }
 
 func check(root string, names []string) []string {

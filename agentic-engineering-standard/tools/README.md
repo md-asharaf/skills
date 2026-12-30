@@ -16,7 +16,7 @@ One Go program with everything the agents run: hooks, rule check, project setup,
 | How each CLI's tool calls are read and answered | `internal/hooks/hook` |
 | How shell commands are understood | `internal/shell` |
 | Code and memory rules (`check`) | `internal/rules`; cases in `testdata/cases.json` |
-| Languages, servers and UIs found in a project | `internal/detect` |
+| Languages, servers and UIs found in a project, and the side a file belongs to | `internal/detect` |
 | What each kind of project gets | `internal/setup/testdata/projects.json`: one sample per kind; add one for a new kind |
 | Project setup (`setup`, `projects`, `protection`) | `internal/setup` (see below) |
 | Review context and review gate (`review-diff`, `review-gate`) | `internal/review` |

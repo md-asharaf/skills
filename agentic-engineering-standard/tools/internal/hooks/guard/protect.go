@@ -71,7 +71,7 @@ func (p protection) covers(path string, dirs []string) bool {
 
 func (p protection) changedBy(c shell.Command) bool {
 	targets := c.WriteTargets()
-	if _, verb, args := splitGit(c); verb == "mv" || verb == "rm" {
+	if _, verb, args := c.Git(); verb == "mv" || verb == "rm" {
 		targets = append(targets, shell.Operands(args)...)
 	}
 	if c.ScriptWrites() {

@@ -25,29 +25,14 @@ const (
 )
 
 var (
-	serverPath   = regexp.MustCompile(`(?i)(^|/)(api|backend|server|controllers?|services?|repositor(y|ies)|migrations?|jobs?|adapters?|ports?|models?|schemas?)(/|$)|\.sql$`)
-	uiPath       = regexp.MustCompile(`(?i)(^|/)(web|frontend|ui|components?|pages?|screens?|widgets?|styles?)(/|$)|\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less)$`)
-	sharedPath   = regexp.MustCompile(`(?i)(^|/)(packages|apps)/|(^|/)(pnpm-workspace\.yaml|turbo\.json|nx\.json|go\.work)$`)
-	schemaPath   = regexp.MustCompile(`(?i)(^|/)(migrations?|drizzle|alembic|prisma)(/|$)|\.sql$`)
-	testPath     = regexp.MustCompile(`(?i)(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.`)
-	environment  = regexp.MustCompile(`\b(?:process\.env\.|os\.environ(?:\.get)?[\[(]["']|os\.(?:getenv|Getenv)\(["']|env::var\(["'])([A-Z][A-Z0-9_]+)`)
-	settingName  = regexp.MustCompile(`^#?\s*(?:export\s+)?([A-Z][A-Z0-9_]*)=`)
-	reviewLaw    = regexp.MustCompile(`(?i)enforced by:\s*[^|\n]*review`)
-	openFixes    = regexp.MustCompile(`(?m)^- FIX:\s*(\d+)\s*\|`)
-	standardsFor = []struct {
-		pattern *regexp.Regexp
-		file    string
-	}{{serverPath, serverRules + "SKILL.md"}, {uiPath, uiRules + "SKILL.md"}, {sharedPath, ".skills/monorepo-engineering-standard/SKILL.md"}}
-	rulesFor = []struct {
-		pattern *regexp.Regexp
-		folder  string
-		names   []string
-	}{
-		{schemaPath, serverRules, []string{"db-migrations-lifecycle", "db-transactions-outbox", "db-concurrency-locks"}},
-		{regexp.MustCompile(`(?i)(^|/)(repositor(y|ies)|models?|queries?)(/|$)|\.(repository|repo)\.`), serverRules, []string{"db-set-based-queries", "sec-boundary-isolation"}},
-		{regexp.MustCompile(`(?i)(^|/)(controllers?|routes?|api|handlers?|services?|jobs?|adapters?|ports?)(/|$)|\.(controller|service|job|adapter)\.`), serverRules, []string{"arch-three-rings", "arch-file-roles", "api-domain-exceptions", "sec-boundary-isolation"}},
-		{uiPath, uiRules, []string{"ui-primitives-props", "ui-five-view-states", "ui-design-tokens", "ui-plain-copy", "ui-visual-testing"}},
-	}
+	sharedPath  = regexp.MustCompile(`(?i)(^|/)(packages|apps)/|(^|/)(pnpm-workspace\.yaml|turbo\.json|nx\.json|go\.work)$`)
+	schemaPath  = regexp.MustCompile(`(?i)(^|/)(migrations?|drizzle|alembic|prisma)(/|$)|\.sql$`)
+	testPath    = regexp.MustCompile(`(?i)(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.`)
+	environment = regexp.MustCompile(`\b(?:process\.env\.|os\.environ(?:\.get)?[\[(]["']|os\.(?:getenv|Getenv)\(["']|env::var\(["'])([A-Z][A-Z0-9_]+)`)
+	settingName = regexp.MustCompile(`^#?\s*(?:export\s+)?([A-Z][A-Z0-9_]*)=`)
+	reviewLaw   = regexp.MustCompile(`(?i)enforced by:\s*[^|\n]*review`)
+	openFixes   = regexp.MustCompile(`(?m)^- FIX:\s*(\d+)\s*\|`)
+	dataPath    = regexp.MustCompile(`(?i)(^|/)(repositor(y|ies)|models?|quer(y|ies)|stores?|database|db|postgres|mysql|sqlite|mongo(db)?)(/|$)|[._-](repository|repo|store|queries)\.`)
 )
 
 type change struct {
@@ -55,6 +40,8 @@ type change struct {
 	files     []string
 	untracked []string
 	text      string
+	isServer  bool
+	isUI      bool
 }
 
 func Diff(args []string, out io.Writer) (int, error) {
@@ -125,8 +112,18 @@ func readChange(root, span string) (change, error) {
 		return c, err
 	}
 	c.files = append(names(listing), c.untracked...)
+	c.isServer, c.isUI = sidesOf(root, c.files)
 	c.text, err = git(root, append([]string{"diff", "-U8"}, which...)...)
 	return c, err
+}
+
+func sidesOf(root string, files []string) (isServer, isUI bool) {
+	parts := detect.Find(root)
+	for _, name := range files {
+		onServer, inUI := parts.Sides(name)
+		isServer, isUI = isServer || onServer, isUI || inUI
+	}
+	return isServer, isUI
 }
 
 func names(listing string) []string {
@@ -146,25 +143,38 @@ func (c change) touches(pattern *regexp.Regexp) bool {
 
 func (c change) standards() []string {
 	found := []string{".skills/agentic-engineering-standard/enforcement/REVIEW.md"}
-	for _, standard := range standardsFor {
-		if c.touches(standard.pattern) {
-			found = append(found, standard.file)
-		}
+	if c.isServer {
+		found = append(found, serverRules+"SKILL.md")
+	}
+	if c.isUI {
+		found = append(found, uiRules+"SKILL.md")
+	}
+	if c.touches(sharedPath) {
+		found = append(found, ".skills/monorepo-engineering-standard/SKILL.md")
 	}
 	return found
 }
 
 func (c change) rules() []string {
 	var found []string
-	for _, group := range rulesFor {
-		if !c.touches(group.pattern) {
-			continue
-		}
-		for _, name := range group.names {
-			if file := group.folder + "rules/" + name + ".md"; !slices.Contains(found, file) {
+	add := func(folder string, names ...string) {
+		for _, name := range names {
+			if file := folder + "rules/" + name + ".md"; !slices.Contains(found, file) {
 				found = append(found, file)
 			}
 		}
+	}
+	if c.touches(schemaPath) {
+		add(serverRules, "db-migrations-lifecycle", "db-transactions-outbox", "db-concurrency-locks")
+	}
+	if c.isServer && c.touches(dataPath) {
+		add(serverRules, "db-set-based-queries", "sec-boundary-isolation")
+	}
+	if c.isServer {
+		add(serverRules, "arch-three-rings", "arch-file-roles", "api-domain-exceptions", "sec-boundary-isolation")
+	}
+	if c.isUI {
+		add(uiRules, "ui-primitives-props", "ui-five-view-states", "ui-design-tokens", "ui-plain-copy", "ui-visual-testing")
 	}
 	return found
 }
@@ -248,14 +258,13 @@ func (c change) acceptanceReminder() string {
 }
 
 func (c change) needsAcceptance() bool {
-	return project.Level(c.root) == project.Full && slices.ContainsFunc(c.files, func(name string) bool {
-		return project.IsCode(name) && !testPath.MatchString(name) && (serverPath.MatchString(name) || uiPath.MatchString(name))
-	})
+	isServer, isUI := sidesOf(c.root, slices.DeleteFunc(slices.Clone(c.files), testPath.MatchString))
+	return project.Level(c.root) == project.Full && (isServer || isUI)
 }
 
 func (c change) scopeWarnings(limit int) []string {
 	var warnings []string
-	if c.touches(serverPath) && c.touches(uiPath) {
+	if c.isServer && c.isUI {
 		warnings = append(warnings, "scope-split: diff mixes backend and frontend changes (agentic §6.3 — split commits, unless a shared contract changes on both sides)")
 	}
 	if limit > 0 && len(c.files) > limit {

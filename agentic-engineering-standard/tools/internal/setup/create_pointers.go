@@ -50,7 +50,7 @@ func (s *setup) point(folder, standard, title string) error {
 		names = append(names, "AGENTS.md")
 	}
 	for _, name := range names {
-		if err := s.pointFrom(path.Join(folder, name), standard, title, "Read the index `"+filepath.ToSlash(index)+"` and matching `rules/*.md` files before the first edit."); err != nil {
+		if err := s.pointFrom(path.Join(folder, name), standard, title, "Read the index `"+filepath.ToSlash(index)+"` and all its `rules/*.md` files before the first edit, at most 8 in one call."); err != nil {
 			return err
 		}
 	}
@@ -97,7 +97,7 @@ func (s *setup) addSharedPointers() error {
 			if text == "" || strings.Contains(text, index) {
 				continue
 			}
-			text = strings.TrimRight(text, "\n") + "\n" + line[1] + " also follows `" + index + "` (read matching rules/*.md before the first edit).\n"
+			text = strings.TrimRight(text, "\n") + "\n" + line[1] + " also follows `" + index + "` (read all its rules/*.md before the first edit, at most 8 in one call).\n"
 			s.created = append(s.created, name+" pointer to "+index)
 			if err := s.write(name, text); err != nil {
 				return err

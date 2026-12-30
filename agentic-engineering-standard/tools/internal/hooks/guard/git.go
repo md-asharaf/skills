@@ -14,7 +14,6 @@ const (
 )
 
 var (
-	gitValueFlags    = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
 	hookedCommands   = []string{"commit", "merge", "am", "rebase", "push", "pull", "cherry-pick", "revert"}
 	commitValueFlags = "mFCctSu"
 	configReadFlags  = []string{"--local", "--global", "--system", "--worktree", "--show-origin", "--show-scope", "--get", "--get-all"}
@@ -22,27 +21,8 @@ var (
 	branchCreation   = []string{"-b", "-B", "--orphan", "-t", "--track"}
 )
 
-func splitGit(c shell.Command) (global []string, verb string, args []string) {
-	if c.Name() != "git" {
-		return nil, "", nil
-	}
-	args = c.Args[1:]
-	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
-		taken := 1
-		if slices.Contains(gitValueFlags, args[0]) && len(args) > 1 {
-			taken = 2
-		}
-		global = append(global, args[:taken]...)
-		args = args[taken:]
-	}
-	if len(args) == 0 {
-		return global, "", nil
-	}
-	return global, args[0], args[1:]
-}
-
 func gitDenied(c shell.Command) string {
-	global, verb, args := splitGit(c)
+	global, verb, args := c.Git()
 	if slices.ContainsFunc(append(global, c.Assignments...), namesHooksPath) {
 		return hooksRedirected
 	}
@@ -118,7 +98,7 @@ func skipsHooks(verb string, args []string) bool {
 }
 
 func gitDiscards(c shell.Command) string {
-	global, verb, args := splitGit(c)
+	global, verb, args := c.Git()
 	if slices.ContainsFunc(global, func(arg string) bool { return strings.HasPrefix(strings.ToLower(arg), "alias.") }) {
 		return "Defines a git shortcut that was not checked."
 	}

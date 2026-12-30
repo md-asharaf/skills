@@ -13,7 +13,7 @@ Single entry point for every agent and contributor in this small project.
 {{define "agents-full" -}}
 # AGENTS.md
 
-Single entry point for every agent and contributor. Read once per session, then only the atomic `rules/*.md` slices it points to.
+Single entry point for every agent and contributor. Read once per session, then all rule files of each area you touch (hard rule 2).
 
 ## 1. Sources of truth (highest first)
 1. `SPEC.md`: the product and system specification. Wins every conflict.
@@ -62,14 +62,14 @@ Rules: `AGENTS.md`, `SPEC.md` and `.skills/` rule packs. Enforcement: `.skills/a
 @AGENTS.md
 @.skills/agentic-engineering-standard/HARD-RULES.md
 
-Read the matching index & atomic `rules/*.md` files before editing (never inline-expand full manuals with `@`):
+Before the first edit read all `rules/*.md` files of each area you touch, at most 8 in one call (never inline-expand full manuals with `@`):
 {{if .Servers}}- Server code: `.skills/backend-engineering-standard/SKILL.md`
 {{end}}{{if .UIs}}- UI code: `.skills/frontend-engineering-standard/SKILL.md`
 {{end}}{{if .Workspace}}- Monorepo layout: `.skills/monorepo-engineering-standard/SKILL.md`
 {{end}}- Before commit: `.skills/agentic-engineering-standard/enforcement/REVIEW.md`
 {{end}}
 {{define "pointer" -}}
-Read and follow AGENTS.md and .skills/agentic-engineering-standard/HARD-RULES.md before any change.{{if .Servers}} Server code also follows .skills/backend-engineering-standard/SKILL.md.{{end}}{{if .UIs}} UI code follows .skills/frontend-engineering-standard/SKILL.md.{{end}}{{if .Workspace}} Monorepo layout follows .skills/monorepo-engineering-standard/SKILL.md.{{end}} Read matching rules/*.md files before the first edit. Before committing, review the diff against .skills/agentic-engineering-standard/enforcement/REVIEW.md. Never push; the owner pushes.
+Read and follow AGENTS.md and .skills/agentic-engineering-standard/HARD-RULES.md before any change.{{if .Servers}} Server code also follows .skills/backend-engineering-standard/SKILL.md.{{end}}{{if .UIs}} UI code follows .skills/frontend-engineering-standard/SKILL.md.{{end}}{{if .Workspace}} Monorepo layout follows .skills/monorepo-engineering-standard/SKILL.md.{{end}} Read all rules/*.md files of each area you touch before the first edit. Before committing, review the diff against .skills/agentic-engineering-standard/enforcement/REVIEW.md. Never push; the owner pushes.
 {{end}}
 {{define "task" -}}
 # Active Task State

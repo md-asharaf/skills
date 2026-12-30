@@ -72,8 +72,10 @@ func ShowUser(out io.Writer, event, shown, context string) error {
 	return write(out, reply)
 }
 
-func EditResult(out io.Writer, cli, problem string) error {
+func EditResult(out io.Writer, cli, event, problem string) error {
 	switch {
+	case event == "PostToolUseFailure" && problem != "":
+		return ShowUser(out, event, "", problem)
 	case cli == Antigravity:
 		return write(out, overwriteReply{Result: problem})
 	case problem == "":

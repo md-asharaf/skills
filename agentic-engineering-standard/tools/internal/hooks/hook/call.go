@@ -36,6 +36,7 @@ var (
 type Fields map[string]json.RawMessage
 
 type Call struct {
+	ID         string
 	Tool       string
 	Action     string
 	Command    string

@@ -61,3 +61,50 @@ func TestFolderWithoutGit(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestSides(t *testing.T) {
+	repo := Parts{Servers: []string{"."}, UIs: []string{"web/customer"}}
+	apps := Parts{Servers: []string{"apps/api", "apps/starter"}, UIs: []string{"apps/starter", "apps/web"}}
+	cases := []struct {
+		parts Parts
+		name  string
+		want  string
+	}{
+		{repo, "internal/infrastructure/postgres/campaign_store.go", "server"},
+		{repo, "tests/unit/campaign_test.go", "server"},
+		{repo, "web/customer/src/services/api.ts", "ui"},
+		{repo, "web/shared/button.tsx", "ui"},
+		{repo, "web/customer/api/client.ts", "ui"},
+		{repo, "web/customer/migrations/1.ts", "server"},
+		{repo, "scripts/gates.sh", ""},
+		{repo, "docs/openapi.yaml", ""},
+		{apps, "apps/api/src/modules/features/clone.ts", "server"},
+		{apps, "apps/web/lib/api/client.ts", "ui"},
+		{apps, "apps/starter/lib/orders.ts", "server ui"},
+		{apps, "apps/starter/app/page.tsx", "ui"},
+		{apps, "packages/knowledge/src/index.ts", ""},
+		{apps, "packages/database/migrations/1.sql", "server"},
+		{apps, "apps/apis/index.ts", ""},
+		{Parts{UIs: []string{"."}}, "supabase/migrations/2.sql", "server"},
+		{Parts{UIs: []string{"."}}, "src/services/orders.ts", "ui"},
+		{Parts{UIs: []string{"."}}, "api/orders.ts", "server"},
+		{apps, "apps/web/server/orders.ts", "server"},
+		{apps, "apps/web/db/migrations/2.ts", "server"},
+		{Parts{}, "src/services/orders.ts", "server"},
+		{Parts{}, "src/components/orders.ts", "ui"},
+		{Parts{}, "src/orders.ts", ""},
+	}
+	for _, item := range cases {
+		var got []string
+		isServer, isUI := item.parts.Sides(item.name)
+		if isServer {
+			got = append(got, "server")
+		}
+		if isUI {
+			got = append(got, "ui")
+		}
+		if strings.Join(got, " ") != item.want {
+			t.Errorf("%s: want %q, got %q", item.name, item.want, got)
+		}
+	}
+}

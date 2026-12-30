@@ -102,3 +102,14 @@ func Level(root string) string {
 	}
 	return settings.Level
 }
+
+func SkillsFolder() string {
+	if folder := os.Getenv("SKILLS_SOURCE"); folder != "" {
+		return folder
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, "coding", "skills")
+}

@@ -8,113 +8,102 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"agent-standards/internal/detect"
 	"agent-standards/internal/hooks/hook"
 	"agent-standards/internal/project"
 	"agent-standards/internal/shell"
 )
 
 const (
-	general  = "general"
-	backend  = "backend"
-	frontend = "frontend"
+	general  = "other code"
+	backend  = "server code"
+	frontend = "UI code"
 	tests    = "tests"
 
-	keepMarkers = 7 * 24 * time.Hour
-	reason      = "Open the rules first (hard rule 2): nothing in this session has opened the rules for this kind of file. " +
-		"Read %s, and an existing file that already does the same kind of work, then send this edit again. " +
-		"This comes once per session for each kind of file."
+	filesPerCall = 8
+	keepMarkers  = 7 * 24 * time.Hour
+	title        = "Open the rules first (hard rule 2). Read these files in full, at most %d in one call because longer output is cut off:"
+	ending       = "Then open an existing file that already does the same kind of work and send this edit again. " +
+		"This comes once for each kind of code, and once more after the conversation was compacted."
 )
 
 var (
 	unsafeName   = regexp.MustCompile(`[^\w-]`)
 	pipelineFile = regexp.MustCompile(`(?i)(^|/)(\.github/workflows/[^/]+|\.gitlab-ci)\.ya?ml$`)
-	areaHints    = map[string]*regexp.Regexp{
-		backend:  regexp.MustCompile(`(?i)(^|/)(api|backend|server|controllers?|services?|repositor(y|ies)|migrations?|jobs?|adapters?|ports?|models?|schemas?)(/|$)|\.sql$`),
-		frontend: regexp.MustCompile(`(?i)(^|/)(web|frontend|ui|components?|pages?|app|screens?|widgets?|styles?)(/|$)|\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less)$`),
-		tests:    regexp.MustCompile(`(?i)\b(tests?|__tests__|e2e)/|(^|/)spec/|[._-](test|spec)\.|(^|/)(test_[^/]+|conftest)\.py$|\.github/workflows/|\.gitlab-ci|scripts/gates\.sh`),
+	testFile     = regexp.MustCompile(`(?i)\b(tests?|__tests__|e2e)/|(^|/)spec/|[._-](test|spec)\.|(^|/)(test_[^/]+|conftest)\.py$|\.github/workflows/|\.gitlab-ci|scripts/gates\.sh`)
+	allAreas     = []string{backend, frontend, tests, general}
+	areaRules    = map[string][]string{
+		backend:  {"backend-engineering-standard/rules/*.md"},
+		frontend: {"frontend-engineering-standard/rules/*.md"},
+		tests:    {"agentic-engineering-standard/rules/process-fast-gates-safety.md", "agentic-engineering-standard/rules/process-tdd-decisions.md"},
+		general:  {"agentic-engineering-standard/rules/code-invariants.md"},
 	}
-	allAreas  = []string{backend, frontend, tests, general}
-	areaRules = map[string]string{
-		general:  ".skills/agentic-engineering-standard/rules/code-invariants.md",
-		backend:  ".skills/backend-engineering-standard/SKILL.md and its matching rules",
-		frontend: ".skills/frontend-engineering-standard/SKILL.md and its matching rules",
-		tests:    ".skills/agentic-engineering-standard/rules/process-fast-gates-safety.md and process-tdd-decisions.md",
-	}
-	openedRules = map[string]*regexp.Regexp{
-		general:  regexp.MustCompile(`-engineering-standard/(SKILL\.md|rules/.*\.md)`),
-		backend:  regexp.MustCompile(`backend-engineering-standard/(SKILL\.md|rules/.*\.md)`),
-		frontend: regexp.MustCompile(`frontend-engineering-standard/(SKILL\.md|rules/.*\.md)`),
-	}
-	testRules = []string{
-		"agentic-engineering-standard/rules/process-fast-gates-safety.md", "agentic-engineering-standard/rules/process-tdd-decisions.md",
-		"backend-engineering-standard/rules/test-backend-matrix.md", "frontend-engineering-standard/rules/ui-visual-testing.md",
-	}
-	choices  = regexp.MustCompile(`^(.*?)\{([^{}]*,[^{}]*)\}(.*)$`)
-	readers  = strings.Fields("cat bat sed head tail less more nl awk gawk grep egrep rg")
-	runsNode = regexp.MustCompile(`^(node|bun|deno|tsx)$`)
+	readers  = strings.Fields("cat bat sed head tail less more nl awk gawk")
+	searches = strings.Fields("glob grep find_by_name grep_search list_dir ls view_file_outline")
 )
+
+type target struct {
+	root string
+	name string
+}
+
+type openedFile struct {
+	call string
+	name string
+}
+
+type reading struct {
+	compactions int
+	opened      []openedFile
+}
 
 func Run(cli string, in io.Reader, out io.Writer) error {
 	call := hook.ReadCall(in)
 	targets := codeTargets(call)
-	if len(targets) == 0 {
-		return hook.AllowTool(out, cli)
-	}
 	transcript, session := call.Payload.Transcript(), call.Payload.Session()
 	if session == "" && transcript != "" {
 		session = strings.TrimSuffix(filepath.Base(transcript), filepath.Ext(transcript))
 	}
-	unread := unreadAreas(transcript)
-	wanted := slices.DeleteFunc(areas(targets), func(area string) bool { return !slices.Contains(unread, area) })
-	if len(wanted) == 0 || session == "" || !remind(cli, unsafeName.ReplaceAllString(session, "_"), wanted) {
+	markers := markerFolder(cli)
+	if len(targets) == 0 || session == "" || markers == "" {
 		return hook.AllowTool(out, cli)
 	}
-	return hook.AnswerTool(out, cli, "deny", explain(wanted, unread))
+	standards, read := standardsFolder(targets[0].root), readSoFar(call.Payload.Transcripts())
+	prefix := filepath.Join(markers, unsafeName.ReplaceAllString(session+"-"+call.Payload.Agent()+"-"+strconv.Itoa(read.compactions), "_")+"-")
+	unread := map[string][]string{}
+	for _, area := range allAreas {
+		if !project.Exists(prefix + area) {
+			unread[area] = slices.DeleteFunc(filesOf(standards, area), read.hasOpened)
+		}
+	}
+	wanted, others := split(targets, unread)
+	if len(wanted) == 0 || slices.ContainsFunc(wanted, func(area string) bool { return os.WriteFile(prefix+area, nil, 0o644) != nil }) {
+		return hook.AllowTool(out, cli)
+	}
+	return hook.AnswerTool(out, cli, "deny", explain(shownFolder(standards, targets[0].root), unread, wanted, others))
 }
 
-func codeTargets(call hook.Call) []string {
-	if call.Action == hook.Read {
-		return nil
-	}
+func codeTargets(call hook.Call) []target {
 	home := project.Root(call.Dir)
-	if !call.RunsShell() {
-		return codeFiles(call.Paths, []string{call.Dir}, home)
-	}
-	commands, err := shell.Parse(call.Command, call.Dir)
-	if err != nil {
-		return nil
-	}
-	var found []string
-	for _, command := range commands {
-		found = append(found, codeFiles(command.WriteTargets(), command.Dirs, home)...)
-		found = append(found, codeFiles(quotedPaths(command), command.Dirs, home)...)
+	var found []target
+	for _, written := range call.WrittenFiles() {
+		if slices.ContainsFunc(written.Places, func(place string) bool { return !hasRules(place, home) }) {
+			continue
+		}
+		root := project.Root(written.Places[0])
+		if name, err := filepath.Rel(root, written.Places[0]); err == nil {
+			found = append(found, target{root, filepath.ToSlash(name)})
+		}
 	}
 	return found
 }
 
-func quotedPaths(command shell.Command) []string {
-	quotes := []string{"'", `"`}
-	if runsNode.MatchString(command.Name()) {
-		quotes = append(quotes, "`")
-	}
-	return slices.DeleteFunc(command.ScriptPaths(), func(path string) bool {
-		isQuoted := slices.ContainsFunc(quotes, func(quote string) bool { return strings.Contains(command.Script, quote+path+quote) })
-		return !isQuoted || !slices.ContainsFunc(command.Located(path), func(place string) bool { return project.Exists(filepath.Dir(place)) })
-	})
-}
-
-func codeFiles(paths, dirs []string, home string) []string {
-	return slices.DeleteFunc(slices.Clone(paths), func(path string) bool {
-		isElsewhere := slices.ContainsFunc(dirs, func(dir string) bool { return !inProject(shell.Join(dir, path), home) })
-		return !project.IsCode(path) && !pipelineFile.MatchString(path) || isElsewhere
-	})
-}
-
-func inProject(place, home string) bool {
-	if strings.HasPrefix(place, "$") {
+func hasRules(place, home string) bool {
+	if strings.HasPrefix(place, "$") || !project.IsCode(place) && !pipelineFile.MatchString(place) {
 		return false
 	}
 	root := project.Root(place)
@@ -132,77 +121,115 @@ func isScratch(folder string) bool {
 	return slices.ContainsFunc(places, func(place string) bool { return strings.HasPrefix(folder, place+"/") })
 }
 
-func areas(targets []string) []string {
-	var found []string
-	for _, area := range []string{backend, frontend, tests} {
-		if slices.ContainsFunc(targets, areaHints[area].MatchString) {
-			found = append(found, area)
-		}
+func standardsFolder(root string) string {
+	if linked := filepath.Join(root, ".skills"); project.Exists(linked) {
+		return linked
 	}
-	if len(found) == 0 {
-		return []string{general}
-	}
-	return found
+	return project.SkillsFolder()
 }
 
-func unreadAreas(transcript string) []string {
-	unread := slices.Clone(allAreas)
-	if transcript == "" {
-		return unread
+func shownFolder(standards, root string) string {
+	if name, err := filepath.Rel(root, standards); err == nil && filepath.IsLocal(name) {
+		return filepath.ToSlash(name)
 	}
-	for _, file := range []string{transcript, filepath.Join(filepath.Dir(transcript), "transcript_full.jsonl")} {
-		if !project.IsFile(file) {
+	return standards
+}
+
+func filesOf(standards, area string) []string {
+	var names []string
+	for _, pattern := range areaRules[area] {
+		places, err := filepath.Glob(filepath.Join(standards, pattern))
+		if err != nil {
 			continue
 		}
+		for _, place := range places {
+			names = append(names, path.Join(path.Dir(pattern), filepath.Base(place)))
+		}
+	}
+	return names
+}
+
+func split(targets []target, unread map[string][]string) (wanted, others []string) {
+	touched := map[string]bool{}
+	hasPart := map[string]bool{tests: true}
+	for _, item := range targets {
+		touched[tests] = touched[tests] || testFile.MatchString(item.name)
+		touched[general] = touched[general] || project.IsCode(item.name)
+	}
+	if len(unread[backend])+len(unread[frontend]) > 0 {
+		parts := map[string]detect.Parts{}
+		for _, item := range targets {
+			if _, known := parts[item.root]; !known {
+				parts[item.root] = detect.Find(item.root)
+			}
+			isServer, isUI := parts[item.root].Sides(item.name)
+			touched[backend], touched[frontend] = touched[backend] || isServer, touched[frontend] || isUI
+		}
+		for _, found := range parts {
+			isUnknown := len(found.Servers)+len(found.UIs) == 0
+			hasPart[backend] = hasPart[backend] || isUnknown || len(found.Servers) > 0
+			hasPart[frontend] = hasPart[frontend] || isUnknown || len(found.UIs) > 0
+		}
+	}
+	for _, area := range allAreas {
+		if len(unread[area]) == 0 {
+			continue
+		}
+		if touched[area] {
+			wanted = append(wanted, area)
+		} else if hasPart[area] {
+			others = append(others, area)
+		}
+	}
+	return wanted, others
+}
+
+func readSoFar(transcripts []string) reading {
+	var all reading
+	for _, file := range transcripts {
+		var here reading
 		err := hook.EachEntry(file, func(entry hook.Entry, _ int) {
+			if entry.IsBoundary() {
+				here = reading{compactions: here.compactions + 1}
+			}
 			for _, call := range entry.Calls() {
-				for _, path := range readFiles(call) {
-					unread = slices.DeleteFunc(unread, func(area string) bool { return opensRules(area, path) })
+				for _, name := range openedNames(call) {
+					here.opened = append(here.opened, openedFile{call.ID, name})
 				}
+			}
+			if cut := entry.CutOff(); len(cut) > 0 {
+				here.opened = slices.DeleteFunc(here.opened, func(file openedFile) bool { return slices.Contains(cut, file.call) })
 			}
 		})
 		if err != nil {
 			break
 		}
+		all.compactions = max(all.compactions, here.compactions)
+		all.opened = append(all.opened, here.opened...)
 	}
-	return unread
+	return all
 }
 
-func opensRules(area, name string) bool {
-	if area != tests {
-		return openedRules[area].MatchString(name)
-	}
-	parts := strings.Split(filepath.ToSlash(name), "/")
-	pattern := strings.Join(parts[max(0, len(parts)-3):], "/")
-	return slices.ContainsFunc(testRules, func(rule string) bool {
-		if strings.HasPrefix(name, "$") {
-			return path.Base(name) == path.Base(rule)
+func (r reading) hasOpened(rule string) bool {
+	return slices.ContainsFunc(r.opened, func(file openedFile) bool {
+		parts, wanted := strings.Split(file.name, "/"), strings.Split(rule, "/")
+		count := min(len(parts), len(wanted))
+		if strings.ContainsAny(file.name, "*?[") && count < len(wanted) {
+			return false
 		}
-		isMatch, err := path.Match(pattern, rule)
+		isMatch, err := path.Match(strings.Join(parts[len(parts)-count:], "/"), strings.Join(wanted[len(wanted)-count:], "/"))
 		return err == nil && isMatch
 	})
 }
 
-func spread(name string) []string {
-	found := choices.FindStringSubmatch(name)
-	if found == nil {
-		return []string{name}
-	}
-	var names []string
-	for choice := range strings.SplitSeq(found[2], ",") {
-		names = append(names, spread(found[1]+choice+found[3])...)
-	}
-	return names
-}
-
-func readFiles(call hook.Call) []string {
-	if call.Skill != "" {
-		return []string{call.Skill + "/SKILL.md"}
+func openedNames(call hook.Call) []string {
+	if slices.Contains(searches, call.Tool) {
+		return nil
 	}
 	if call.Action == hook.Read {
 		return call.Paths
 	}
-	if call.Action != hook.Shell || !strings.Contains(call.Command, ".md") {
+	if call.Action != hook.Shell || !strings.Contains(call.Command, "rules") {
 		return nil
 	}
 	commands, err := shell.Parse(call.Command, call.Dir)
@@ -215,52 +242,54 @@ func readFiles(call hook.Call) []string {
 			continue
 		}
 		for _, operand := range shell.Operands(command.Args[1:]) {
-			for _, name := range spread(operand) {
-				found = append(found, command.Located(name)...)
+			for _, name := range shell.Names(call.Command, operand) {
+				if strings.Contains(name, "$") {
+					found = append(found, knownEnd(name))
+				} else {
+					found = append(found, command.Located(name)...)
+				}
 			}
 		}
 	}
 	return found
 }
 
-func explain(wanted, unread []string) string {
-	var now, later []string
-	for _, area := range unread {
-		if slices.Contains(wanted, area) {
-			now = append(now, areaRules[area])
-		} else if area != general {
-			later = append(later, areaRules[area])
+func knownEnd(name string) string {
+	parts := strings.Split(name, "/")
+	for index := len(parts) - 1; index >= 0; index-- {
+		if strings.Contains(parts[index], "$") {
+			return strings.Join(parts[index+1:], "/")
 		}
 	}
-	text := fmt.Sprintf(reason, strings.Join(now, "; "))
-	if len(later) > 0 {
-		text += " If the task also touches server code, UI or tests, open their rules now too: " + strings.Join(later, "; ") + "."
-	}
-	return text
+	return name
 }
 
-func remind(cli, session string, wanted []string) bool {
+func explain(standards string, unread map[string][]string, wanted, others []string) string {
+	lines := []string{fmt.Sprintf(title, filesPerCall)}
+	for _, area := range wanted {
+		names := make([]string, 0, len(unread[area]))
+		for _, name := range unread[area] {
+			names = append(names, path.Base(name))
+		}
+		lines = append(lines, "- "+standards+"/"+path.Dir(unread[area][0])+"/: "+strings.Join(names, " "))
+	}
+	for _, area := range others {
+		lines = append(lines, "If the task also touches "+area+", read now too: "+standards+"/"+strings.Join(areaRules[area], ", "+standards+"/"))
+	}
+	return strings.Join(append(lines, ending), "\n")
+}
+
+func markerFolder(cli string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return false
+		return ""
 	}
 	folder := filepath.Join(home, ".cache", "agentic-inspection-log", cli)
 	removeOld(folder)
 	if os.MkdirAll(folder, 0o755) != nil {
-		return false
+		return ""
 	}
-	isNew := false
-	for _, area := range append(slices.Clone(wanted), general) {
-		marker := filepath.Join(folder, session+"-"+area)
-		if project.Exists(marker) {
-			continue
-		}
-		if os.WriteFile(marker, nil, 0o644) != nil {
-			return false
-		}
-		isNew = isNew || slices.Contains(wanted, area)
-	}
-	return isNew
+	return folder
 }
 
 func removeOld(folder string) {
