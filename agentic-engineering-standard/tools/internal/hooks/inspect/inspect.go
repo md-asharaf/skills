@@ -29,6 +29,8 @@ const (
 	title        = "Open the rules first (hard rule 2). Read these files in full, at most %d in one call because longer output is cut off:"
 	ending       = "Then open an existing file that already does the same kind of work and send this edit again. " +
 		"This comes once for each kind of code, and once more after the conversation was compacted."
+	compacted = "The conversation was compacted, and a summary does not keep the rules. Before the next edit of code, also in a copy of the project " +
+		"outside its folder, where the check of opened rules does not look, read these files again in full (hard rule 2), at most %d in one call: %s."
 )
 
 var (
@@ -85,6 +87,38 @@ func Run(cli string, in io.Reader, out io.Writer) error {
 		return hook.AllowTool(out, cli)
 	}
 	return hook.AnswerTool(out, cli, "deny", explain(shownFolder(standards, targets[0].root), unread, wanted, others))
+}
+
+func AfterCompaction(root string) []string {
+	standards, needed := standardsFolder(root), map[string]bool{tests: true, general: true}
+	addParts(needed, detect.Find(root))
+	var places []string
+	for _, area := range allAreas {
+		if !needed[area] {
+			continue
+		}
+		for _, pattern := range areaRules[area] {
+			files, err := filepath.Glob(filepath.Join(standards, pattern))
+			if err != nil || len(files) == 0 {
+				continue
+			}
+			place := shownFolder(standards, root) + "/" + pattern
+			if strings.Contains(pattern, "*") {
+				place += fmt.Sprintf(" (files: %d)", len(files))
+			}
+			places = append(places, place)
+		}
+	}
+	if len(places) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf(compacted, filesPerCall, strings.Join(places, ", "))}
+}
+
+func addParts(needed map[string]bool, found detect.Parts) {
+	isUnknown := len(found.Servers)+len(found.UIs) == 0
+	needed[backend] = needed[backend] || isUnknown || len(found.Servers) > 0
+	needed[frontend] = needed[frontend] || isUnknown || len(found.UIs) > 0
 }
 
 func codeTargets(call hook.Call) []target {
@@ -166,9 +200,7 @@ func split(targets []target, unread map[string][]string) (wanted, others []strin
 			touched[backend], touched[frontend] = touched[backend] || isServer, touched[frontend] || isUI
 		}
 		for _, found := range parts {
-			isUnknown := len(found.Servers)+len(found.UIs) == 0
-			hasPart[backend] = hasPart[backend] || isUnknown || len(found.Servers) > 0
-			hasPart[frontend] = hasPart[frontend] || isUnknown || len(found.UIs) > 0
+			addParts(hasPart, found)
 		}
 	}
 	for _, area := range allAreas {

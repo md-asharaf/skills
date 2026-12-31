@@ -2,6 +2,7 @@ package session
 
 import (
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,6 +89,55 @@ func TestChangedRulesReachTheProject(t *testing.T) {
 	hooktest.Put(t, root, "agent-setup.json", `{"level":"light"}`)
 	if got := start(t, root); strings.Contains(got, "rule file") {
 		t.Errorf("only full projects keep a record: %q", got)
+	}
+}
+
+func TestRulesAreOpenedAgainAfterACompaction(t *testing.T) {
+	const (
+		general = "agentic-engineering-standard/rules/code-invariants.md"
+		tests   = "agentic-engineering-standard/rules/process-tdd-decisions.md"
+		server  = "backend-engineering-standard/rules/"
+		screens = "frontend-engineering-standard/rules/"
+	)
+	skills := hooktest.Repo(t, map[string]string{
+		general: "x\n", tests: "x\n", server + "arch-a.md": "x\n", server + "db-b.md": "x\n", screens + "ux.md": "x\n",
+	})
+	t.Setenv("SKILLS_SOURCE", skills)
+	setUp := map[string]string{"TASK.md": "x\n", "AGENTS.md": "x\n", "docs/AUDIT_BACKLOG.md": "x\n"}
+	withServer := map[string]string{"go.mod": "module shop\n\ngo 1.26\n\nrequire github.com/labstack/echo/v4 v4.13.0\n", "main.go": "package main\n\nimport \"github.com/labstack/echo/v4\"\n\nfunc main() { echo.New() }\n"}
+	maps.Copy(withServer, setUp)
+	withScreens := map[string]string{"package.json": `{"dependencies":{"react":"19.0.0","react-dom":"19.0.0"}}`, "src/page.tsx": "export const Page = () => <p>Hi</p>;\n"}
+	maps.Copy(withScreens, setUp)
+	cases := []struct {
+		name, source string
+		files        map[string]string
+		want, never  []string
+	}{
+		{"a server", "compact", withServer, []string{"compacted", general, tests, server + "*.md (files: 2)", "at most 8 in one call"}, []string{screens}},
+		{"only screens", "compact", withScreens, []string{general, tests, screens + "*.md (files: 1)"}, []string{server}},
+		{"a project with nothing but a guide", "compact", map[string]string{"CLAUDE.md": "x\n"}, []string{"compacted", general}, nil},
+		{"the skills repository", "compact", nil, []string{"compacted", general, tests}, nil},
+		{"an unknown project", "compact", setUp, []string{general, server + "*.md (files: 2)", screens + "*.md (files: 1)"}, nil},
+		{"a new session", "startup", withServer, nil, []string{"compacted"}},
+		{"a session that goes on", "resume", withServer, nil, []string{"compacted"}},
+		{"a folder that is no project of an agent", "compact", map[string]string{"main.go": "package main\n"}, nil, []string{"compacted"}},
+	}
+	for _, item := range cases {
+		root := skills
+		if item.files != nil {
+			root = hooktest.Repo(t, item.files)
+		}
+		got := hooktest.Ask(t, Start, hook.Claude, map[string]string{"cwd": root, "source": item.source})
+		for _, want := range item.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: %q is missing in %q", item.name, want, got)
+			}
+		}
+		for _, never := range item.never {
+			if strings.Contains(got, never) {
+				t.Errorf("%s: %q does not belong in %q", item.name, never, got)
+			}
+		}
 	}
 }
 

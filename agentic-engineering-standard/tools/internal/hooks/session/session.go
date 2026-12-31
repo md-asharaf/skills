@@ -14,6 +14,7 @@ import (
 
 	"agent-standards/internal/coverage"
 	"agent-standards/internal/hooks/hook"
+	"agent-standards/internal/hooks/inspect"
 	"agent-standards/internal/project"
 	"agent-standards/internal/source"
 )
@@ -41,6 +42,9 @@ func Start(cli string, in io.Reader, out io.Writer) error {
 	isProject := root != "" && root != skills && slices.ContainsFunc(setupSignals, func(name string) bool { return project.Exists(filepath.Join(root, name)) })
 	if isProject {
 		notes = append(notes, projectNotes(root)...)
+	}
+	if reason, _ := call.Payload.Text("source"); reason == "compact" && (isProject || root == skills) {
+		notes = append(notes, inspect.AfterCompaction(root)...)
 	}
 	return hook.SessionNote(out, cli, strings.Join(notes, " "))
 }
