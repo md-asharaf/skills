@@ -14,7 +14,7 @@ enforced_by: dependency-cruiser / eslint-plugin-boundaries / import-linter / Arc
 
 ### Infrastructure vs. Domain DAG (§2.2)
 - **Layer DAG:** `common` <- `infrastructure` (`@infra`) <- `core-domain` <- `feature-modules` (`@modules`).
-- Zero import cycles (`cycles = 0`). `@infra` holds technical capabilities (mail, storage, database pool) together with their own ports, and never imports business modules. An adapter or repository for a port that a module owns lives in that module's folder, or, where all adapters live outside the domain (usual in Go), in an outer package that imports the domain and that no domain code imports.
+- Zero import cycles (`cycles = 0`). `@infra` holds technical capabilities (mail, storage, database pool) together with their own ports, and never imports business modules. An adapter or repository for a port that a module owns lives in that module's folder. Exception: when a lower module opens the port for higher ones (`arch-module-borders` §3.6), the adapter lives in the module that registers it. Where all adapters live outside the domain (usual in Go), they live in an outer package that imports the domain and that no domain code imports.
 
 **Incorrect:**
 ```typescript

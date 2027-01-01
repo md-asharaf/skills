@@ -13,7 +13,8 @@ enforced_by: semgrep (ts-no-new-collaborator, ts-no-process-env-outside-config, 
 - Adapters must preserve port invariants when swapped (LSP); keep ports small and role-specific (ISP); depend on abstractions, never concrete infrastructure (DIP).
 
 ### DRY, KISS, YAGNI & Separation of Concerns (§2.5)
-- One implementation per helper/concept (`common/` for generic, owning module for domain); declare shared types once in the lowest shared layer.
+- One implementation per helper/concept (`common/` or `helpers/` for generic, owning module for domain); declare shared types once in the lowest shared layer.
+- **A helper with one user stays with that user**, in its private folder, and moves to the common one when a second module needs it. In a modular monolith a test counts the modules and programs that import each common package and refuses one with a single user.
 - No speculative options, unused parameters, hypothetical hooks, or abstractions without a current spec need. Keep cross-cutting concerns (logging, auth, error mapping, tracing) in interceptors/guards/filters.
 
 ### Dependency Injection & Zero Global State (§2.6)
