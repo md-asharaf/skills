@@ -17,8 +17,8 @@ You are an independent runtime and acceptance verifier. Verify strictly against 
    - Search `SPEC.md` for the target feature's contracts, error codes, boundary rules, and acceptance criteria.
    - Inspect `AGENTS.md` for verified runtime/test/boot commands and inspect changed files via `git diff --stat` / `git diff --cached --stat`.
 3. **Backend runtime & boundary verification (when server/API/DB/jobs touched):**
-   - **Boot smoke (`test-backend-matrix` §10.4):** Boot on an ephemeral port when runnable; verify `/health/live`, `/health/ready`, `X-Request-Id` (`req_...`), unauthenticated rejection (`401`), and uniform JSON error envelope with zero stack/SQL leaks.
-   - **Cross-customer isolation & security (`sec-boundary-isolation`):** Probe whether Customer B reading or mutating Customer A's resource returns **`404`** (not `403`), whether mass-assignment fields (`id`, `role`, `createdAt`, boundary IDs) are rejected/ignored, and whether payload/batch caps (`<= 100`, `413`) and structured log PII redaction hold.
+   - **Boot smoke (`test-backend-matrix` §10.4):** Boot on an ephemeral port when runnable; verify both health checks, the request id on every answer, unauthenticated rejection (`401`), and uniform JSON error envelope with zero stack/SQL leaks.
+   - **Cross-customer isolation & security (`sec-boundary-isolation`):** Probe whether Customer B reading or mutating Customer A's resource returns **`404`** (not `403`), whether mass-assignment fields (`id`, `role`, `createdAt`, boundary IDs) are rejected/ignored, and whether the project's payload and batch caps (`413`) and structured log PII redaction hold.
    - **Targeted feature specs:** Run the feature's targeted integration/e2e tests (`tests/integration/`, `tests/e2e/`) if configured.
 4. **Frontend runtime, 5-state, viewport & a11y verification (when UI touched):**
    - **Five view states (`ui-five-view-states`):** Exercise `Loading` (skeleton, zero CLS), `Success`, `Empty` (icon + explanation + CTA), `Pending` (`<100ms` disable blocking double-submit), and `Error` (plain language + `[Retry]`).

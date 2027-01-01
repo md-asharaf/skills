@@ -11,10 +11,10 @@ enforced_by: migration drift check (drizzle-kit/prisma/alembic/sqlx) + squawk / 
 - Schema changes use journaled migrations only (never ad-hoc production `ALTER TABLE`). Model queryable/relational data in typed columns with indexes, not opaque JSON blobs.
 
 ### Standard Lifecycle Columns (§6.2)
-- Core tables carry `id`, `version` (OCC), `status`, `created_at`, `updated_at`, and nullable `deleted_at` (`TIMESTAMPTZ`) where soft-deletable.
+- Every table has a primary key, and rows that change carry `created_at` and `updated_at` (`TIMESTAMPTZ`). Add the rest by need: `version` where two may change the same row at once (§6.6), a status where the row has a life cycle, `deleted_at` where it is soft-deleted.
 
 ### Case Mapping (§6.8)
-- DB columns are strictly `snake_case`; domain models and DTOs are `camelCase`. Repositories map deterministically in both directions.
+- The database has one naming style (`snake_case` in PostgreSQL, which turns unquoted names into lower case), and the code has that of its language. Repositories translate in both directions.
 
 ### Soft Deletes & Partial Unique Indexes (§6.9)
 - Unique constraints on soft-deletable tables must use partial indexes (`WHERE deleted_at IS NULL`) so deleted rows never block re-creation.

@@ -1,5 +1,5 @@
 ---
-title: Typed Domain Exceptions and Error Envelopes
+title: Typed Errors and Error Answers
 impact: HIGH
 sections: "§4.1, §4.2, §4.3, §4.5, §4.6"
 enforced_by: semgrep (ts-no-generic-error-throw-in-service) + contract tests + review
@@ -7,34 +7,18 @@ enforced_by: semgrep (ts-no-generic-error-throw-in-service) + contract tests + r
 
 ## Error Architecture & Contracts (§4)
 
-Never throw raw strings, generic `Error(...)`, or framework HTTP exceptions from domain services.
+### Typed Errors (§4.1)
+- Domain services never throw or return raw strings, generic errors or the HTTP exceptions of a framework. They use the project's own error types, and one place turns these into HTTP answers.
+- **Usual statuses:** `400` malformed request, `401` no valid login, `403` a member without the right, `404` missing or owned by another customer (§4.4), `409` duplicate, outdated version or the same request still running, `410` gone for good, `413` too large, `422` well formed but refused by a rule, `429` too many requests, `500` our own fault, `502` a provider failed, `503` overloaded or stopping.
 
-### Base `DomainException` (13 HTTP Subclasses) + `ConfigurationError` (§4.1)
-| Class | HTTP | When to Use |
-| :--- | :---: | :--- |
-| `BadRequestDomainException` | 400 | Malformed semantics, illegal query/params |
-| `UnauthorizedDomainException` | 401 | Missing, invalid, or expired auth credentials/session |
-| `ForbiddenDomainException` | 403 | Authenticated workspace/project member lacks role permission |
-| `NotFoundDomainException` | 404 | Missing resource, or cross-customer non-disclosure (§4.4) |
-| `ConflictDomainException` | 409 | Unique conflict, OCC version mismatch, in-flight idempotency, full slot |
-| `GoneDomainException` | 410 | Permanently purged or expired resource |
-| `PayloadTooLargeDomainException` | 413 | Body, field, or bulk item cap exceeded |
-| `ValidationDomainException` | 422 | Syntactically valid input fails domain constraints |
-| `TooManyRequestsDomainException` | 429 | Rate limit exceeded |
-| `InternalDomainException` | 500 | Unexpected server failure (sanitized for client) |
-| `InvariantViolationException` | 500 | Assertion failure (client message strictly redacted) |
-| `BadGatewayDomainException` | 502 | Upstream provider failure or open circuit breaker |
-| `ServiceUnavailableDomainException` | 503 | Pool exhausted, worker saturated, or draining |
-| `ConfigurationError` | Boot | Missing/invalid startup config (halts process boot) |
+### Stable Error Codes (§4.2)
+- Every error carries a code from one catalogue, and a code always has the same HTTP status. Clients decide by the code, never by the message.
 
-### Stable Error Codes (1:1 HTTP Status, §4.2)
-- Every exception carries an uppercase code from `ERROR_CODES` mapped 1:1 to a single HTTP status. Clients branch strictly on `code`, never `message`.
-
-### Uniform JSON Error Envelope (§4.3)
-Return `{ statusCode, code, message, details?, requestId, timestamp, path }` on every error response (example in [../references/examples.md](../references/examples.md)).
+### One Shape for Errors (§4.3)
+- Every error answer of an API has the same shape: the code, a message for people, the request id and, for refused input, the fields. An API that has no shape yet may take the standard one ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), with the code as an extra field) or the example in [../references/examples.md](../references/examples.md).
 
 ### Internal Query & Stack Redaction (§4.5)
-- Never expose SQL queries, table/column names, credentials, file paths, or stack traces in HTTP responses. Log full context internally with `requestId` and return a sanitized `INTERNAL_SERVER_ERROR` envelope.
+- Never expose SQL queries, table/column names, credentials, file paths, or stack traces in HTTP responses. Log full context internally with `requestId` and return a general error without details.
 
 ### No False Success (§4.6)
 - Answer success only when the requested change took effect; queued work answers as queued (`api-contracts-idempotency` §5.1), and its failure is visible later. A safe repeat (the same `PUT`, `DELETE` or `Idempotency-Key`) counts as success.

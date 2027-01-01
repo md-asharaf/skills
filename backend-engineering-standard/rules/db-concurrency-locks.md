@@ -8,7 +8,7 @@ enforced_by: semgrep (ts-no-sql-string-interpolation, py-sql-fstring-injection, 
 ## Race-Safe Concurrency & Dynamic SQL Safety
 
 ### OCC vs. PCC vs. Advisory Locks (§6.6)
-- **OCC:** `UPDATE ... SET version = version + 1 WHERE id = $1 AND version = $expected`; 0 rows -> `409 ConflictDomainException`.
+- **OCC:** `UPDATE ... SET version = version + 1 WHERE id = $1 AND version = $expected`; 0 rows -> `409`.
 - **PCC (`FOR UPDATE`):** For high contention (balances, stock). Always lock multi-row targets in deterministic `ORDER BY id` order to prevent deadlocks.
 - **Advisory locks (`pg_advisory_xact_lock`):** For sequential counters/invoice numbers or single-flight jobs without locking whole tables.
 

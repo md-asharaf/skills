@@ -22,6 +22,6 @@ enforced_by: semgrep (ts-no-new-collaborator, ts-no-process-env-outside-config, 
 - No mutable module singletons. Read `process.env` / OS env only in bootstrap and typed config loaders; services receive typed config objects.
 
 ### Typed Startup Config & `.env.example` Lockstep (§2.8)
-- Validate all env vars at startup and fail fast (`ConfigurationError`) on missing/invalid values.
+- Validate all env vars at startup and stop the start with a clear error on missing/invalid values.
 - Update `.env.example` (and `docker-compose.yml` if applicable) in the **same commit** whenever env vars change.
 - Zero hardcoded production secrets, private keys, peppers, or DB passwords in committed code.

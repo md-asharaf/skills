@@ -7,15 +7,16 @@ enforced_by: dependency-cruiser / eslint-plugin-boundaries + review
 
 ## Module Anatomy & Boundary Hygiene (§3)
 
-### Single-File vs. Layer Folder Rule (§3.1)
-- Allowed module root files: `index.ts` (§3.2), `<module>.{module,controller,service,repository,interface,ports,errors,constants}.ts`. DTOs live in `dto/`, pure helpers in `utils/`, and job handlers in `jobs/`, even when there is only one file.
-- Exactly 1 controller, service, or repository lives at the module root (`<module>.<kind>.ts`). Use `controllers/`, `services/`, or `repositories/` **only when 2+ files of that kind exist**. A layer subfolder with only 1 file is a defect. Multi-file names are kebab-case matching their class.
+### Names and Places of Files (§3.1)
+- **The name or the place of a file shows its kind** (`arch-file-roles`). The project chooses the names, writes them down once (such as in `AGENTS.md`) and uses them everywhere. Example in TypeScript: `orders.service.ts` and `orders.repository.ts` in the folder of the module, `dto/`, `utils/` and `jobs/` for the small kinds.
+- **The checks use the same names.** A check that looks for `*.service.ts` finds nothing where services are named otherwise, and reports nothing. Set its paths to the project's names, and show on a bad example that it still refuses.
+- **No folder for one file:** make a folder for controllers, services or repositories when the second file of that kind comes.
 
 ### DTO Boundary (§3.3)
-- Controllers validate DTOs and map to pure domain types from `<module>.interface.ts` before calling services.
+- Controllers validate DTOs and map them to the module's own types before calling services.
 
 ### No Import/Export Aliasing (§3.4)
-- Never alias imports or exports (`import { A as B }`, `export { A as B }`). Name symbols cleanly at their declaration.
+- Never alias imports or exports (`import { A as B }`, `export { A as B }`). Name symbols cleanly at their declaration. Exception: two packages that export the same name.
 
 ### Minimal Export Surface (§3.5)
 - Keep symbols file-private by default; `export` only what another file actively imports. Never keep backward-compatibility aliases or speculative exports.

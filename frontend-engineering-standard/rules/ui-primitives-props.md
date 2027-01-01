@@ -10,7 +10,9 @@ enforced_by: semgrep (ui-prefer-shared-controls) + jsx-a11y + review
 ### Design-System Primitives First (§1)
 Use the project's shared UI primitives for interactive controls, forms, cards, badges, tables, dialogs, headings, and loaders. Keep native semantic HTML (`<main>`, `<nav>`, `<section>`, `<ul>`, `<header>`) for landmarks, lists, and layout structure; do not wrap semantic HTML unnecessarily, and use raw controls only when no design-system primitive exists.
 
-| Raw HTML Pattern | Prefer Project Primitive | Standard Props |
+Examples; the names and props of the project's own primitives count:
+
+| Raw HTML Pattern | Prefer Project Primitive | Props |
 | :--- | :--- | :--- |
 | `<button>` | `<Button variant="primary">` | `variant`, `size`, `isLoading`, `icon` |
 | `<input>` / `<select>` / `<textarea>` | `<Input>`, `<Select>`, `<Textarea>` | `label`, `error`, `helperText`, `options` |
@@ -22,8 +24,7 @@ Use the project's shared UI primitives for interactive controls, forms, cards, b
 - **Project Primitive Lookup (§1.3):** Follow the repository's `AGENTS.md` / directory `CLAUDE.md` component lookup table (e.g. `apps/web/CLAUDE.md`) before adding any UI element.
 
 ### Strict Component Prop Contracts (§2)
-- **Icons via prop:** `<Button icon={<TrashIcon />} variant="destructive">Delete</Button>` (never `<Button><TrashIcon /> Delete</Button>`).
-- **Loading via prop:** `<Button isLoading={isSubmitting}>Save</Button>` (never inline conditional `<Spinner />` children).
-- **Navigation via link primitive:** `<LinkButton href="/settings">` (never `<Link><Button>` or `<button>` inside `<a>`).
+- **Through its own props:** set the icon, loading state and variant of a primitive in the way it offers (such as `<Button icon={<TrashIcon />} isLoading={isDeleting}>`), never build them by hand beside or inside it.
+- **Navigation is a link:** use the link primitive (such as `<LinkButton href="/settings">`), never a button inside a link or a link inside a button.
 - **Amounts and dates:** a field reads and shows the same unit, currency and time zone as the text around it (`backend-engineering-standard` §5.9).
 - **Icon-only accessibility:** Every icon-only button requires an explicit `aria-label`.

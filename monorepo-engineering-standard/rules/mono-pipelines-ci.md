@@ -13,8 +13,8 @@ enforced_by: "turbo / nx + scripts/gates.sh ci + --frozen-lockfile"
 - **Env Var Hashing (§4.3):** Declare every build/test-affecting env var in `env` or `globalEnv` so stale cached outputs are never served.
 
 ### CI Caching & Container Pruning (§6)
-- **Remote Caching (§6.1):** Enable remote task caching so PRs rebuild/test only affected workspaces and dependencies.
+- **Caching in CI (§6.1):** Keep the task cache between runs, so that a PR rebuilds only what it affects. A remote cache is worth it when machines repeat much of each other's work.
 - **Docker Pruning (§6.2):** Use `turbo prune <app> --docker` (`out/json/` before `out/full/`) so images exclude unrelated workspaces and preserve install caches.
 
 ### Automated Monorepo Audit Checklist (§7)
-Run workspace commands in `AGENTS.md` and `./scripts/gates.sh ci`. Verify: (1) zero phantom/undeclared imports, (2) zero cycles (`cycles = 0`), (3) no `packages/*` -> `apps/*` imports, (4) tests isolated under `tests/` (`agentic-engineering-standard` §10.4), (5) root lockfile matches manifests (`--frozen-lockfile` / `--immutable` / `--locked` exits `0`).
+Run workspace commands in `AGENTS.md` and `./scripts/gates.sh ci`. Verify: (1) zero phantom/undeclared imports, (2) zero cycles (`cycles = 0`), (3) no package imports an app, (4) tests isolated under `tests/` (`agentic-engineering-standard` §10.4), (5) root lockfile matches manifests (`--frozen-lockfile` / `--immutable` / `--locked` exits `0`).

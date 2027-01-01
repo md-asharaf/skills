@@ -9,7 +9,7 @@ enforced_by: agent-standards guard, post-edit and stop + managed-settings.json
 
 ### Targeted Iteration & Gate Order (§4.1–§4.6)
 - While iterating, run only the affected test spec(s) and package-scoped typecheck/lint listed in `AGENTS.md`. Reserve full repository verification for wide blast-radius changes or phase milestones.
-- If one spec fails during a full run: fix the cause, re-run only the failing spec, then resume static checks (`--skip-test-suite` where supported) unless shared schemas/utilities changed.
+- If one spec fails during a full run: fix the cause, re-run only the failing spec, then resume static checks unless shared schemas/utilities changed.
 - **Never bypass hooks** (`--no-verify`, `git commit -n`, `HUSKY=0`, `GIT_SKIP_HOOKS=1`, or disabling checks).
 - **2-Strike Limit (§4.4):** If a command or test fails with the **same error twice**, stop repeating it. Inspect full output/assumptions and test a different hypothesis. If still blocked on the third attempt, stop and ask.
 - **Tiered Gate Order (§4.5):** Static scans, lint, typecheck and unit tests -> integration/DB tests -> E2E/browser smoke. Run the checks of one step at the same time when they do not depend on each other; start the next step only when this one passes.
@@ -20,7 +20,7 @@ enforced_by: agent-standards guard, post-edit and stop + managed-settings.json
 - **Check the load first:** before a heavy suite, look at the machine load and at suites already running; on a busy machine use fewer workers, never fewer tests.
 - **Shard safely:** split slow suites into shards with separate data and confirm that every listed test ran and passed. Choose their number from the current load on a shared machine, and from measured run times in CI.
 - **Run once, read many times:** save the output of a slow run to a file and search that file; never run a suite again only to see other lines of its output.
-- **Clean up:** remove your own containers and servers when a run ends, also when it fails or is stopped (test databases: `backend-engineering-standard` §10.3).
+- **Clean up:** remove your own containers and servers when a run ends, also when it fails or is stopped.
 - **Leave time to spare:** a test timeout plus the other steps stays below the job timeout, and allows at least twice the normal run time.
 - **One version of each check tool:** linters, scanners, formatters and compilers have their version named in the repository (several where the project supports several), and the laptop and CI use what is named; the checks report a difference. Otherwise a new release changes a result without a change in the code.
 - **Unstable means broken:** a check that passes only sometimes is a defect; never hide it with retries. Close it only after it passes, under the same load, many more times in a row than it used to take to fail.
@@ -29,7 +29,7 @@ enforced_by: agent-standards guard, post-edit and stop + managed-settings.json
 Pause, state the dilemma + options + trade-offs + one recommendation, and ask the user before acting when:
 1. **Spec Ambiguity / Conflict**
 2. **Rule Conflict**
-3. **Public Contract / Auth / Tenant Change**
+3. **Public Contract / Auth / Customer Boundary Change**
 4. **Destructive Schema or Data Action**
 5. **New Dependency or Env Var**
 6. **Unsatisfiable Gates**
@@ -40,7 +40,7 @@ Ask with the agent's question dialog where it has one, each question clear on it
 - Implement only what the task requires; fix pre-existing failures blocking your commit, but never do unrelated refactors, formatting sweeps, or speculative abstractions (YAGNI).
 - Never modify gate scripts, hooks, lint/type rules, CI workflows, allowlists, or `.env` files unless explicitly instructed (show diff first).
 - Check `git diff --stat` before committing; revert unrelated churn.
-- Remove temporary worktrees (`git worktree remove --force`), test containers (`docker rm -f`), caches, and scratch files before finishing.
+- Remove temporary worktrees (`git worktree remove --force`), caches, and scratch files before finishing.
 - Finish and commit one slice, or one small group of related items, per session. Then record the state in `TASK.md` (where the project has one), stop and write the context-reset line; start the next one in the same session only when the owner asks. Without a `TASK.md`, do not reset while acceptance lines are open: write `No reset yet: <open lines>`.
 
 ### Banned Destructive Actions (§5.3)

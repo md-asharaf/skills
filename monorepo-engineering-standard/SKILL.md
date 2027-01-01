@@ -13,6 +13,6 @@ description: Monorepo workspace topology, unidirectional app-to-package DAG, sin
 
 | Matters most when you touch | File in `rules/` | Covers |
 | :--- | :--- | :--- |
-| Packages, apps, imports, workspace boundaries | `mono-dag-topology.md` | §1, §2: `apps/*` vs `packages/*`, apps import packages only, no cycles, allowed dependencies |
-| Dependencies, lockfiles, `tsconfig`, lint presets | `mono-package-protocol.md` | §3, §5: one lockfile, `workspace:*`, no undeclared imports, one version, shared configs |
+| Packages, apps, imports, workspace boundaries | `mono-dag-topology.md` | §1, §2: apps and packages apart, apps import packages only, no cycles, allowed dependencies |
+| Dependencies, lockfiles, `tsconfig`, lint presets | `mono-package-protocol.md` | §3, §5: one lockfile, workspace protocol, no undeclared imports, one version, shared configs |
 | `turbo.json`, CI caching, `Dockerfile`, monorepo gates | `mono-pipelines-ci.md` | §4, §6, §7: `^build` order, cache inputs and outputs, env hashing, pruning, audit |

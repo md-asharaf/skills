@@ -34,9 +34,9 @@ Then open your agent in a project and run `/project-setup`. It looks at the proj
 | Skill | Coverage | Entrypoint |
 | :--- | :--- | :--- |
 | **`agentic-engineering-standard`** | Agent workflow, token hygiene, verification, git/commits, `TASK.md`/`docs/` memory, TDD, decision standard, §13 code invariants, hooks & gates | [SKILL.md](./agentic-engineering-standard/SKILL.md) |
-| **`backend-engineering-standard`** | Modular monolith with a schema for each module, hexagonal layering, 13 `DomainException` subclasses + `ConfigurationError`, error envelopes, outbox, PostgreSQL locks/set-based SQL, caching, SSRF, logins & signed webhooks, monitoring & backups, testing | [SKILL.md](./backend-engineering-standard/SKILL.md) |
+| **`backend-engineering-standard`** | Modular monolith with a schema for each module, hexagonal layering, typed errors with stable codes, outbox, PostgreSQL locks/set-based SQL, caching, SSRF, logins & signed webhooks, monitoring & backups, testing | [SKILL.md](./backend-engineering-standard/SKILL.md) |
 | **`frontend-engineering-standard`** | Shared UI primitives, prop contracts, 5 async view states, semantic design tokens, UX rules, plain copy, WCAG 2.2 AA & visual/role tests | [SKILL.md](./frontend-engineering-standard/SKILL.md) |
-| **`monorepo-engineering-standard`** | `apps/*` vs `packages/*` DAG, single lockfile, `workspace:*`, anti-phantom deps, pipeline caching & Docker pruning | [SKILL.md](./monorepo-engineering-standard/SKILL.md) |
+| **`monorepo-engineering-standard`** | Apps and packages apart, one import direction, single lockfile, workspace protocol, anti-phantom deps, pipeline caching & Docker pruning | [SKILL.md](./monorepo-engineering-standard/SKILL.md) |
 | **`project-setup`** | One-command setup (`/project-setup`) scaffolding pointers, memory, glob rules, hooks, gates & CI audit | [SKILL.md](./project-setup/SKILL.md) |
 | **`quality-loop`** | The way of working (`/quality-loop`): understand, plan, build, run it, review, close, with the three reviewer roles | [SKILL.md](./quality-loop/SKILL.md) |
 

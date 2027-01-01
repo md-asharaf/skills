@@ -7,23 +7,23 @@ enforced_by: semgrep (idempotency-key-needs-boundary) + integration tests + boot
 
 ## API Contracts, Tracing & Idempotency (§5.1–§5.7, §5.9)
 
-### Standard Success Envelopes (§5.1)
-- Single resource: `{ data }`. Collection: `{ data, nextCursor }` for cursor/keyset pagination (preferred for large or append-heavy tables) or `{ data, pagination: { page, pageSize, total, totalPages } }` for offset pagination. Async queued (`201`/`202`): `{ data: { id/jobId, status } }`. Non-JSON media or probe streams (`m3u8`, `vtt`, binary downloads) follow their explicit protocol contract.
+### One Shape for Answers (§5.1)
+- An API answers in one shape everywhere, written in its spec. Example: `{ data }` for one resource, `{ data, nextCursor }` for a list. Page lists by cursor when the table is large or grows at the end, else by page number. Queued work answers with an id and its status. Files and streams follow their own protocol.
 
-### Request Correlation (`req_...` & `X-Request-Id`, §5.2)
-- Assign a fresh server-generated `req_...` `requestId` per HTTP request via async context (`AsyncLocalStorage` or equivalent), ignoring caller-supplied IDs, attach `X-Request-Id` on all responses, bind authenticated boundary IDs (`projectId`/`workspaceId`/`organisationId`) to the log context, and propagate correlation/entity IDs (`requestId`, `jobId`, `deliveryId`) across logs, error envelopes, background jobs, and audit rows.
+### Request Correlation (§5.2)
+- Assign a fresh server-generated `requestId` per HTTP request via async context (`AsyncLocalStorage` or equivalent), ignoring caller-supplied IDs, send it with all responses (such as in `X-Request-Id`), bind authenticated boundary IDs (`projectId`/`workspaceId`/`organisationId`) to the log context, and propagate correlation/entity IDs (`requestId`, `jobId`, `deliveryId`) across logs, error envelopes, background jobs, and audit rows.
 
-### Versioned Routing Namespaces (§5.3)
-- Prefix versioned APIs (e.g. `/api/v1`) and partition by surface (`/public`, `/app` or `/me`, `/admin`, `/webhooks`). Breaking contract changes require a new version prefix, not silent in-place mutation.
+### Versions and Route Groups (§5.3)
+- An API has a version (such as `/api/v1`) when clients may still run older code: installed apps, other systems, and pages that stay open during a release. A breaking change needs a new version. Public, signed-in, admin and webhook routes differ in their path, so that each group has its own guard.
 
 ### Tiered Rate Limiting (§5.4)
-- Rate-limit the surfaces that need it (login, public, upload and bulk routes), with a shared store such as Redis only when more than one instance runs: strict burst/sliding limits on auth routes, site-key/IP quotas on public routes (refunding cache hits where specified), and caps on uploads/bulk mutations.
+- Rate-limit the surfaces that need it (login, public, upload and bulk routes), with a shared store such as Redis only when more than one instance runs: strict burst/sliding limits on auth routes, quotas on public routes, and caps on uploads/bulk mutations.
 
 ### Payload Caps (`413`, §5.5)
-- Enforce explicit body, rich-text, and bulk-array caps before full parsing, rejecting oversized payloads immediately with `413 PAYLOAD_TOO_LARGE`.
+- Enforce explicit body, rich-text, and bulk-array caps before full parsing, rejecting oversized payloads immediately with `413`.
 
 ### Distributed Idempotency (`Idempotency-Key`, §5.6)
-- Non-idempotent mutating `POST` endpoints (orders, charges, transfers) must support `Idempotency-Key` with atomic check-and-set in Redis/PostgreSQL: return `409` while in-flight, replay the stored response once completed, and reject key reuse with a mismatched payload. Scope every key by verified boundary ID and route (unique on `(project_id, route, idempotency_key)`) so one customer can never collide with or receive another's stored response. Background jobs enforce idempotency via `(jobId, targetVersion)`.
+- Non-idempotent mutating `POST` endpoints (orders, charges, transfers) must support `Idempotency-Key` with atomic check-and-set in Redis/PostgreSQL: return `409` while in-flight, replay the stored response once completed, and reject key reuse with a mismatched payload. Scope every key by verified boundary ID and route (such as unique on `(project_id, route, idempotency_key)`) so one customer can never collide with or receive another's stored response. A background job is safe to run twice: it claims a unique key for its work in one atomic step (such as the job and the version of its target), saves the result together with the change, and gives calls to providers an idempotency key.
 
 ### Direct Presigned Uploads (§5.7)
 - Never buffer uploaded file bytes in API memory or local disk. Flow: `presign` (validate MIME/size) -> direct client PUT to object storage -> `confirm`.

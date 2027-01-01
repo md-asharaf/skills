@@ -1,8 +1,8 @@
 # Backend Reference Examples (`backend-engineering-standard`)
 
-Reference wire envelopes, unit-of-work, outbox, and PostgreSQL set-based query patterns.
+Examples of answers, unit of work, outbox and set-based PostgreSQL queries. Their names and shapes are one possible choice; a project that already has other ones stays with those.
 
-## Error & Response Envelopes (`api-domain-exceptions.md`, `api-contracts-idempotency.md`)
+## Error & Success Answers (`api-domain-exceptions.md`, `api-contracts-idempotency.md`)
 
 ```json
 {
@@ -86,18 +86,18 @@ UPDATE target_table AS t
 
 CTE page-with-total:
 ```sql
-WITH __page AS MATERIALIZED (
-  SELECT id, status, updated_at, row_number() OVER (ORDER BY id) AS __position
+WITH page AS MATERIALIZED (
+  SELECT id, status, updated_at, row_number() OVER (ORDER BY id) AS position
     FROM target_table
    WHERE project_id = $1 AND deleted_at IS NULL
    ORDER BY id
    LIMIT $2 OFFSET $3
-), __page_count AS (
+), counted AS (
   SELECT count(*)::int AS total FROM target_table WHERE project_id = $1 AND deleted_at IS NULL
 )
-SELECT __page.id, __page.status, __page.updated_at, __page_count.total
-  FROM __page_count LEFT JOIN __page ON true
- ORDER BY __page.__position;
+SELECT page.id, page.status, page.updated_at, counted.total
+  FROM counted LEFT JOIN page ON true
+ ORDER BY page.position;
 ```
 
 Correlated JSON aggregation:
@@ -116,7 +116,7 @@ UPDATE target_table AS t
    SET status = $3, version = t.version + 1, updated_at = CURRENT_TIMESTAMP
   FROM (SELECT * FROM target_table WHERE project_id = $1 AND id = $2 FOR UPDATE) AS before
  WHERE t.id = before.id
-RETURNING t.*, row_to_json(before.*) AS __before, row_to_json(t.*) AS __after;
+RETURNING t.*, row_to_json(before.*) AS before_change, row_to_json(t.*) AS after_change;
 ```
 
 Sparse multi-table reference check (`UNION ALL EXISTS`):

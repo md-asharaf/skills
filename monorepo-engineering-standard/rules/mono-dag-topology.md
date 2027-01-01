@@ -8,11 +8,11 @@ enforced_by: "@nx/enforce-module-boundaries / dependency-cruiser / turbo boundar
 ## Monorepo Topology & Boundary DAG (§1–§2)
 
 ### Topology (§1)
-Partition strictly into deployable apps (`apps/*`, each with `src/` and isolated `tests/`) and reusable internal packages (`packages/*`: e.g. `types`, `database`, `ui`, `config-typescript`, `config-eslint`, `config-tailwind`, `shared-utils`), orchestrated by `scripts/gates.sh` (`staged` and `ci`) and `scripts/checks/`.
+Keep deployable apps and reusable internal packages apart, each in a folder of its own (here `apps/*` and `packages/*`; other names are fine when the checks use them). `scripts/gates.sh` runs the checks of all of them.
 
 ### Workspace Boundary Laws (§2)
-- **Unidirectional Apps -> Packages (§2.1):** `apps/*` consume `packages/*`. `packages/*` must **never** import from `apps/*`.
-- **Acyclic Graph (§2.2):** Dependencies among `packages/*` form a strict DAG (`cycles = 0`).
+- **Unidirectional Apps -> Packages (§2.1):** apps import packages. A package **never** imports an app, and an app never imports another app.
+- **Acyclic Graph (§2.2):** Dependencies among packages form a strict DAG (`cycles = 0`).
 
 | Package Kind | Example | Allowed Deps | Prohibited Deps |
 | :--- | :--- | :--- | :--- |

@@ -1,7 +1,7 @@
 ---
 title: UI/UX Golden Rules
 impact: HIGH
-sections: "§5.1, §5.2, §5.3, §5.4, §5.5, §5.6, §5.7, §5.8, §5.9, §5.10, §5.12, §5.13"
+sections: "§5.1, §5.2, §5.3, §5.4, §5.5, §5.6, §5.7, §5.8, §5.9, §5.10, §5.12"
 enforced_by: review
 ---
 
@@ -15,7 +15,6 @@ enforced_by: review
 - **User Control & Error Prevention (§5.6):** Close modals/drawers on overlay click and `Escape`; warn on navigation with unsaved form changes; validate inline on blur/change; confirm irreversible actions.
 - **One Name per Concept (§5.7):** Use one canonical label for each feature/object across nav, headings, buttons, breadcrumbs, toasts, and docs from shared constants.
 - **Fewest Steps (§5.8):** Never add unnecessary intermediary pages or pickers; confirm destructive actions with dialogs rather than extra pre-step pages.
-- **Consistent Patterns Across Views (§5.9):** Reuse identical card geometry, footer button placement (`[Reset]` left, `[Save]`/`[Review Changes]` right), field ordering, and state boundaries.
+- **Consistent Patterns Across Views (§5.9):** Reuse identical card geometry, order and place of the buttons, field ordering, and state boundaries.
 - **Help in Context (§5.10):** Place required format rules, warnings, and short field explanations inline via `helperText`; never hide essential instructions inside hover-only tooltips.
 - **URL-As-State for Data Views (§5.12):** Mirror table/filter/sort/pagination state in URL query params (`?page=2&q=...&sort=...`) so links are shareable and Back/Forward works; omit default values (`page=1`, empty `q`).
-- **Floating Bulk Action Bar (§5.13):** Keep headers clean; show a docked bottom selection bar when `>= 1` rows are selected (`"N items selected"`, batch actions, `[Deselect All]` / `Escape`).
