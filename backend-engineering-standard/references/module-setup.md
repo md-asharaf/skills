@@ -3,17 +3,22 @@
 ## Example
 
 ```text
-src/modules/
-  customers/                 lowest: calls nobody
-    index.ts                 the only file others may import
-    customers.{module,service,repository}.ts
-  orders/                    may call customers
-  reports/                   may call orders and customers
-src/database/
-  customers/                 tables and views of the schema "customers"
-  orders/
+src/
+  api.ts  worker.ts          start code: connects the parts of each program
+  modules/
+    customers/               lowest: calls nobody
+      index.ts               the only file others may import
+      customers.{module,service,repository}.ts
+    orders/                  may call customers
+    reports/                 may call orders and customers
+  shared/                    what all modules agree on: events, audit entries
+  infrastructure/            database, queue, mail with their ports
+    database/customers/      tables and views of the schema "customers"
+  helpers/                   small tools without a business word
 module-map.json
 ```
+
+The names are an example; the roles behind them are the rule (`arch-three-rings.md` §2.2).
 
 ```json
 {
@@ -63,9 +68,11 @@ Measure the large lists before and after. A simple view costs nothing in the pla
 | Part | Proven in | Against it |
 | :--- | :--- | :--- |
 | One app first | [Martin Fowler](https://martinfowler.com/bliki/MonolithFirst.html), [Shopify](https://shopify.engineering/deconstructing-monolith-designing-software-maximizes-developer-productivity) | A part with its own load or language may need its own service |
+| One entry point for each module | the [lint rule of Nx](https://github.com/nrwl/nx/blob/master/packages/eslint-plugin/src/rules/enforce-module-boundaries.ts), [Feature-Sliced Design](https://feature-sliced.design/docs/reference/public-api), [Backstage](https://backstage.io/docs/architecture-decisions/adrs-adr004), which also uses index files inside a package | [NestJS](https://docs.nestjs.com/fundamentals/circular-dependency) advises against barrel files for module and provider classes, because of cycles |
 | Borders that a tool checks | [Spring Modulith](https://docs.spring.io/spring-modulith/reference/verification.html), [GitLab](https://docs.gitlab.com/development/database/multiple_databases/) | |
 | Only the owner writes | [Fleet](https://github.com/fleetdm/fleet/blob/main/docs/Contributing/architecture/modular-monolith/README.md), [Medusa](https://docs.medusajs.com/learn/fundamentals/modules/isolation) | |
 | A schema for each module | [Supabase](https://supabase.com/docs/guides/database/postgres/roles) (`auth`, `storage` and `realtime` in one database), a [reference project](https://github.com/kgrzybek/modular-monolith-with-ddd), [Milan Jovanović](https://milanjovanovic.tech/blog/how-to-keep-your-data-boundaries-intact-in-a-modular-monolith) | GitLab names the owner only in code, because moving its live tables was too complex; Fleet uses prefixes |
 | Views for lists and reports | Milan Jovanović | Fleet joins the tables directly and says that this couples the modules; Medusa joins outside the database. Views must be replaced when a module moves to a database of its own |
 | Foreign keys to a lower module | [Milan Jovanović](https://milanjovanovic.tech/blog/modular-monolith-data-isolation) keeps them in one database | [Medusa](https://docs.medusajs.com/learn/fundamentals/module-links) sets none between modules |
+| Each module handles its part of a deletion | [Moodle](https://moodledev.io/docs/4.5/apis/subsystems/privacy), where every plugin says what it stores, or that it stores nothing | |
 | Shared layer and helpers apart | [shared kernel](https://milanjovanovic.tech/blog/shared-kernel-pattern-modular-monolith), [go-kit](https://pkg.go.dev/github.com/go-kit/kit@v0.13.0/util) | |

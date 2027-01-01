@@ -19,5 +19,5 @@ Full SQL templates: [../references/examples.md](../references/examples.md).
 7. **Batch caps:** Cap the items of a bulk request in DTO validation (default `100`) and split SQL inserts (default `500` rows, well below Postgres's 65,535 parameter limit).
 
 ### CQRS Cross-Domain Reads (§2.7)
-- Composite reads and reference checks (dashboards, exports, search grids, "is it still used") may execute a single read-only SQL join/subquery in the reading repository instead of N+1 service calls, provided it: (1) never writes another module's tables, (2) returns an owned read-model shape, (3) reads other modules only through the read-only views they publish (`arch-module-tables` §3.7), never their tables, and (4) runs in **one SQL statement**. Without module borders (§3.6) it may read the tables.
+- Composite reads and reference checks (dashboards, exports, search, "is it still used") may run **one read-only SQL statement** in the reading repository instead of many service calls, when it returns a shape of its own and reads other modules only through the views they publish (`arch-module-tables` §3.7), never their tables. Without module borders (§3.6) it may read the tables.
 - When a report gets slow or a module leaves the database, a copy kept current by events replaces the view.

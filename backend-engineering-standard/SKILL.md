@@ -16,21 +16,21 @@ All 20 files together are about 10,000 tokens. Read them in three calls, because
 
 | Matters most when you touch | File in `rules/` | Covers |
 | :--- | :--- | :--- |
-| New module, any import between layers | `arch-three-rings.md` | Transport / Domain / Infrastructure rings, layer DAG, zero cycles |
+| New module, any import between layers | `arch-three-rings.md` | Transport / Domain / Infrastructure rings, the role of every folder, one import direction, zero cycles |
 | Any controller, service, repository, job, port, DTO | `arch-file-roles.md` | What each file kind may do, `<= 1` service call per controller, DTOs stop at the controller |
 | New files or folders, imports, exports | `arch-module-anatomy.md` | Names that show the kind of a file, checks that use them, no aliasing, minimal exports |
-| A new app, modules, calls between them | `arch-module-borders.md` | Modular monolith as the standard setup, one direction, one module list, transactions over modules |
+| A new app, modules, calls between them | `arch-module-borders.md` | Modular monolith as the standard setup, one direction, one module list, events, transactions and work over several modules |
 | Anything another module imports | `arch-module-entry.md` | One public entry point (`index.ts`), private code, named exports, no cycles |
 | Tables of a module, reads from another module | `arch-module-tables.md` | A schema for each module, only the owner writes and locks, published views, foreign keys |
-| Constructors, collaborators, config, env vars | `arch-solid-di.md` | Constructor DI, no mutable singletons, typed startup config, `.env.example` |
+| Constructors, interfaces, wiring, helpers, config, env vars | `arch-solid-di.md` | When an interface is needed, code stands with its user, one place connects everything, state outside memory, typed startup config |
 | Endpoints, errors, status codes | `api-domain-exceptions.md` | Typed errors, one code catalogue, usual statuses, one error shape, redaction, no false success |
 | Endpoints, uploads, webhooks, dates, amounts | `api-contracts-idempotency.md` | One answer shape, request id, versions and route groups, rate limits, `413` caps, `Idempotency-Key`, presigned uploads, time and money |
 | Calls to other services | `api-outbound-resilience.md` | Timeouts, circuit breakers, safe retries |
-| Transactions, side effects, jobs | `db-transactions-outbox.md` | Short transactions, no network or second connection inside, append-only logs, outbox; for jobs and provider messages also `test-backend-matrix.md` §10.6 |
-| Locks, counters, dynamic SQL | `db-concurrency-locks.md` | `version` checks, `ORDER BY id FOR UPDATE`, advisory locks, identifier allowlist |
+| Transactions, side effects, jobs | `db-transactions-outbox.md` | Short transactions, no network or second connection inside, append-only logs, outbox, several receivers and workers; for jobs and provider messages also `test-backend-matrix.md` §10.6 |
+| Locks, counters, dynamic SQL | `db-concurrency-locks.md` | `version` checks, one lock order, retry after a deadlock, advisory locks, identifier allowlist |
 | Repositories, SQL queries | `db-set-based-queries.md` | No N+1, totals only when needed, `RETURNING`, constraints over pre-checks, batch caps, reports over several modules through views |
 | Migrations, tables, pools | `db-migrations-lifecycle.md` | Forward-only expand/contract, columns by need, partial unique indexes, bounded pools |
-| Customer data, auth scoping, input mapping | `sec-boundary-isolation.md` | Boundary filter from auth context, `404` over `403`, mass-assignment |
+| Customer data, auth scoping, input mapping | `sec-boundary-isolation.md` | Boundary filter from auth context, `404` over `403`, who checks the right, mass-assignment |
 | Logins, API keys, stored secrets, webhooks | `sec-logins-secrets.md` | Argon2id, hashed keys, sessions, encryption with key versions, signatures in both directions |
 | Logging, personal data, external URLs | `sec-ssrf-egress.md` | JSON logger with redaction, no `console.*`, blocked IP ranges |
 | Health checks, startup, shutdown, caches, shared queues | `ops-boot-caching.md` | Reconciliation, live and ready checks, drain, fair sharing between customers, cache keys, `Cache-Control` |

@@ -18,21 +18,6 @@ enforced_by: semgrep (ts-no-network-in-transaction, ts-no-direct-provider-call) 
 ### Jobs & Transactional Outbox (§6.5)
 - Trigger external side effects (email, SMS, chat, webhooks, provider calls, cache/search sync) **only** by inserting a job or outbox record inside the same DB transaction as the state change; asynchronous workers dispatch with backoff.
 - **Synchronous exception:** When the response itself needs the provider's result (OAuth token exchange, presigned URL, payment authorization the caller waits for), the service calls it through a port, outside any transaction, with §5.8 timeouts and an upstream idempotency key if it changes state.
-- Never fire-and-forget, and never call provider SDKs or HTTP clients directly from controllers/services.
-
-**Incorrect:**
-```typescript
-await repository.transaction(async (tx) => {
-  await orderRepo.markPaid(tx, orderId);
-  await fetch('https://mailer.internal/send', { method: 'POST', body: '...' });
-});
-```
-
-**Correct:**
-```typescript
-await repository.transaction(async (tx) => {
-  await orderRepo.markPaid(tx, orderId);
-  await auditRepo.record(tx, auditEvent);
-  await outboxRepo.insert(tx, outboxEvent);
-});
-```
+- Never fire-and-forget, and never call provider SDKs or HTTP clients directly from controllers/services. Example: [../references/examples.md](../references/examples.md).
+- **Several receivers of one event:** delivery is recorded for each receiver, apart from the event (such as one job for each), so that one that fails neither stops nor repeats the others. A receiver saves the id of the event together with its change, so that a second delivery changes nothing ([Microsoft](https://learn.microsoft.com/en-us/azure/architecture/patterns/idempotent-consumer)).
+- **Several workers:** a worker claims a job in one statement (such as `FOR UPDATE SKIP LOCKED`), so that two never take the same one. An unfinished claim ends after a time limit, because the worker may have died. A worker that needs longer renews its claim, and saves its result only while the claim is still its own. A job can still start twice, so each one is safe to repeat (§5.6).

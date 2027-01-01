@@ -7,6 +7,8 @@ enforced_by: review + eslint/dependency-cruiser boundaries + semgrep (ts-no-gene
 
 ## One Responsibility per File Kind (§2.3)
 
+These are the usual kinds. A project may add one (such as a policy or a mapper) and writes down what it may do; no file does the work of two.
+
 - **Controller:** Protocol handling, DTO validation, status mapping. Makes **at most one domain service call** per route handler (auth/guard middleware excluded). Never touches repositories or DB.
 - **Domain Service:** Use cases, rules, state transitions, port calls. Never contains SQL text, DB clients, HTTP SDKs, or filesystem I/O. A method that forwards to its own repository is expected (controllers never reach repositories). A method that only passes its arguments to another service is a pass-through: delete it and let the caller inject that service, except in a service made for other modules to call (Facade) or in a port implementation (Adapter).
 - **Repository:** Sole persistence boundary (one per aggregate root). Maps rows to domain models. Never decides authorization or leaks query builders.

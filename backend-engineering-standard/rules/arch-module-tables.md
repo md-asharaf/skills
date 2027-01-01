@@ -13,8 +13,7 @@ For an app with module borders (`arch-module-borders` §3.6). Example and source
   1. **Ask the owner's service**, with a list of ids, when the answer follows a rule or decides about a change.
   2. **Read a published view**, which its name shows (such as `published_<table>`), when a query joins, filters, sorts or counts by its rows. A plain stored value that the view already shows may come from there too, instead of a method that only passes it on.
 - **A published view** stands in the owner's schema, names its columns one by one and leaves out secrets. It has at most a `WHERE`, so that the indexes of the table stay in use, and reads no other view and no table of another module. Only higher modules on the list read it.
-- **Read-only for real:** PostgreSQL lets people write through such a simple view. Take `INSERT`, `UPDATE` and `DELETE` on it away from the app's login, also when that login owns the view; without `UPDATE` no row can be locked through the view either. With row level security add `security_invoker = true`.
+- **Read-only for real:** PostgreSQL lets people write and lock rows through such a simple view. Take `INSERT`, `UPDATE` and `DELETE` on it away from the app's login, also when that login owns the view. With row level security add `security_invoker = true`.
 - **It is a contract:** add columns at its end, and remove one only after its last reader. The database refuses to drop a column that a view uses; never answer that with `CASCADE`.
 - **Foreign keys** may point to a lower module, never to a higher one.
 - **The check refuses:** a table or view outside the folder and schema of its owner; a write, lock or read of a table of another module, also as text in SQL or through `import *`; a reader that is not on the list. Each refusal is shown on a bad example.
-- A project that decides otherwise records why.

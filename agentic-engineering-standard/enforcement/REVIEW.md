@@ -32,10 +32,11 @@ Read the project's `agent-setup.json` first. In `light` and `client` projects th
 
 ## Server code (backend standard `rules/`)
 
-- [ ] **Module borders (`arch-module-borders`, `arch-module-tables`):** code stands in the module whose business it is; a rule of another module is asked from its service, not rebuilt from its view; a published view shows only columns that a reader uses, and no secrets; no new exception or transaction over several modules without the owner's approval.
+- [ ] **Module borders (`arch-module-borders`, `arch-module-tables`):** code stands in the module whose business it is; a rule of another module is asked from its service, not rebuilt from its view; a published view shows only columns that a reader uses, and no secrets; an event is only added to; a new table with customer data is handled in the deletion and export; no new exception or transaction over several modules without the owner's approval.
+- [ ] **Structure (`arch-three-rings`, `arch-solid-di`):** new code stands in the place of its role and with its only user; a new interface has one of the reasons of §2.4; nothing that must survive a restart is kept only in memory.
 - [ ] **Side effects only in jobs (`db-transactions-outbox`):** email, SMS, chat, webhooks, payment and provider calls run inside a job handler, enqueued in the same transaction as the change; never fire-and-forget, never inside a transaction, never from a controller or plain service (except synchronous calls allowed by `db-transactions-outbox` §6.5).
 - [ ] **Each table read once per request (`db-set-based-queries`):** no second read of a row already loaded; no query inside a loop; batch work in a constant number of statements.
-- [ ] **One statement under a lock (`db-concurrency-locks`):** checks under a lock are one statement; rows locked in id order; constraints reject conflicts instead of read-then-write.
+- [ ] **One statement under a lock (`db-concurrency-locks`):** checks under a lock are one statement; tables locked in the project's written order and rows in id order; constraints reject conflicts instead of read-then-write.
 - [ ] **Transactions (`db-transactions-outbox`):** opened through the repository unit of work; no network call inside, and every query inside uses the transaction's own connection.
 - [ ] **Outbound calls (`api-outbound-resilience`):** timeouts, retries only when idempotent, errors mapped to typed errors.
 - [ ] **Error contract (`api-domain-exceptions`):** typed errors with catalogue codes; one code, one status; no internal message reaches the client.
