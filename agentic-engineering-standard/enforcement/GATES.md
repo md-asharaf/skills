@@ -26,6 +26,8 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Rule | Gate |
 | :--- | :--- |
 | Layer DAG, zero cycles & file roles (`arch-*`) | `dependency-cruiser` / `eslint-plugin-boundaries` / `dpdm` (TS), `import-linter` (Py), `depguard`/`go-arch-lint` (Go), `ArchUnit` (JVM), `deptrac` (PHP), `NetArchTest` (C#), Cargo workspaces |
+| Module borders, one direction (`arch-module-entry`, `arch-module-borders`) | The same arch linters with the modules and their order; Go `internal/` for private code; `dpdm` or the compiler for cycles |
+| Table owners, views and their readers (`arch-module-tables`) | A test or script of the project that compares the module list with the table definitions, imports and SQL of the code, plus a database test that every table and view stands in the schema of its owner and that the app cannot write through a view. No shared tool does this |
 | Side effects only in jobs/adapters | Forbidden-import rules in the arch linter + `semgrep` (`ts-no-direct-provider-call`, `ts-no-new-collaborator`, `ts-no-process-env-outside-config`, `py-no-os-environ-outside-config`) |
 | No fire-and-forget | TS `no-floating-promises` (`ignoreVoid: false`), Python Ruff `RUF006`, Go `errcheck`, Rust `unused_must_use`, JVM `FutureReturnValueIgnored`, C# `CS4014`, Dart `unawaited_futures` |
 | Transactions & N+1 (`db-*`) | `semgrep` (`ts-no-network-in-transaction`, `ts-no-await-db-in-loop`, SQL injection rules) + per-route query-count tests / `assertNumQueries` / `bullet` |
@@ -38,6 +40,8 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | SSRF filtering (`sec-ssrf-egress`) | `semgrep` (`ts-no-raw-fetch-of-supplied-url`); integration tests for blocked ranges, redirects and DNS rebinding; review |
 | Forward-only migrations (`db-migrations-*`) | `drizzle-kit check`, `prisma migrate diff`, `alembic check`, `manage.py makemigrations --check`, `sqlx migrate info`, `squawk`, `strong_migrations` |
 | Typed errors & tenant isolation (`api-*`, `sec-*`) | `semgrep` (`ts-no-generic-error-throw-in-service`), error-contract tests, cross-customer isolation integration tests |
+| Logins, keys & webhooks (`sec-logins-secrets`) | Integration tests: a changed body, signature or old time is refused, a repeated event changes nothing, a closed session and a revoked key stop working, values stay readable while the key is replaced |
+| Monitoring & backups (`ops-monitoring-backups`) | A test that reads the metrics endpoint, `promtool check rules`, and a scheduled job that restores the latest backup |
 | Secrets, deps & boot (`ops-*`) | `gitleaks`, `.env.example` check, `osv-scanner` / ecosystem audit, boot smoke probe, log PII redaction tests |
 
 ## Frontend (`frontend-engineering-standard/rules/`)

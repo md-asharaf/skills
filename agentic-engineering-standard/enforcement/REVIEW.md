@@ -32,6 +32,7 @@ Read the project's `agent-setup.json` first. In `light` and `client` projects th
 
 ## Server code (backend standard `rules/`)
 
+- [ ] **Module borders (`arch-module-borders`, `arch-module-tables`):** code stands in the module whose business it is; a rule of another module is asked from its service, not rebuilt from its view; a published view shows only columns that a reader uses, and no secrets; no new exception or transaction over several modules without the owner's approval.
 - [ ] **Side effects only in jobs (`db-transactions-outbox`):** email, SMS, chat, webhooks, payment and provider calls run inside a job handler, enqueued in the same transaction as the change; never fire-and-forget, never inside a transaction, never from a controller or plain service (except synchronous calls allowed by `db-transactions-outbox` §6.5).
 - [ ] **Each table read once per request (`db-set-based-queries`):** no second read of a row already loaded; no query inside a loop; batch work in a constant number of statements.
 - [ ] **One statement under a lock (`db-concurrency-locks`):** checks under a lock are one statement; rows locked in id order; constraints reject conflicts instead of read-then-write.
@@ -43,6 +44,8 @@ Read the project's `agent-setup.json` first. In `light` and `client` projects th
 - [ ] **Stopped, repeated, late (`test-backend-matrix` §10.6):** new jobs and provider messages have tests for these cases, and no "in progress" status can stay for ever.
 - [ ] **Fair sharing (`ops-boot-caching` §7.5):** one customer's work or error cannot hold up the others.
 - [ ] **Time and money (`api-contracts-idempotency` §5.9):** days follow the time zone the spec names; amounts are stored in the smallest unit or as exact decimals and converted once, at the edge.
+- [ ] **Logins, keys and webhooks (`sec-logins-secrets`):** compared values are stored as hashes and readable secrets encrypted; a received webhook is checked over its raw body before use; no cryptography of our own.
+- [ ] **Seen when it fails (`ops-monitoring-backups` §7.6):** a new job, queue or provider call shows up in the metrics, and someone hears about it when it stops.
 - [ ] **Logs (`sec-ssrf-egress`):** no tokens, passwords, session ids or personal data.
 
 ## UI code (frontend standard `rules/`)

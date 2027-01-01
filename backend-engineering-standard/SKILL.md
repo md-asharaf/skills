@@ -1,25 +1,27 @@
 ---
 name: backend-engineering-standard
-description: Universal backend architecture, hexagonal layering, domain errors, API envelopes, transactional outbox, PostgreSQL concurrency and set-based SQL, caching, security, and backend tests.
+description: Universal backend architecture, modular monolith with a schema for each module, hexagonal layering, domain errors, API envelopes, transactional outbox, PostgreSQL concurrency and set-based SQL, caching, logins and signed webhooks, monitoring and backups, security, and backend tests.
 ---
 
 # Backend Engineering Standard
 
 **Applies to:** Server applications across Node/TypeScript, Go, Rust, Python, JVM, PHP, .NET, Ruby, Dart.
 **Shared laws:** Process, memory, and code invariants live in `agentic-engineering-standard`. UI: `frontend-engineering-standard`. Monorepo: `monorepo-engineering-standard`.
-**Reference examples:** [references/examples.md](references/examples.md).
+**Reference examples:** [references/examples.md](references/examples.md), module setup: [references/module-setup.md](references/module-setup.md).
 **Applicability:** Apply rules matching the project's spec and stack; never introduce DB/queue/storage tech solely to satisfy an example. If unclear or conflicting with `SPEC.md`, stop and ask.
 
 ## Rules (Read All of Them Before the First Edit)
 
-All 16 files together are about 8,000 tokens. Read them in two calls, because longer output is cut off: `rules/a*.md`, then `rules/{d,o,s,t}*.md`. The table says where each topic is.
+All 20 files together are about 10,000 tokens. Read them in three calls, because longer output is cut off: `rules/arch*.md`, `rules/{api,db}*.md` and `rules/{ops,sec,test}*.md`. The table says where each topic is.
 
 | Matters most when you touch | File in `rules/` | Covers |
 | :--- | :--- | :--- |
 | New module, any import between layers | `arch-three-rings.md` | Transport / Domain / Infrastructure rings, layer DAG, zero cycles |
 | Any controller, service, repository, job, port, DTO | `arch-file-roles.md` | What each file kind may do, `<= 1` service call per controller, DTOs stop at the controller |
 | New files or folders, imports, exports | `arch-module-anatomy.md` | Root files vs layer folders, no aliasing, minimal exports |
-| Anything another module uses, modular monolith | `arch-module-borders.md` | One public entry point (`index.ts`), private code, own tables, one direction |
+| A new app, modules, calls between them | `arch-module-borders.md` | Modular monolith as the standard setup, one direction, one module list, transactions over modules |
+| Anything another module imports | `arch-module-entry.md` | One public entry point (`index.ts`), private code, named exports, no cycles |
+| Tables of a module, reads from another module | `arch-module-tables.md` | A schema for each module, only the owner writes and locks, published views, foreign keys |
 | Constructors, collaborators, config, env vars | `arch-solid-di.md` | Constructor DI, no mutable singletons, typed startup config, `.env.example` |
 | Endpoints, error classes, status mapping | `api-domain-exceptions.md` | `DomainException` classes, `ERROR_CODES`, error envelope, redaction, no false success |
 | Endpoints, uploads, webhooks, dates, amounts | `api-contracts-idempotency.md` | Success envelopes, `X-Request-Id`, versioned routes, rate limits, `413` caps, `Idempotency-Key`, presigned uploads, time and money |
@@ -29,6 +31,8 @@ All 16 files together are about 8,000 tokens. Read them in two calls, because lo
 | Repositories, SQL queries | `db-set-based-queries.md` | No N+1, page and total in one query, `RETURNING`, constraints over pre-checks, batch caps, reports over several modules through views |
 | Migrations, tables, pools | `db-migrations-lifecycle.md` | Forward-only expand/contract, standard columns, partial unique indexes, bounded pools |
 | Customer data, auth scoping, input mapping | `sec-boundary-isolation.md` | Boundary filter from auth context, `404` over `403`, mass-assignment |
+| Logins, API keys, stored secrets, webhooks | `sec-logins-secrets.md` | Argon2id, hashed keys, sessions, encryption with key versions, signatures in both directions |
 | Logging, personal data, external URLs | `sec-ssrf-egress.md` | JSON logger with redaction, no `console.*`, blocked IP ranges |
 | Health checks, startup, shutdown, caches, shared queues | `ops-boot-caching.md` | Reconciliation, `/health/live`, `/health/ready`, drain, fair sharing between customers, cache keys, `Cache-Control` |
+| Metrics, alerts, backups | `ops-monitoring-backups.md` | Four signals, labels with few values, alerts people can act on, tested restores |
 | Backend tests, test databases, boot smoke | `test-backend-matrix.md` | Vendor fixtures, 6 test dimensions, one container per run, stopped or repeated work, boot smoke |
