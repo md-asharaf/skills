@@ -33,14 +33,17 @@ Every agent follows `.skills/agentic-engineering-standard/HARD-RULES.md` and rev
 ## 3. This project's own rules
 Only what the shared standards do not already cover: from `SPEC.md`, the decisions and real bugs of this project. Remove this section when there is nothing to add.
 - <rule> (<where it comes from>). Enforced by: <the check>
-
+{{if .Servers}}- Names of file kinds and published views, as the checks use them: <fill in>
+- Order in which tables are locked: <fill in>
+- Shared layer and technical connections, which may import the other: <fill in>
+{{end}}
 ## 4. Patterns to copy
 | The change needs | Copy this file |
 | :--- | :--- |
 {{if .Servers}}| Vertical slice (controller + service + repo + tests) | <fill in> |
 | Set-based query & transaction | <fill in> |
 | Job handler / outbox | <fill in> |
-| Typed DomainException & error envelope | <fill in> |
+| Typed error with its code, and the error answer | <fill in> |
 {{end}}{{if .UIs}}| Screen with 5 async view states | <fill in> |
 | Shared UI primitive & design tokens | <fill in> |
 {{end}}{{if not (or .Servers .UIs)}}| <fill in as the project grows> | |

@@ -122,7 +122,7 @@ rules:
   - id: ts-no-generic-error-throw-in-service
     languages: [typescript, javascript]
     severity: ERROR
-    message: Throw a typed DomainException subclass instead of generic Error or raw string (backend/rules/api-domain-exceptions.md).
+    message: Throw one of the project's typed errors instead of a generic Error or raw string (backend/rules/api-domain-exceptions.md).
     pattern-either:
       - patterns:
           - pattern: throw new $ERROR(...)

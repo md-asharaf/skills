@@ -162,6 +162,17 @@ func TestGuidesPointToTheStandards(t *testing.T) {
 	refuses(t, text(t, root, "apps/web/AGENTS.md"), "backend-engineering-standard")
 }
 
+func TestOnlyServerGuidesAskForStructure(t *testing.T) {
+	prepare(t)
+	questions := []string{"Names of file kinds and published views", "Order in which tables are locked", "Shared layer and technical connections"}
+	server := hooktest.Repo(t, files{"package.json": express})
+	setUp(t, server, "--level", "full", "--cli", "claude")
+	wants(t, text(t, server, "AGENTS.md"), questions...)
+	screen := hooktest.Repo(t, files{"package.json": next})
+	setUp(t, screen, "--level", "full", "--cli", "claude")
+	refuses(t, text(t, screen, "AGENTS.md"), questions...)
+}
+
 func TestOldProblemsAreRecorded(t *testing.T) {
 	prepare(t)
 	root := hooktest.Repo(t, files{"src/a.py": "# old\nx = 1\n"})
