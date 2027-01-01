@@ -6,3 +6,7 @@ requests.get("https://provider.example")
 import requests
 
 requests.get("https://provider.example", timeout=5)
+--- good: app/timeout_object.py
+import httpx
+
+client = httpx.Client(timeout=httpx.Timeout(10.0, connect=3.0))

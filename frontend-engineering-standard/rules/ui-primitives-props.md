@@ -21,3 +21,7 @@ Examples; the names and props of the project's own primitives count:
 - **Navigation is a link:** use the link primitive (such as `<LinkButton href="/settings">`), never a button inside a link or a link inside a button.
 - **Amounts and dates:** a field reads and shows the same unit, currency and time zone as the text around it (`backend-engineering-standard` §5.9).
 - **Icon-only accessibility:** Every icon-only button requires an explicit `aria-label`.
+
+### Safe Browser Code (§2.1)
+- **No foreign HTML:** text from people or providers is shown as text. Formatted text is cleaned with a maintained sanitizer right before it is shown and not changed after that ([OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html)); nothing else goes into `dangerouslySetInnerHTML`, `v-html` or `innerHTML`.
+- **No secrets:** anyone can read what a browser or app bundle contains, also settings such as `VITE_*` and `NEXT_PUBLIC_*` ([Vite](https://vite.dev/guide/env-and-mode)).

@@ -48,24 +48,32 @@ func globPattern(glob string) (*regexp.Regexp, error) {
 	return regexp.Compile(`(?s)^` + quoted + `$`)
 }
 
-func (p project) allowances(listing string) allowances {
-	text, _ := p.readAny(listing)
-	var found allowances
-	for line := range strings.Lines(text) {
-		entry, _, _ := strings.Cut(line, "#")
+type AllowedPath struct{ Glob, Rule, Reason string }
+
+func AllowedPaths(listing string) []AllowedPath {
+	var found []AllowedPath
+	for line := range strings.Lines(listing) {
+		entry, reason, _ := strings.Cut(line, "#")
 		words := strings.Fields(entry)
 		if len(words) == 0 {
 			continue
 		}
-		pattern, err := globPattern(words[0])
-		if err != nil {
-			continue
-		}
-		item := allowance{pattern: pattern}
+		item := AllowedPath{Glob: words[0], Reason: strings.TrimSpace(reason)}
 		if len(words) > 1 {
-			item.rule = words[1]
+			item.Rule = words[1]
 		}
 		found = append(found, item)
+	}
+	return found
+}
+
+func (p project) allowances(listing string) allowances {
+	text, _ := p.readAny(listing)
+	var found allowances
+	for _, item := range AllowedPaths(text) {
+		if pattern, err := globPattern(item.Glob); err == nil {
+			found = append(found, allowance{pattern, item.Rule})
+		}
 	}
 	return append(found, p.exceptions()...)
 }
@@ -152,6 +160,22 @@ func countProblems(found []string) counts {
 	for _, problem := range found {
 		if parts := problemLine.FindStringSubmatch(problem); parts != nil {
 			total.add(parts[1], parts[2])
+		}
+	}
+	return total
+}
+
+func KnownProblems(recorded string) map[string]int {
+	var known counts
+	if json.Unmarshal([]byte(recorded), &known) != nil {
+		return nil
+	}
+	total := map[string]int{}
+	for _, file := range known {
+		for rule, count := range file {
+			if rule != partner {
+				total[rule] += count
+			}
 		}
 	}
 	return total

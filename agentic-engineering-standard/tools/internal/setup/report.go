@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -169,10 +170,44 @@ func (s *setup) sorted() map[string][]string {
 			found["excepted"] = append(found["excepted"], name+": "+reasons[name]+" (not checked while editing or at commit)")
 		}
 	}
+	found["excepted"] = append(found["excepted"], append(s.pathsExcepted(), s.oldProblems()...)...)
 	commands := s.commandsOf(append(s.installedHooks(), s.matching(ciPatterns...)...), "staged", "ci", "static", "runtime")
 	found[recommended] = append(found[recommended], s.advice(commands)...)
 	found[recommended] = append(found[recommended], s.changedRules...)
 	return found
+}
+
+func (s *setup) pathsExcepted() []string {
+	var found []string
+	paths, unexplained := map[string]int{}, map[string]int{}
+	for _, item := range rules.AllowedPaths(s.read(allowList)) {
+		rule := cmp.Or(item.Rule, "every rule")
+		if strings.Trim(item.Glob, "*/") == "" {
+			found = append(found, rule+" is off for every file ("+allowList+")")
+			continue
+		}
+		paths[rule]++
+		if item.Reason == "" {
+			unexplained[rule]++
+		}
+	}
+	for _, rule := range slices.Sorted(maps.Keys(paths)) {
+		found = append(found, fmt.Sprintf("%s is off for %d pattern(s), %d without a reason (%s)", rule, paths[rule], unexplained[rule], allowList))
+	}
+	return found
+}
+
+func (s *setup) oldProblems() []string {
+	known, total := rules.KnownProblems(s.read(knownList)), 0
+	var parts []string
+	for _, rule := range slices.Sorted(maps.Keys(known)) {
+		total += known[rule]
+		parts = append(parts, fmt.Sprintf("%s %d", rule, known[rule]))
+	}
+	if total == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("%d old problem(s) are not reported: %s (%s)", total, strings.Join(parts, ", "), knownList)}
 }
 
 func (s *setup) report(out io.Writer) (int, error) {

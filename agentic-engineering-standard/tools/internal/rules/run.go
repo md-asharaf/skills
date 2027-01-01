@@ -93,7 +93,7 @@ func Run(args []string, out io.Writer) (int, error) {
 	}
 	problems = p.dropKnown(problems)
 	if chosen.requireTests {
-		problems = append(problems, untestedChange(names, allow)...)
+		problems = append(problems, p.untestedChange(names, allow)...)
 	}
 	if agents {
 		problems = append(problems, checkAgentFiles(full, agentBytes, allow)...)

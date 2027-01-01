@@ -22,17 +22,17 @@ All 20 files together are about 10,000 tokens. Read them in three calls, because
 | A new app, modules, calls between them | `arch-module-borders.md` | Modular monolith as the standard setup, one direction, one module list, events, transactions and work over several modules |
 | Anything another module imports | `arch-module-entry.md` | One public entry point (`index.ts`), private code, named exports, no cycles |
 | Tables of a module, reads from another module | `arch-module-tables.md` | A schema for each module, only the owner writes and locks, published views, foreign keys |
-| Constructors, interfaces, wiring, helpers, config, env vars | `arch-solid-di.md` | When an interface is needed, code stands with its user, one place connects everything, state outside memory, typed startup config |
+| Constructors, interfaces, wiring, helpers, config, env vars | `arch-solid-di.md` | When to split and when an interface is needed, code stands with its user, one place connects everything, state outside memory, typed startup config |
 | Endpoints, errors, status codes | `api-domain-exceptions.md` | Typed errors, one code catalogue, usual statuses, one error shape, redaction, no false success |
 | Endpoints, uploads, webhooks, dates, amounts | `api-contracts-idempotency.md` | One answer shape, request id, versions and route groups, rate, size and cost limits, `Idempotency-Key`, uploads, time and money |
 | Calls to other services | `api-outbound-resilience.md` | Timeouts, circuit breakers, safe retries, unknown results |
 | Transactions, side effects, jobs | `db-transactions-outbox.md` | Short transactions, no network or second connection inside, append-only logs, outbox, several receivers and workers; for jobs and provider messages also `test-backend-matrix.md` §10.6 |
-| Locks, counters, dynamic SQL | `db-concurrency-locks.md` | `version` checks, status changes, one lock order, retry after a deadlock, advisory locks, identifier allowlist |
+| Locks, counters, dynamic SQL | `db-concurrency-locks.md` | `version` checks, status changes, lock first and then check, one lock order, retry after a deadlock, advisory locks, identifier allowlist |
 | Repositories, SQL queries | `db-set-based-queries.md` | No N+1, totals only when needed, `RETURNING`, constraints over pre-checks, batch caps, reports over several modules through views |
 | Migrations, tables, pools | `db-migrations-lifecycle.md` | Forward-only expand/contract, columns by need, indexes, bounded pools, time limits, the app's database login |
 | Customer data, rights, personal data, input mapping | `sec-boundary-isolation.md` | Boundary filter from auth context, `404` over `403`, refused by default, who checks the right, retention and deletion, mass-assignment |
-| Logins, API keys, stored secrets, webhooks | `sec-logins-secrets.md` | Argon2id, hashed keys, sessions, encryption with key versions, signatures in both directions |
-| Logging, personal data, external URLs | `sec-ssrf-egress.md` | JSON logger with redaction, no `console.*`, blocked IP ranges |
+| Logins, API keys, stored secrets, webhooks | `sec-logins-secrets.md` | Argon2id, hashed keys, sessions, requests from other sites, encryption with key versions, signatures in both directions |
+| Logging, personal data, commands, file paths, external URLs | `sec-ssrf-egress.md` | JSON logger with redaction, no `console.*`, outside input never becomes code, blocked IP ranges |
 | Health checks, startup, shutdown, caches, shared queues | `ops-boot-caching.md` | Reconciliation, live and ready checks, drain, fair sharing between customers, cache keys, `Cache-Control` |
 | Metrics, alerts, backups | `ops-monitoring-backups.md` | Four signals, labels with few values, alerts people can act on, an alarm for silence, tested restores |
 | Backend tests, test databases, boot smoke | `test-backend-matrix.md` | Vendor fixtures, 6 test dimensions, one container per run, stopped or repeated work, boot smoke |

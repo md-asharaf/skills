@@ -1,10 +1,9 @@
 ## Fast-Feedback, Scope Guardrails & Safety
 
 ### Targeted Iteration & Gate Order (§4.1–§4.6)
-- While iterating, run only the affected test spec(s) and package-scoped typecheck/lint listed in `AGENTS.md`. Reserve full repository verification for wide blast-radius changes or phase milestones.
+- While iterating, run only the affected test spec(s) and package-scoped typecheck/lint listed in `AGENTS.md`, after each file. Reserve full repository verification for wide blast-radius changes or phase milestones.
 - If one spec fails during a full run: fix the cause, re-run only the failing spec, then resume static checks unless shared schemas/utilities changed.
-- **Never bypass hooks** (`--no-verify`, `git commit -n`, `HUSKY=0`, `GIT_SKIP_HOOKS=1`, or disabling checks).
-- **2-Strike Limit (§4.4):** If a command or test fails with the **same error twice**, stop repeating it. Inspect full output/assumptions and test a different hypothesis. If still blocked on the third attempt, stop and ask.
+- **2-Strike Limit (§4.4):** Hard rule 7; read the full output before the new hypothesis.
 - **Tiered Gate Order (§4.5):** Static scans, lint, typecheck and unit tests -> integration/DB tests -> E2E/browser smoke. Run the checks of one step at the same time when they do not depend on each other; start the next step only when this one passes.
 - **Background & Process Hygiene (§4.6):** Judge background runs strictly by exit status or a log truncated before launch; stop orphaned runners by PID (never `pkill -f`/`pgrep -f` matching your own shell); never edit UI source while a browser smoke is running; quote globs in `zsh`/POSIX shells.
 
@@ -16,6 +15,7 @@
 - **Clean up:** remove your own containers and servers when a run ends, also when it fails or is stopped.
 - **Leave time to spare:** a test timeout plus the other steps stays below the job timeout, and allows at least twice the normal run time.
 - **One version of each check tool:** linters, scanners, formatters and compilers have their version named in the repository (several where the project supports several), and the laptop and CI use what is named; the checks report a difference. Otherwise a new release changes a result without a change in the code.
+- **Known holes in dependencies:** CI compares the lockfile with the published ones (such as `osv-scanner`), also on a schedule, because new ones appear without a change ([OWASP](https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/)). Each is fixed, or recorded with a reason and an end date.
 - **Unstable means broken:** a check that passes only sometimes is a defect; never hide it with retries. Close it only after it passes, under the same load, many more times in a row than it used to take to fail.
 
 ### Stop and Ask Escalation Matrix (§5.1)
@@ -40,5 +40,5 @@ Ask with the agent's question dialog where it has one, each question clear on it
 Never execute without explicit user instruction:
 - Running migrations, `drizzle-kit migrate`/`push`, schema pushes, or destructive/mutating SQL against any real database. Write journaled migrations, verify on throwaway test DBs, and report pending migrations.
 - `DROP TABLE`, `DROP SCHEMA`, `TRUNCATE`, or `DELETE` without a scoped `WHERE`.
-- `git push`, `git push --force`, deleting branches, `git reset --hard`, `git clean -f`, or pushing directly to `main` in branch-based repos.
+- `git push`, deleting branches, `git reset --hard`, or `git clean -f`.
 - Deleting backups, snapshots, or secret keys; disabling security linters, type checks, or test assertions.

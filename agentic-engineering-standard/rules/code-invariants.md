@@ -9,7 +9,7 @@
 - `as never` is allowed **only** in test files to stub third-party SDK types.
 
 ### Zero Suppression Directives (§13.3)
-- Never silence lint/type tools per-line or per-file (`eslint-disable`, `biome-ignore`, `noqa`, `type: ignore`, `//nolint`, `@SuppressWarnings`, `#[allow(...)]`, etc. — full list in `agent-standards check` and `enforcement/GATES.md`). Fix the code or request a repo-wide config change.
+- Never silence lint/type tools per-line or per-file (`eslint-disable`, `biome-ignore`, `noqa`, `type: ignore`, `//nolint`, `@SuppressWarnings`, `#[allow(...)]`, etc.; `agent-standards check` knows the full list). Fix the code or request a repo-wide config change.
 
 ### Structural Complexity & Function Size
 - Keep functions focused and shallow: defaults enforced by `agent-standards check` are nesting depth `<= 4`, `<= 5` parameters, and `<= 800` lines per file (alongside linter complexity rules in `GATES.md`). A function over 80 lines is reported as a warning: split it when it does more than one job; a flat list of steps such as startup wiring may stay.

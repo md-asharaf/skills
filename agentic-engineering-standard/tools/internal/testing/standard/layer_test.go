@@ -5,13 +5,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"agent-standards/internal/testing/hooktest"
 )
 
 const (
-	firstSettings = "{\"first\": true}\n"
+	firstSettings = "{\"first\": \"bin/agent-standards\"}\n"
 	firstProgram  = "first\n"
 	lastStep      = 22
 	fakeSudo      = `#!/bin/sh
@@ -70,6 +71,11 @@ func TestLayerSteps(t *testing.T) {
 			t.Fatalf("%s: exit %d, %s, wanted %s: %s", step.word, code, state(folder), step.want, output)
 		}
 	}
+	skills, err := filepath.Abs(standard + "..")
+	hooktest.Must(t, err)
+	if program, err := os.ReadFile(filepath.Join(folder, "bin/agent-standards")); err != nil || !strings.Contains(string(program), skills) {
+		t.Errorf("the program must know the folder it was built from: %v", err)
+	}
 	if _, err := os.Stat(folder + ".log"); err == nil {
 		t.Error("the probe of the new guard must stay out of the owner's log")
 	}
@@ -110,5 +116,30 @@ func TestStoppedInstallKeepsAWholeLayer(t *testing.T) {
 				t.Errorf("rollback after a stop: %s, %s: %s", stopped, state(folder), output)
 			}
 		})
+	}
+}
+
+func TestLayerKeepsSettingsOfOthers(t *testing.T) {
+	t.Parallel()
+	const theirs = "{\"permissions\": {\"deny\": [\"Bash(mine *)\"]}}\n"
+	for _, word := range []string{"install", "rollback", "remove"} {
+		folder := filepath.Join(t.TempDir(), "layer")
+		hooktest.Put(t, folder, "managed-settings.json", theirs)
+		code, output := layer(t, folder, word, 0)
+		kept, err := os.ReadFile(filepath.Join(folder, "managed-settings.json"))
+		if code != 1 || err != nil || string(kept) != theirs || !strings.Contains(output, "Nothing was changed") {
+			t.Errorf("%s: exit %d, %q, %v: %s", word, code, kept, err, output)
+		}
+	}
+	replaced := newLayer(t)
+	hooktest.Put(t, replaced, "managed-settings.json", theirs)
+	if code, output := layer(t, replaced, "remove", 0); code != 1 || !strings.Contains(output, "Nothing was changed") {
+		t.Errorf("settings that replaced ours later are not ours to remove: exit %d: %s", code, output)
+	}
+	folder := newLayer(t)
+	hooktest.Put(t, folder, "managed-settings.json", "{\"hooks\": \"bin/agent-standards\"}\n")
+	hooktest.Must(t, os.RemoveAll(filepath.Join(folder, "bin")))
+	if code, output := layer(t, folder, "install", 0); code != 0 || state(folder) != "current" {
+		t.Errorf("our own settings without the program must be repaired: %s", output)
 	}
 }

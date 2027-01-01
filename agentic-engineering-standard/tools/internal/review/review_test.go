@@ -238,6 +238,18 @@ func TestDiffKnowsTheServerOfTheProject(t *testing.T) {
 	}
 }
 
+func TestDiffOnlyListsRuleProblemsOutsideFullProjects(t *testing.T) {
+	for level, want := range map[string]int{"full": 1, "light": 0, "client": 0} {
+		root := hooktest.Repo(t, map[string]string{"agent-setup.json": `{"level":"` + level + `"}`, "app.py": "x = 1\n"})
+		hooktest.Commit(t, root)
+		stage(t, root, "app.py", "# adds one\nx = 2\n")
+		code, got := diff(t, root, "--no-diff")
+		if code != want || !strings.Contains(got, "app.py:1 comment") || strings.Contains(got, "its own style decides") != (want == 0) {
+			t.Errorf("%s: exit %d: %s", level, code, got)
+		}
+	}
+}
+
 func TestDiffAsksWhoApprovedNewSettings(t *testing.T) {
 	root := hooktest.Repo(t, map[string]string{"apps/api/.env.example": "PORT=1\nOLD_NAME=1\n", "docs/setup.md": "x\n"})
 	hooktest.Commit(t, root)

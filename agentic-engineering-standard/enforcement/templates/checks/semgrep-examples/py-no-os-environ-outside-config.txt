@@ -6,3 +6,7 @@ KEY = os.environ[name]
 import os
 
 KEY = os.environ[name]
+--- good: app/config.py
+import os
+
+DATABASE_URL = os.environ["DATABASE_URL"]

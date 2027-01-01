@@ -65,7 +65,8 @@ func (s *setup) addMemory() error {
 		{"docs/DECISIONS.md", "decisions"}, {"docs/archive/COMPLETED_" + time.Now().Format("2006_01") + ".md", "archive"},
 	}
 	for _, guide := range guides {
-		if guide[0] == "SPEC.md" && s.exists("SPECS.md") {
+		hasOther := guide[0] == "SPEC.md" && s.exists("SPECS.md") || guide[1] == "archive" && len(s.matching("docs/archive/COMPLETED_*.md")) > 0
+		if hasOther {
 			continue
 		}
 		if err := s.createGuide("project-memory", guide[0], guide[1]); err != nil {

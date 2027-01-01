@@ -16,10 +16,13 @@ import (
 
 const commitGate = `#!/usr/bin/env bash
 set -euo pipefail
-gate=%[1]q
+gate=%q
 [ -x "$gate" ] || { echo "review-gate: $gate is not installed; run managed-layer.sh install" >&2; exit 1; }
 "$gate" review-gate check
-exec %[2]q
+copy=$(mktemp -d)
+trap 'rm -rf "$copy"' EXIT
+git checkout-index --all --prefix="$copy/"
+"$copy/agentic-engineering-standard/scripts/check-skills.sh"
 `
 
 var skillFolders = map[string]string{"claude": ".claude/skills", "antigravity": ".gemini/config/skills"}
@@ -185,8 +188,7 @@ func (i *installer) addGitHooks() error {
 		return err
 	}
 	if program := setup.InstalledProgram(); project.Exists(program) {
-		check := filepath.Join(scripts, "check-skills.sh")
-		if err := i.addGitHook(filepath.Join(folder, "pre-commit"), fmt.Sprintf(commitGate, program, check)); err != nil {
+		if err := i.addGitHook(filepath.Join(folder, "pre-commit"), fmt.Sprintf(commitGate, program)); err != nil {
 			return err
 		}
 		merge := fmt.Sprintf("#!/usr/bin/env bash\nexec \"%s/pre-commit\"\n", folder)
@@ -208,7 +210,7 @@ func (i *installer) addGitHook(place, wanted string) error {
 	case err == nil && string(current) == wanted:
 		return os.Chmod(place, 0o755)
 	case err == nil:
-		i.todo = append(i.todo, place+" differs from the generated hook and was kept. Unless it already does, make it run these lines before any `exec`:", wanted)
+		i.todo = append(i.todo, place+" differs from the generated hook and was kept. If nobody changed it by hand, delete it and run this again. Otherwise make it run these lines before any `exec`:", wanted)
 		return nil
 	case err != nil && !os.IsNotExist(err):
 		return err

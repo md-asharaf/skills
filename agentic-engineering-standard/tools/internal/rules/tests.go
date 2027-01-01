@@ -176,8 +176,16 @@ func isMisplacedTest(file sourceFile) bool {
 	return !slices.Contains(besideSource, file.suffix) && insideSource.MatchString(file.path) && !mirrorsSource.MatchString(file.path) && testBlock.MatchString(file.text)
 }
 
-func untestedChange(names []string, allow allowances) []string {
-	if slices.ContainsFunc(names, testPath.MatchString) {
+func (p project) hasTests(name string) bool {
+	if IsTest(name) {
+		return true
+	}
+	text, _ := p.read(name)
+	return strings.HasSuffix(name, ".rs") && rustTest.MatchString(text)
+}
+
+func (p project) untestedChange(names []string, allow allowances) []string {
+	if slices.ContainsFunc(names, p.hasTests) {
 		return nil
 	}
 	for _, name := range names {

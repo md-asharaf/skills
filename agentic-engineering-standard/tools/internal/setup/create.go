@@ -14,6 +14,7 @@ const (
 	repoRules   = "monorepo-engineering-standard"
 	ruleChecker = "scripts/checks/rules"
 	knownList   = "scripts/checks/known-problems.json"
+	allowList   = "scripts/checks/rules-allow.txt"
 	semgrepFile = "scripts/checks/semgrep.yml"
 	gatesFile   = "scripts/gates.sh"
 )

@@ -28,6 +28,24 @@ func TestLevel(t *testing.T) {
 	}
 }
 
+func TestSkillsFolder(t *testing.T) {
+	built := t.TempDir()
+	t.Setenv("HOME", "/home/someone")
+	t.Cleanup(func() { project.BuiltFrom = "" })
+	for _, item := range []struct{ source, builtFrom, want string }{
+		{"", "", "/home/someone/coding/skills"},
+		{"", built, built},
+		{"", built + "/moved", "/home/someone/coding/skills"},
+		{"/chosen", built, "/chosen"},
+	} {
+		t.Setenv("SKILLS_SOURCE", item.source)
+		project.BuiltFrom = item.builtFrom
+		if got := project.SkillsFolder(); got != item.want {
+			t.Errorf("%+v: %s", item, got)
+		}
+	}
+}
+
 func TestIsCode(t *testing.T) {
 	for name, want := range map[string]bool{"scripts/a.mts": true, "scripts/a.cts": true, "src/a.ts": true, "docs/a.md": false} {
 		if got := project.IsCode(name); got != want {

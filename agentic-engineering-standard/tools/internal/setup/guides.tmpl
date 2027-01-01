@@ -31,11 +31,11 @@ Every agent follows `.skills/agentic-engineering-standard/HARD-RULES.md` and rev
 - Pre-commit gate: <fill in>
 
 ## 3. This project's own rules
-Only what the shared standards do not already cover: from `SPEC.md`, the decisions and real bugs of this project. Remove this section when there is nothing to add.
+Only what the shared standards do not already cover: from `SPEC.md`, the decisions and real bugs of this project. {{if .Servers}}Remove the first line when there is nothing to add; the three answers after it stay.{{else}}Remove this section when there is nothing to add.{{end}}
 - <rule> (<where it comes from>). Enforced by: <the check>
 {{if .Servers}}- Names of file kinds and published views, as the checks use them: <fill in>
 - Order in which tables are locked: <fill in>
-- Shared layer and technical connections, which may import the other: <fill in>
+- Shared layer and technical connections, which of the two may import the other: <fill in>
 {{end}}
 ## 4. Patterns to copy
 | The change needs | Copy this file |

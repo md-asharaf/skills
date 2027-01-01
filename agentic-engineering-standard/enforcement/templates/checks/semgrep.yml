@@ -113,6 +113,7 @@ rules:
     paths:
       exclude:
         - "**/config/**"
+        - "**/config.*"
         - "**/*.config.*"
         - "**/env.*"
         - "**/main.*"
@@ -234,6 +235,9 @@ rules:
               requests.$METHOD($URL, ...)
           - pattern: |
               httpx.$METHOD($URL, ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(get|post|put|patch|delete|head|options|request|stream)$
       - pattern-not: |
           requests.$METHOD($URL, ..., timeout=$T, ...)
       - pattern-not: |
@@ -250,7 +254,9 @@ rules:
     paths:
       exclude:
         - "**/config/**"
+        - "**/config.py"
         - "**/settings/**"
+        - "**/settings.py"
         - "**/tests/**"
 
   - id: go-no-default-http-client

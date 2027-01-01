@@ -275,6 +275,10 @@ func (s *setup) checkDeclaredChecks() {
 	if anyLine(lines, stagedScan, gatesScan, delegates) {
 		return
 	}
+	if s.level == project.Client && len(installed) > 1 {
+		s.tell("No secret scan runs before a commit here: " + installed[1] + " belongs to them and has none. Run `gitleaks git --staged` yourself before each commit, or propose it to them")
+		return
+	}
 	hint := ""
 	for _, name := range hookManagers {
 		if hint == "" && s.exists(name) && !slices.Contains(installed, name) {

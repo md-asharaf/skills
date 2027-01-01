@@ -108,6 +108,53 @@ func TestSecretScanMustReallyRun(t *testing.T) {
 	wants(t, section(output, "Still missing"), "secret scan before each commit")
 }
 
+func TestClientHooksWithoutAScan(t *testing.T) {
+	prepare(t)
+	root := hooktest.Repo(t, files{"package.json": express, ".husky/pre-commit": "npm test\n", ".husky/_/pre-commit": "#!/bin/sh\n"})
+	allow(t, root, ".husky/_/pre-commit")
+	hooktest.Commit(t, root)
+	hooktest.Git(t, root, "config", "core.hooksPath", ".husky/_")
+	setUp(t, root, "--level", "client", "--cli", "claude")
+	code, output := setUp(t, root, "--check")
+	if code != 0 || visible(t, root) != "" {
+		t.Errorf("the client's hooks leave no room for a hidden scan: %s", output)
+	}
+	wants(t, section(output, "Owner actions"), "No secret scan runs before a commit here", ".husky/pre-commit belongs to them", "gitleaks git --staged")
+}
+
+func TestClientHooksThatAreNotInstalled(t *testing.T) {
+	prepare(t)
+	root := hooktest.Repo(t, files{"package.json": express, "lefthook.yml": "pre-commit:\n  commands:\n    test:\n      run: npm test\n"})
+	hooktest.Commit(t, root)
+	setUp(t, root, "--level", "client", "--cli", "claude")
+	code, output := setUp(t, root, "--check")
+	if code == 0 || strings.Contains(output, "belongs to them") {
+		t.Errorf("nothing runs before a commit here, so the check must stay red: %s", output)
+	}
+	wants(t, section(output, "Still missing"), "secret scan before each commit", "lefthook.yml is not installed in this copy")
+}
+
+func TestExceptionsAreShown(t *testing.T) {
+	prepare(t)
+	root := hooktest.Repo(t, files{"a.py": "x = 1\n", "scripts/checks/known-problems.json": `{"a.py":{"comment":2,"params":1,"duplication-partner":4}}`,
+		"scripts/checks/rules-allow.txt": "# heading\n* comment\nsrc/a.py duplication # a generated client\nsrc/b.py duplication\nold/*\n"})
+	setUp(t, root, "--level", "full", "--cli", "claude")
+	_, output := setUp(t, root, "--check")
+	wants(t, section(output, "Allowed exceptions"), "comment is off for every file", "duplication is off for 2 pattern(s), 1 without a reason", "every rule is off for 1 pattern(s), 1 without a reason", "3 old problem(s) are not reported: comment 2, params 1")
+	wants(t, output, "Allowed exceptions (4):")
+}
+
+func TestANewMonthNeedsNoFile(t *testing.T) {
+	prepare(t)
+	root := withHusky(t, files{"docs/archive/COMPLETED_2020_01.md": "# Completed\n"})
+	if code, output := setUp(t, root, "--check"); code != 0 {
+		t.Error(output)
+	}
+	if names, err := os.ReadDir(root + "/docs/archive"); err != nil || len(names) != 1 {
+		t.Errorf("no file for a month without finished work: %v %v", names, err)
+	}
+}
+
 func TestSettings(t *testing.T) {
 	prepare(t)
 	root := hooktest.Repo(t, files{"a.py": "x = 1\n"})

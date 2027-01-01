@@ -10,9 +10,10 @@ Every view, dialog and widget that loads or sends data handles all of these stat
 | **4. Pending** | Mutation in flight | Immediate (`<100ms`) loading state + disabled trigger to block double-submit |
 | **5. Error** | Request or render failure | Plain human explanation (no raw JSON/codes) + actionable `[Retry]` |
 
-- **Loading & Skeletons (§3.1):** Never show blank screens, lonely full-page spinners, or fake placeholder text inside skeletons.
+- **Loading & Skeletons (§3.1):** Never show blank screens, full-page spinners, or fake placeholder text inside skeletons.
 - **Pending & Optimistic Updates (§3.2):** Optimistic UI is allowed only for low-risk, reversible actions (toggles, list reordering, starring) — **never** for destructive deletes, payments, or auth/permission changes. Always snapshot pre-mutation state and automatically roll back on server failure, with a message that offers to try again.
 - **Success Feedback & Cache Sync (§3.3):** Confirm mutations by the updated status or a short message that blocks nothing, and invalidate affected queries so badges/counts refresh immediately.
 - **Empty States (§3.4):** Never render an empty table or blank collapsed card.
 - **Resilient Error States & Boundaries (§3.5):** Wrap independent widgets/sections in Error Boundaries so one widget failure never crashes the shell. A failed load never looks like an empty list, "not found" or a zero, and typed text stays in the form when saving fails.
 - **Lost Answers (§3.6):** When a change was sent and no clear answer came back (timeout, dropped connection, `502`/`504`), say that it is not known whether the change was made, never that it failed or worked. Read the current state again and show it. Offer to send the change again only when that cannot make it twice (the same `Idempotency-Key`). Keep the warning until the state is known; a later refused try does not remove it. Every result text claims only what the answer proves: queued is not sent, and sent is not delivered.
+- **Late Answers (§3.7):** the answer to an older search, filter or page never replaces a newer one: cancel the old request or drop its answer.

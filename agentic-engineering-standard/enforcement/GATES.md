@@ -46,13 +46,15 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Database limits and rights (`db-migrations-lifecycle`) | Integration tests with the app's own login: a slow statement is stopped, and changing an append-only row is refused |
 | Logins, keys & webhooks (`sec-logins-secrets`) | Integration tests: a changed body, signature or old time is refused, a repeated event changes nothing, a closed session and a revoked key stop working, values stay readable while the key is replaced |
 | Monitoring & backups (`ops-monitoring-backups`) | A test that reads the metrics endpoint, `promtool check rules`, and a scheduled job that restores the latest backup |
-| Secrets, deps & boot (`ops-*`) | `gitleaks`, `.env.example` check, `osv-scanner` / ecosystem audit, boot smoke probe, log PII redaction tests |
+| Secrets, deps & boot (`arch-solid-di` §2.8, `process-fast-gates-safety` §4.7, `ops-*`) | `gitleaks`, `osv-scanner` / ecosystem audit, boot smoke probe, log PII redaction tests; `review-diff` reminds of `.env.example` |
+| Requests from other sites (`sec-logins-secrets`) | An integration test: a change with a valid cookie and a foreign origin is refused |
 
 ## Frontend (`frontend-engineering-standard/rules/`)
 
 | Rule | Gate |
 | :--- | :--- |
 | Shared UI primitives (`ui-primitives-props`) | `semgrep` (`ui-prefer-shared-controls`) + review |
+| Safe browser code (`ui-primitives-props` §2.1) | ESLint `react/no-danger`, `vue/no-v-html`, `svelte/no-at-html-tags`; a search of the built bundle for secret names; review |
 | Five view states (`ui-five-view-states`) | Component tests covering loading, empty, error, pending, success (Testing Library / Storybook / Flutter widget tests) |
 | Acceptance lines say how they fail, and ticked ones name a proof | `agent-standards check` (`acceptance`) in `TASK.md` and `docs/designs/`; whether the proof is true is for the review |
 | Real user journeys (`ui-visual-testing` §9.3) | Playwright / Flutter integration tests against the running server |
@@ -68,7 +70,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Single lockfile & workspace deps (`mono-package-protocol`) | `--frozen-lockfile`, `knip`/`depcheck`, `syncpack` |
 | Cached pipeline graph (`mono-pipelines-ci`) | Orchestrator CI graph + cache input/key review |
 
-## Agentic Lifecycle (`agentic-engineering-standard/rules/` + `hooks/`)
+## Agentic Lifecycle (`agentic-engineering-standard/rules/`)
 
 | Rule | Gate |
 | :--- | :--- |

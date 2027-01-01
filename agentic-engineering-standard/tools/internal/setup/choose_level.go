@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -17,7 +16,6 @@ import (
 
 var (
 	fullMemory = []string{"TASK.md", "docs/AUDIT_BACKLOG.md"}
-	testName   = regexp.MustCompile(`(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.|(^|/)test_`)
 	endings    = map[string][]string{
 		"code":           strings.Fields(".ts .tsx .mts .cts .js .jsx .mjs .cjs .vue .svelte .py .go .rs .java .kt .php .cs .dart .rb .swift .c .cpp .ex"),
 		"script":         strings.Fields(".sh .bash .zsh"),
@@ -153,7 +151,7 @@ func (s *setup) traits() map[string]bool {
 			found[trait] = found[trait] || slices.Contains(suffixes, strings.ToLower(filepath.Ext(name)))
 		}
 		found["image"] = found["image"] || strings.HasPrefix(filepath.Base(name), "Dockerfile")
-		found["tested"] = found["tested"] || testName.MatchString(name)
+		found["tested"] = found["tested"] || rules.IsTest(name)
 	}
 	found["pages"] = found["pages"] && !s.exists("package.json")
 	var about map[string]json.RawMessage

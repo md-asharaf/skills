@@ -6,7 +6,7 @@ Examples of answers, unit of work, outbox and set-based PostgreSQL queries. Thei
 
 ```json
 {
-  "statusCode": 400,
+  "statusCode": 422,
   "code": "FIELD_VALIDATION_FAILED",
   "message": "The provided fields failed validation checks.",
   "details": {

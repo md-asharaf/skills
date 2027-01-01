@@ -116,6 +116,36 @@ func TestGitHooks(t *testing.T) {
 	}
 }
 
+func TestCommitChecksTheStagedFiles(t *testing.T) {
+	_, skills := newMachine(t, true)
+	program := filepath.Join(os.Getenv("AGENT_MANAGED_DIR"), "bin/agent-standards")
+	install(t, "--cli", "claude")
+	hooktest.Must(t, os.WriteFile(program, []byte("#!/bin/sh\n"), 0o755))
+	hooktest.Put(t, skills, "agentic-engineering-standard/scripts/check-skills.sh", "#!/bin/sh\ncd \"$(dirname \"$0\")/../..\" && cat one/SKILL.md && ! grep -q broken one/SKILL.md\n")
+	hooktest.Must(t, os.Chmod(filepath.Join(skills, "agentic-engineering-standard/scripts/check-skills.sh"), 0o755))
+	hooktest.Commit(t, skills)
+	copied := filepath.Join(t.TempDir(), "a copy")
+	hooktest.Git(t, skills, "worktree", "add", "-q", "-b", "copy", copied)
+	for _, folder := range []string{skills, copied} {
+		hooktest.Put(t, folder, "one/SKILL.md", "staged\n")
+		hooktest.Git(t, folder, "add", "one/SKILL.md")
+		hooktest.Put(t, folder, "one/SKILL.md", "only on disk\n")
+		command := exec.Command(filepath.Join(skills, ".git/hooks/pre-commit"))
+		command.Dir = folder
+		if output, err := command.CombinedOutput(); err != nil || string(output) != "staged\n" {
+			t.Errorf("%s: the commit must be checked, not the folder: %v %q", folder, err, output)
+		}
+		hooktest.Put(t, folder, "one/SKILL.md", "broken\n")
+		hooktest.Git(t, folder, "add", "one/SKILL.md")
+		hooktest.Put(t, folder, "one/SKILL.md", "repaired only on disk\n")
+		command = exec.Command(filepath.Join(skills, ".git/hooks/pre-commit"))
+		command.Dir = folder
+		if output, err := command.CombinedOutput(); err == nil {
+			t.Errorf("%s: a broken staged file must stop the commit: %q", folder, output)
+		}
+	}
+}
+
 func TestOldGateStaysUntilTheProgramIsInstalled(t *testing.T) {
 	_, skills := newMachine(t, false)
 	hooktest.Put(t, skills, ".git/hooks/pre-commit", "old gate\n")

@@ -2,3 +2,5 @@
 export const key = process.env[name];
 --- good: src/config/settings.ts
 export const key = process.env[name];
+--- good: src/config.ts
+export const databaseUrl = process.env.DATABASE_URL;

@@ -27,7 +27,6 @@ const (
 var (
 	sharedPath  = regexp.MustCompile(`(?i)(^|/)(packages|apps)/|(^|/)(pnpm-workspace\.yaml|turbo\.json|nx\.json|go\.work)$`)
 	schemaPath  = regexp.MustCompile(`(?i)(^|/)(migrations?|drizzle|alembic|prisma)(/|$)|\.sql$`)
-	testPath    = regexp.MustCompile(`(?i)(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.`)
 	environment = regexp.MustCompile(`\b(?:process\.env\.|os\.environ(?:\.get)?[\[(]["']|os\.(?:getenv|Getenv)\(["']|env::var\(["'])([A-Z][A-Z0-9_]+)`)
 	settingName = regexp.MustCompile(`^#?\s*(?:export\s+)?([A-Z][A-Z0-9_]*)=`)
 	reviewLaw   = regexp.MustCompile(`(?i)enforced by:\s*[^|\n]*review`)
@@ -258,7 +257,7 @@ func (c change) acceptanceReminder() string {
 }
 
 func (c change) needsAcceptance() bool {
-	isServer, isUI := sidesOf(c.root, slices.DeleteFunc(slices.Clone(c.files), testPath.MatchString))
+	isServer, isUI := sidesOf(c.root, slices.DeleteFunc(slices.Clone(c.files), rules.IsTest))
 	return project.Level(c.root) == project.Full && (isServer || isUI)
 }
 
@@ -279,12 +278,12 @@ func (c change) addedText() string {
 	for line := range strings.Lines(c.text) {
 		if next, isName := strings.CutPrefix(line, "+++ b/"); isName {
 			name = strings.TrimSpace(next)
-		} else if strings.HasPrefix(line, "+") && !testPath.MatchString(name) {
+		} else if strings.HasPrefix(line, "+") && !rules.IsTest(name) {
 			added.WriteString(line[1:])
 		}
 	}
 	for _, name := range c.untracked {
-		if !testPath.MatchString(name) {
+		if !rules.IsTest(name) {
 			added.WriteString(detect.Read(c.root, name) + "\n")
 		}
 	}
@@ -362,7 +361,13 @@ func (c change) checkRules(out io.Writer) (int, error) {
 	if len(args) == 0 {
 		return 0, nil
 	}
-	return rules.Run(append(args, c.root), out)
+	code, err := rules.Run(append(args, c.root), out)
+	level := project.Level(c.root)
+	if code != 1 || level == project.Full {
+		return code, err
+	}
+	_, err = fmt.Fprintf(out, "These lines are only listed: in a %s project its own style decides\n", level)
+	return 0, err
 }
 
 func (c change) preview() string {

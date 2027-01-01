@@ -23,6 +23,7 @@ const (
 var (
 	action     = regexp.MustCompile(`(?m)^\s+-\s+uses:\s+(\S+)`)
 	pinned     = regexp.MustCompile(`^.+@[0-9a-f]{40}$`)
+	toolPins   = regexp.MustCompile(`(?s)pipx install semgrep==\d+\.\d+\.\d+\n.*npm install --global cspell@\d+\.\d+\.\d+\n.*gates\.sh ci`)
 	semgrepPin = regexp.MustCompile(`(?s)pipx install semgrep==\d+\.\d+\.\d+\n.*check-skills\.sh`)
 )
 
@@ -152,6 +153,9 @@ func TestWorkflowsAreSafe(t *testing.T) {
 	}
 	if !strings.Contains(read(t, "enforcement/templates/ci/verify.yml"), `run: 'echo "REPLACE_WITH_TOOLCHAIN:`) {
 		t.Error("the toolchain placeholder must be quoted")
+	}
+	if !toolPins.MatchString(read(t, "enforcement/templates/ci/verify.yml")) {
+		t.Error("the template must install named versions of semgrep and cspell before the gates")
 	}
 	if !semgrepPin.MatchString(read(t, "../.github/workflows/verify.yml")) {
 		t.Error("the shared workflow needs a pinned semgrep before the checks")

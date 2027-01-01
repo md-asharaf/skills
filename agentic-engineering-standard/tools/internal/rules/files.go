@@ -14,7 +14,7 @@ import (
 var (
 	SkippedDirs = []string{"node_modules", "dist", "build", ".next", "vendor", "target", ".venv", "venv", "__pycache__", "coverage", ".turbo", ".git", ".skills"}
 	untracked   = []string{"build", "target"}
-	testPath    = regexp.MustCompile(`(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.`)
+	testPath    = regexp.MustCompile(`(?i:(^|[/.])(tests?|__tests__|spec)/|[._-](test|spec)\.|(^|/)(test_[^/]+|tests|conftest)\.py$)|(^|/)src/[a-z]\w*Test/(java|kotlin|scala)/|[a-z0-9]Tests/.*\.(cs|fs|swift)$`)
 )
 
 type sourceFile struct {
@@ -29,6 +29,8 @@ type project struct {
 	root   string
 	staged bool
 }
+
+func IsTest(name string) bool { return testPath.MatchString(name) }
 
 func git(root string, args ...string) (string, bool) {
 	command := exec.CommandContext(context.Background(), "git", args...)
@@ -134,7 +136,7 @@ func (p project) load(name string) (sourceFile, bool) {
 		return sourceFile{}, false
 	}
 	text, found := p.read(name)
-	return sourceFile{path: name, suffix: suffix, text: text, isTest: testPath.MatchString(name), pieces: scan(text, suffix)}, found
+	return sourceFile{path: name, suffix: suffix, text: text, isTest: IsTest(name), pieces: scan(text, suffix)}, found
 }
 
 func lineCount(text string) int {

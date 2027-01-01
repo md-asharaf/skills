@@ -13,11 +13,11 @@
 - Rate-limit the surfaces that need it (login, public, upload and bulk routes), with a shared store such as Redis only when more than one instance runs: strict burst/sliding limits on auth routes, quotas on public routes, and caps on uploads/bulk mutations.
 
 ### Size and Cost Limits (§5.5)
-- Enforce explicit body, rich-text, and bulk-array caps before full parsing, rejecting oversized payloads with `413`.
+- Cap the body before parsing it (`413`), and rich text and the length of lists in validation (`422`).
 - Limit also what a small request can cost: depth of nesting, rows read, unpacked size of archives, pixels of images, run time of search patterns ([OWASP](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption)).
 
 ### Distributed Idempotency (`Idempotency-Key`, §5.6)
-- Non-idempotent mutating `POST` endpoints (orders, charges, transfers) must support `Idempotency-Key` with atomic check-and-set in Redis/PostgreSQL: return `409` while in-flight, replay the stored response once completed, and reject key reuse with a mismatched payload. Scope every key by verified boundary ID and route (such as unique on `(project_id, route, idempotency_key)`) so one customer can never collide with or receive another's stored response. A background job is safe to run twice: it claims a unique key for its work in one atomic step (such as the job and the version of its target), saves the result together with the change, and gives calls to providers an idempotency key.
+- Non-idempotent mutating `POST` endpoints (orders, charges, transfers) must support `Idempotency-Key`: a unique row in the database claims the key, and the response is saved in the transaction of the change (with Redis, a crash between the two charges twice). Return `409` while in-flight, replay the stored response once completed, and reject key reuse with a mismatched payload; an unfinished claim ends as in §6.5. Scope every key by verified boundary ID and route (such as unique on `(project_id, route, idempotency_key)`) so one customer can never collide with or receive another's stored response. A background job is safe to run twice: it claims a unique key for its work in one atomic step (such as the job and the version of its target), saves the result together with the change, and gives calls to providers an idempotency key.
 
 ### Uploads (§5.7)
 - Files go directly from the client to object storage: `presign` (type and size signed where the storage can) -> upload -> `confirm` (checks both again). Small ones may pass through the server under a hard size limit.

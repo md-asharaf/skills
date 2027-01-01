@@ -1,9 +1,7 @@
-## SOLID, DI & Typed Startup Config
+## Services, DI & Typed Startup Config
 
-### SOLID Laws for Services (§2.4)
+### When to Split, When to Add an Interface (§2.4)
 - Split classes serving distinct business actors (SRP by reason to change, not line count).
-- Use Registry or Strategy owned by the core module for open variations (providers, channels, triggers); exhaustive matching is valid for closed specified unions (OCP).
-- Adapters must preserve port invariants when swapped (LSP).
 - **An interface only where it is needed:** for an outside system, a second implementation, a call against the module order, or a fake in tests where the language needs one. The side that calls it defines it, with only the methods it uses ([Go](https://go.dev/wiki/CodeReviewComments#interfaces)); the one of a connection that many modules share, such as mail, stands beside that connection. A service uses the repository of its own module without an extra interface; only where adapters live outside the domain (§2.2) does the domain define one.
 
 ### DRY, KISS, YAGNI & Separation of Concerns (§2.5)

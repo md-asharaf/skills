@@ -47,6 +47,7 @@ sed -i.bak -E 's/^  fill_in (fast|all)_gates$/  true/' scripts/gates.sh
 rm scripts/gates.sh.bak
 git add -A
 must "the first commit" git commit -q -m "feat: start the app"
+must "the CI command" env CI=true ./scripts/gates.sh ci
 
 echo 'Every tenant has one shop.' > notes.md
 git add -A

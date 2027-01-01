@@ -474,5 +474,37 @@
   "file": "src/sql4.go",
   "body": "package x\n\nfunc a(ctx context.Context, db *pgxpool.Pool, sort string, id int) {\n\tcolumn := allowed[sort]\n\tdb.Query(ctx, \"select a from t order by \"+column)\n\tdb.Query(ctx, \"select a from \"+pgx.Identifier{sort}.Sanitize())\n\twork.Queue(fmt.Sprintf(\"job-%d\", id))\n\ts.index.Query(\"title:\" + sort)\n}\n\nfunc b(ctx context.Context, db *pgxpool.Pool, limit int) {\n\ttext := \"select a from t\"\n\ttext += \" limit $\" + strconv.Itoa(2)\n\tdb.Query(ctx, text, limit)\n}\n",
   "wants": []
+ },
+ {
+  "name": "settings in a config file",
+  "file": "app/config.py",
+  "body": "import os\n\nURL = os.environ[\"DATABASE_URL\"]\n",
+  "wants": []
+ },
+ {
+  "name": "settings in a settings file",
+  "file": "shop/settings.py",
+  "body": "import os\n\nURL = os.getenv(\"DATABASE_URL\")\n",
+  "wants": []
+ },
+ {
+  "name": "settings in a typescript config file",
+  "file": "src/config.ts",
+  "body": "export const url = process.env.DATABASE_URL;\n",
+  "wants": []
+ },
+ {
+  "name": "timeout object",
+  "file": "app/limits.py",
+  "body": "import httpx\n\nlimits = httpx.Timeout(10.0, connect=3.0)\nclient = httpx.Client(base_url=\"https://a.example\", timeout=limits)\n",
+  "wants": []
+ },
+ {
+  "name": "httpx without a timeout",
+  "file": "app/bare.py",
+  "body": "import httpx\n\nhttpx.post(\"https://a.example\", json={})\n",
+  "wants": [
+   "3:py-http-missing-timeout"
+  ]
  }
 ]

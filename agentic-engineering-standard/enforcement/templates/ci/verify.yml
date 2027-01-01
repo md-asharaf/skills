@@ -29,5 +29,9 @@ jobs:
           rm -f gitleaks gitleaks.tar.gz
       - name: Toolchain
         run: 'echo "REPLACE_WITH_TOOLCHAIN: use the setup actions of the project languages (GATES.md, CI toolchains)" && exit 1'
+      - name: Check tools
+        run: |
+          pipx install semgrep==1.189.0
+          npm install --global cspell@10.7.0
       - name: Gates
         run: ./scripts/gates.sh ci

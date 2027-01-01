@@ -1,7 +1,7 @@
 ## Boot Health, Graceful Shutdown & Caching
 
 ### Startup Reconciliation & Drift Detection (§7.1, §7.2)
-- Before serving traffic, check the database connection and pending migrations, compare the expected schema with the live one and name every difference, release jobs whose claim has ended (§6.5), and drop stale local caches. A missing cache server is only logged; any other failed check keeps the instance not ready.
+- Before serving traffic, check the database connection and pending migrations, compare the schema this version needs with the live one, release jobs whose claim has ended (§6.5), and drop stale local caches. A missing cache server and a schema that only has more than needed (usual during a release, §6.10) are logged; any other failed check keeps the instance not ready.
 
 ### Health Checks (§7.3)
 Two routes, such as `/health/live` and `/health/ready`:

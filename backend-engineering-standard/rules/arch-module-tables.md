@@ -1,7 +1,7 @@
 ## Tables of a Module (§3.7)
 For an app with module borders (`arch-module-borders` §3.6). Example and sources: [../references/module-setup.md](../references/module-setup.md).
 
-- **One schema for each module**, named like the module, in one database with one journal of migrations. The shared layer has its own for audit, event, job and idempotency rows. The table definitions of a module stand in one folder of its name. SQL names the schema (`orders.order_lines`) and never relies on `search_path`. Where one database has no schemas (MySQL, SQLite), the module's name is the prefix of its tables.
+- **One schema for each module**, named like the module, in one database with one journal of migrations. The shared layer has its own for audit, event, job and idempotency rows. The table definitions of a module stand in one folder of its name. SQL names the schema (`orders.order_lines`) and never relies on `search_path`. Where the database or the framework has no schemas (MySQL, SQLite, Django), the module's name is the prefix of its tables.
 - **Only the owner** writes, locks and reads its tables. Others have two ways:
   1. **Ask the owner's service**, with a list of ids, when the answer follows a rule or decides about a change.
   2. **Read a published view**, which its name shows (such as `published_<table>`), when a query joins, filters, sorts or counts by its rows. A plain stored value that the view already shows may come from there too, instead of a method that only passes it on.

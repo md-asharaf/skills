@@ -1,7 +1,7 @@
 ## Primary Source Inspection, Honest Verification & Doc-Sync
 
 ### Read Before Editing (§2)
-Before the first code edit, open all rule files of each area you touch (hard rule 2 lists them), the spec section and the nearest existing pattern in the repository. Do not choose among the files of an area: all server rules together are only about 10,000 tokens, and all UI rules about 3,000. Open them again after a context compaction, because the summary does not keep them. The `inspection-log` hook looks at which rule files the session opened since then; it asks for no text in chat.
+Before the first code edit, and again after a context compaction, open all rule files of each area you touch (hard rule 2 lists them), the spec section and the nearest existing pattern in the repository. The `inspection-log` hook looks at which rule files the session opened since then; it asks for no text in chat.
 
 The closing report names them in one line: `Read: <spec and rule sections> | Pattern: <path>`.
 
@@ -17,7 +17,7 @@ End completed work with:
 4. **Runtime Verification:** Live smoke/runtime checks run (or explicit limitation).
 5. **Spec & Memory Impact:** Spec/doc sections updated, discrepancies found, and `docs/AUDIT_BACKLOG.md` open-item count/IDs added or closed.
 6. **Open Risks & Follow-ups.**
-- **Short report:** for a change of at most 3 files without server, UI, gate, hook, test or CI changes, items 1, 2, 3 and 6 are enough; add items 4 and 5 when they apply.
+- **Short report:** for a change of at most 3 files, not counting the tests of a fix, without server, UI, gate, hook or CI changes, items 1, 2, 3 and 6 are enough; add items 4 and 5 when they apply.
 - **Milestone Reset:** When you stop after a milestone commit, end with one context-reset line matching the active CLI (e.g., ``"Run `/clear` now"``, ``"Run `/compact` now"``, `"Start a fresh session"`, or `"No reset yet: <reason>"`).
 
 ### Runtime Verification Over Static Faith (§7)

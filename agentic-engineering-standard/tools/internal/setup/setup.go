@@ -71,10 +71,7 @@ func parse(args []string) (options, error) {
 	if err != nil {
 		return options{}, err
 	}
-	chosen := options{home: home, skills: os.Getenv("SKILLS_SOURCE")}
-	if chosen.skills == "" {
-		chosen.skills = filepath.Join(home, "coding", "skills")
-	}
+	chosen := options{home: home, skills: project.SkillsFolder()}
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
 	repeated := func(list *[]string) func(string) error {
 		return func(value string) error {

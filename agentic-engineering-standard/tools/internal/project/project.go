@@ -24,6 +24,8 @@ var (
 		" .dart .rb .swift .m .c .h .cc .cpp .hpp .ex .exs .sql .sh .bash .zsh .css .scss .sass .less .html")
 )
 
+var BuiltFrom string
+
 type Settings struct {
 	Level      string            `json:"level"`
 	Checks     string            `json:"checks"`
@@ -106,6 +108,9 @@ func Level(root string) string {
 func SkillsFolder() string {
 	if folder := os.Getenv("SKILLS_SOURCE"); folder != "" {
 		return folder
+	}
+	if BuiltFrom != "" && Exists(BuiltFrom) {
+		return BuiltFrom
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

@@ -106,6 +106,31 @@ func TestStagedChanges(t *testing.T) {
 	}
 }
 
+func TestTestsAreRecognised(t *testing.T) {
+	for _, name := range []string{"tests/a.py", "test_app.py", "shop/tests.py", "conftest.py", "Tests/AppTests/CartTests.swift", "Shop.Tests/CartTests.cs", "src/Shop.UnitTests/Cart.cs", "src/commonTest/kotlin/Cart.kt", "app/src/androidTest/java/CartTest.java", "app/src/test/java/CartTest.java", "tests/Unit/CartTest.php", "a_test.go", "web/cart.spec.ts"} {
+		if !IsTest(name) {
+			t.Errorf("%s is a test", name)
+		}
+	}
+	for _, name := range []string{"src/contests/a.py", "latest.py", "src/Contest.java", "testimonials/a.ts", "attest.go", "src/protest.cs", "app/Models/LabTest.php", "src/mockTest/service.ts", "src/speedTest/runner.ts", "src/loadTest.ts", "src/main/java/LabTest.java"} {
+		if IsTest(name) {
+			t.Errorf("%s is no test", name)
+		}
+	}
+}
+
+func TestRustTestsInsideTheFile(t *testing.T) {
+	const code = "pub fn add(a: u8) -> u8 {\n    a + 1\n}\n"
+	root := newRepo(t, map[string]string{"src/lib.rs": code + "\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn adds() {\n        assert_eq!(super::add(1), 2);\n    }\n}\n"})
+	if got := problems(t, "--staged", "--require-tests", root); strings.Join(got, "") != "" {
+		t.Errorf("tests inside the source file are the usual place in Rust: %q", got)
+	}
+	addFiles(t, root, map[string]string{"src/lib.rs": code})
+	if got := problems(t, "--staged", "--require-tests", root); len(got) != 1 || !strings.Contains(got[0], "diff-tests") {
+		t.Errorf("a Rust file without tests: %q", got)
+	}
+}
+
 func TestKnownProblemsAndExceptions(t *testing.T) {
 	root := newRepo(t, map[string]string{"src/a.ts": "const a = 1; // one\n"})
 	var out bytes.Buffer
