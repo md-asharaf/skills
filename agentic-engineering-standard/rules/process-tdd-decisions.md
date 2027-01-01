@@ -1,17 +1,10 @@
----
-title: Test-Driven Coding, Precedence Hierarchy, and Decision Standard
-impact: HIGH
-sections: "§10, §11, §12"
-enforced_by: agent-standards check (--require-tests) + question-basis + review
----
-
 ## TDD, Precedence Hierarchy & Decision Standard
 
 ### Test-Based Coding & TDD (§10)
-1. **Red-Green-Refactor (§10.1):** Write/update a failing test in `tests/` first and run it to confirm expected failure -> minimal code to pass -> enforce §13 invariants and re-run tests.
-2. **Regression-First Bug Fixes (§10.2):** Never edit application code for a bug fix before adding a failing reproduction test in `tests/`.
+1. **Red-Green-Refactor (§10.1):** Write/update a failing test first and run it to confirm expected failure -> minimal code to pass -> enforce §13 invariants and re-run tests.
+2. **Regression-First Bug Fixes (§10.2):** Never edit application code for a bug fix before adding a failing reproduction test.
 3. **Fail Early on Edits (§10.3):** Run targeted unit tests and single-package typecheck on each modified file before moving to the next.
-4. **Test Isolation & Structure (§10.4):** Keep tests under `tests/` (`unit/`, `integration/`, `e2e/`), never inside `src/` (except Go `_test.go`, Rust inline `mod tests`, and JVM `src/test/`). Test observable contracts, never private implementation details. Never retry flaky tests to pass.
+4. **Test Isolation & Structure (§10.4):** Each kind of test has one place in a project: `tests/unit/`, `tests/integration/` and `tests/e2e/`, or where the language expects it (Go `_test.go`, Rust `mod tests`, JVM `src/test/`). Where the framework wants unit tests beside the code ([Angular](https://angular.dev/style-guide)), the project records the exception `test-path` in `agent-setup.json`. Test observable contracts, never private implementation details. Never retry flaky tests to pass.
 
 ### Precedence Hierarchy of Truth (§11)
 1. **Tier 1 (Highest):** Project primary specification (`SPEC.md`, OpenAPI, `ARCHITECTURE.md`).

@@ -1,10 +1,3 @@
----
-title: WCAG 2.2 AA Accessibility, Responsive Layout, and Server-First Rendering
-impact: CRITICAL
-sections: "§5.11, §7"
-enforced_by: eslint-plugin-jsx-a11y / vuejs-accessibility + axe-core + 320px browser overflow test + review
----
-
 ## Accessibility, Responsive Layout & Rendering
 
 ### Responsive Integrity (`>= 320px`, §5.11)
@@ -15,5 +8,6 @@ enforced_by: eslint-plugin-jsx-a11y / vuejs-accessibility + axe-core + 320px bro
 2. **Non-color cues:** Pair error/status colors with icons or descriptive text.
 3. **Keyboard:** Full `Tab` reachability, `Enter`/`Space` activation, and visible focus outlines.
 4. **Touch targets:** At least `24x24px` (prefer `44x44px` on touch) with spacing.
-5. **Landmarks:** Proper `<main>`, `<header>`, `<nav>`, `<aside>`, `<section>`, `<article>`.
-6. **Server-first rendering:** In SSR/RSC frameworks (e.g. Next.js), default to Server Components and mark `"use client"` only for components using hooks, state, effects, or browser APIs.
+5. **Focus and messages:** a closed dialog gives the focus back to what opened it, and after a deletion the focus goes to the next sensible place. Messages that appear without a page change are announced to screen readers ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)).
+6. **Landmarks:** Proper `<main>`, `<header>`, `<nav>`, `<aside>`, `<section>`, `<article>`.
+7. **Server-first rendering:** In SSR/RSC frameworks (e.g. Next.js), default to Server Components and mark `"use client"` only for components using hooks, state, effects, or browser APIs.

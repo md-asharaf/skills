@@ -1,14 +1,7 @@
----
-title: Language-Agnostic Code Invariants
-impact: CRITICAL
-sections: "§13, §13.1, §13.2, §13.3, §13.4"
-enforced_by: agent-standards check + cspell (flagWords, single words) + language typecheckers/linters + review (phrases)
----
-
 ## Language-Agnostic Code Invariants (§13)
 
 ### Zero Comments (§13.1)
-- No `//`, `/* */`, JSDoc, or `#` comments in source or test files (only tool/license pragmas allowed by `agent-standards check`: `#!/usr/bin/env`, `/// <reference`, `//go:`, `// Code generated`, `# -*- coding`, `SPDX-License-Identifier`, `/*! @vite-ignore */`, `@__PURE__`, `@__NO_SIDE_EFFECTS__`, `@jsxImportSource`, `webpackChunkName`, `@vitest-environment`, and `--> statement-breakpoint`). Express intent through clear names and small functions.
+- No `//`, `/* */`, JSDoc, or `#` comments in source or test files (`agent-standards check` allows only the lines that tools and licenses need, such as `#!/usr/bin/env`, `//go:` or `SPDX-License-Identifier`). Express intent through clear names and small functions.
 
 ### Absolute Type Safety (§13.2)
 - Zero `any`, `@ts-ignore`, `@ts-expect-error`, double casts (`as unknown as T`), `: Function`, `: Object`, `: {}`, or `as never` in application code (and equivalents per `GATES.md`: Python `Any`/`cast`, Go `interface{}`/`any` in domain code (variadic `...any` required by drivers and loggers is allowed), Rust `unsafe`/`transmute`, Kotlin `!!`, C#/Dart `dynamic`).

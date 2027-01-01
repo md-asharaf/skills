@@ -1,10 +1,3 @@
----
-title: UI/UX Golden Rules
-impact: HIGH
-sections: "§5.1, §5.2, §5.3, §5.4, §5.5, §5.6, §5.7, §5.8, §5.9, §5.10, §5.12"
-enforced_by: review
----
-
 ## UI/UX Golden Rules (§5)
 
 - **Settings Live With What They Change (§5.1):** Edit an item's settings on that item's own view/settings tab; never scatter the same setting across two pages or make an overview dashboard the only editor.

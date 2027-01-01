@@ -1,13 +1,6 @@
----
-title: Set-Based Queries and Zero N+1
-impact: CRITICAL
-sections: "§2.7, §6.12"
-enforced_by: semgrep (ts-no-await-db-in-loop) + query-count tests + no-await-in-loop + review
----
-
 ## Set-Based Queries (Zero N+1 / Statement Minimization)
 
-Full SQL templates: [../references/examples.md](../references/examples.md).
+SQL templates: [../references/examples.md](../references/examples.md).
 
 ### Mandatory Rules (§6.12)
 1. **Batch in `O(1)` statements:** Never await DB queries in a loop over items; use `unnest(...)`, `ANY($1::uuid[])`, or multi-row `VALUES`.

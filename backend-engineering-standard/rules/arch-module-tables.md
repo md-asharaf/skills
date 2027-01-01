@@ -1,10 +1,3 @@
----
-title: A Schema for Each Module, Published Views, and Foreign Keys
-impact: HIGH
-sections: "§3.7"
-enforced_by: a project check of table owners and readers (GATES.md) + database test + review
----
-
 ## Tables of a Module (§3.7)
 For an app with module borders (`arch-module-borders` §3.6). Example and sources: [../references/module-setup.md](../references/module-setup.md).
 

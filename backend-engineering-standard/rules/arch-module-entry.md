@@ -1,10 +1,3 @@
----
-title: One Public Entry Point for Each Module
-impact: HIGH
-sections: "§3.2"
-enforced_by: dependency-cruiser / eslint-plugin-boundaries / Go internal + cycle check + review
----
-
 ## Public Entry Point (§3.2)
 For an app with module borders (`arch-module-borders` §3.6).
 

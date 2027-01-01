@@ -1,10 +1,3 @@
----
-title: Typed Errors and Error Answers
-impact: HIGH
-sections: "§4.1, §4.2, §4.3, §4.5, §4.6"
-enforced_by: semgrep (ts-no-generic-error-throw-in-service) + contract tests + review
----
-
 ## Error Architecture & Contracts (§4)
 
 ### Typed Errors (§4.1)

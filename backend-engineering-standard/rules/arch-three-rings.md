@@ -1,10 +1,3 @@
----
-title: Three Rings, Roles, and Import Direction
-impact: CRITICAL
-sections: "§2.1, §2.2"
-enforced_by: dependency-cruiser / eslint-plugin-boundaries / import-linter / ArchUnit / deptrac / NetArchTest
----
-
 ## Three Rings & Import Direction
 
 ### Three Architectural Rings (§2.1)

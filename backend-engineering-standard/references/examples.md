@@ -72,6 +72,21 @@ If the `UPDATE` changes 0 rows, roll back instead of writing the audit and outbo
 CREATE UNIQUE INDEX idx_users_email_active ON users(email) WHERE deleted_at IS NULL;
 ```
 
+## Blocked Address Ranges (`sec-ssrf-egress.md`)
+
+| Kind | Ranges |
+| :--- | :--- |
+| Unspecified | `0.0.0.0/8`, `::` |
+| Loopback | `127.0.0.0/8`, `::1` |
+| Private (RFC 1918) | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` |
+| Shared address space | `100.64.0.0/10` |
+| IPv6 unique local | `fc00::/7` |
+| Link-local, cloud metadata | `169.254.0.0/16`, `fe80::/10` |
+| Multicast | `224.0.0.0/4`, `ff00::/8` |
+| Special purpose | `192.0.0.0/24`, `198.18.0.0/15` |
+| Reserved, broadcast | `240.0.0.0/4` |
+| IPv4 inside IPv6: unwrap and check the inner address | `::ffff:0:0/96`, `64:ff9b::/96`, `64:ff9b:1::/48`, `2002::/16` |
+
 ## Set-Based PostgreSQL Patterns (`db-set-based-queries.md`)
 
 Every query filters by the boundary column (`project_id` here) from verified auth context (`sec-boundary-isolation.md`).

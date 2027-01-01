@@ -1,10 +1,3 @@
----
-title: Modular Monolith and Module Borders
-impact: HIGH
-sections: "§3.6"
-enforced_by: dependency-cruiser / eslint-plugin-boundaries / Go depguard + review
----
-
 ## Module Borders (§3.6)
 **The standard setup of a server app is a modular monolith:** one code base, one database, and borders between business modules that checks hold. It may run as several processes (API, worker). Start with it when the spec names about four or more business areas with tables of their own (the number is our judgment). A smaller app starts with folders by business area, without borders, entry points (§3.2) and schemas (§3.7); all other rules count from the first day. Make a separate service only for a need that was measured. Example, sources and the way for an existing app: [../references/module-setup.md](../references/module-setup.md).
 

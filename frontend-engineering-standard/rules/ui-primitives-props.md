@@ -1,14 +1,7 @@
----
-title: Shared UI Primitives and Strict Component Prop Contracts
-impact: CRITICAL
-sections: "§1, §1.1, §1.2, §1.3, §2"
-enforced_by: semgrep (ui-prefer-shared-controls) + jsx-a11y + review
----
-
 ## Design-System Primitives & Strict Prop Contracts
 
 ### Design-System Primitives First (§1)
-Use the project's shared UI primitives for interactive controls, forms, cards, badges, tables, dialogs, headings, and loaders. Keep native semantic HTML (`<main>`, `<nav>`, `<section>`, `<ul>`, `<header>`) for landmarks, lists, and layout structure; do not wrap semantic HTML unnecessarily, and use raw controls only when no design-system primitive exists.
+Use the project's shared UI primitives for interactive controls, forms, cards, badges, tables, dialogs, headings, and loaders. Keep native semantic HTML (`<main>`, `<nav>`, `<section>`, `<ul>`, `<header>`) for landmarks, lists, and layout structure; use raw controls only when no design-system primitive exists.
 
 Examples; the names and props of the project's own primitives count:
 

@@ -1,10 +1,3 @@
----
-title: One Responsibility per File Kind
-impact: CRITICAL
-sections: "§2.3"
-enforced_by: review + eslint/dependency-cruiser boundaries + semgrep (ts-no-generic-error-throw-in-service)
----
-
 ## One Responsibility per File Kind (§2.3)
 
 These are the usual kinds. A project may add one (such as a policy or a mapper) and writes down what it may do; no file does the work of two.

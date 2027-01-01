@@ -1,20 +1,12 @@
----
-title: Boot Reconciliation, Health Probes, Graceful Shutdown, and Caching
-impact: MEDIUM-HIGH
-sections: "§7.1, §7.2, §7.3, §7.4, §7.5, §8.1, §8.2, §8.3, §8.4"
-enforced_by: runtime boot smoke test + integration tests + review
----
-
 ## Boot Health, Graceful Shutdown & Caching
 
 ### Startup Reconciliation & Drift Detection (§7.1, §7.2)
-- Before serving traffic, verify DB/cache connectivity, pending migrations, catalog-vs-metadata schema drift, stuck `RUNNING` jobs from crashed workers, and stale local caches.
-- A drift check compares the expected schema with the live database and names every difference.
+- Before serving traffic, check the database connection and pending migrations, compare the expected schema with the live one and name every difference, release jobs whose claim has ended (§6.5), and drop stale local caches. A missing cache server is only logged; any other failed check keeps the instance not ready.
 
 ### Health Checks (§7.3)
 Two routes, such as `/health/live` and `/health/ready`:
 - **Live:** `200` when process/event loop is responsive.
-- **Ready:** `200` only when pools, caches, and reconciliation are healthy; `503` otherwise.
+- **Ready:** `200` when this process can do useful work, `503` while it starts, stops or cannot. It checks only what every request needs. A shared service that some requests can do without shows in metrics and alerts instead: otherwise its failure takes all instances out at once.
 
 ### Graceful Shutdown (§7.4)
 - On `SIGTERM`/`SIGINT`: flip readiness to `503`, stop new connections, drain in-flight requests within a time limit (usual: `15–30s`, and shorter than the one of the platform), take no new jobs and let active steps finish, close pools, and exit `0` (or `1` on drain timeout).

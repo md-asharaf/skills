@@ -1,10 +1,3 @@
----
-title: Module Anatomy and Exports
-impact: HIGH
-sections: "§3.1, §3.3, §3.4, §3.5"
-enforced_by: dependency-cruiser / eslint-plugin-boundaries + review
----
-
 ## Module Anatomy & Boundary Hygiene (§3)
 
 ### Names and Places of Files (§3.1)

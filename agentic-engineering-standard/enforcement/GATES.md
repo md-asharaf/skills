@@ -19,7 +19,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Strict types / no bypasses | `agent-standards check` (`type-bypass`) + TS `strict`/`no-explicit-any`, Python `mypy --strict`/`pyright`/`ANN401`, Go `forbidigo`, Rust `#![forbid(unsafe_code)]`/clippy `pedantic`, JVM `allWarningsAsErrors`, PHPStan/Psalm max, C# `<Nullable>enable</Nullable>`, Dart `strict-casts` |
 | Complexity, size & params | `agent-standards check` (nesting `<=4`, `<=5` params, `<=800` file lines; functions over `80` lines are a warning, never a failure) + ESLint/Ruff/golangci/clippy/Detekt/Roslyn |
 | Duplication & dead code | `agent-standards check` (`duplication`: 10+ normalized lines across files), `jscpd`/`dupl`/`cpd`; `knip`/`vulture`/`unused` |
-| Test quality & paths | `agent-standards check` (`test-quality`, `test-path` for tests inside `src/`, `--require-tests`; Go, Rust and JVM adjacent tests allowed) |
+| Test quality & paths | `agent-standards check` (`test-quality`, `test-path` for tests inside `src/`, `--require-tests`; Go, Rust and JVM adjacent tests allowed, others with the exception `test-path`) |
 | Plain names & no debug logs | `cspell` (`templates/checks/cspell.json` `flagWords`) for single banned words, review for phrases; `no-console` / Ruff `T20` / `forbidigo` / `System.out` / `avoid_print` |
 
 ## Backend (`backend-engineering-standard/rules/`)
@@ -32,7 +32,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | Every table with customer data is handled (`arch-module-borders`) | A test of the project that lists the tables with customer data, also those reached only through a parent row, and compares them with the parts that the modules registered |
 | Side effects only in jobs/adapters | Forbidden-import rules in the arch linter + `semgrep` (`ts-no-direct-provider-call`, `ts-no-new-collaborator`, `ts-no-process-env-outside-config`, `py-no-os-environ-outside-config`) |
 | No fire-and-forget | TS `no-floating-promises` (`ignoreVoid: false`), Python Ruff `RUF006`, Go `errcheck`, Rust `unused_must_use`, JVM `FutureReturnValueIgnored`, C# `CS4014`, Dart `unawaited_futures` |
-| Transactions & N+1 (`db-*`) | `semgrep` (`ts-no-network-in-transaction`, `ts-no-await-db-in-loop`, SQL injection rules) + per-route query-count tests / `assertNumQueries` / `bullet` |
+| Transactions & N+1 (`db-*`) | `semgrep` (`ts-no-network-in-transaction`, `ts-no-await-db-in-loop`, `ts-no-sql-string-interpolation`, `py-sql-fstring-injection`) + ESLint `no-await-in-loop` + per-route query-count tests / `assertNumQueries` / `bullet` |
 | Second connection inside a transaction | Integration tests with a pool of one connection and a short wait limit (`test-backend-matrix` §10.6) |
 | Stopped, repeated and late work | Integration tests that stop the worker, send a message twice and swap the order |
 | SQL text without input (Go) | `semgrep` (`go-no-sql-sprintf`): `fmt.Sprintf` and joined parameters in the same function; values that pass through other calls, decoded bodies or builders, and one-argument calls on a receiver not named like a db, tx, conn or pool, need review |
@@ -42,6 +42,8 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 | SSRF filtering (`sec-ssrf-egress`) | `semgrep` (`ts-no-raw-fetch-of-supplied-url`); integration tests for blocked ranges, redirects and DNS rebinding; review |
 | Forward-only migrations (`db-migrations-*`) | `drizzle-kit check`, `prisma migrate diff`, `alembic check`, `manage.py makemigrations --check`, `sqlx migrate info`, `squawk`, `strong_migrations` |
 | Typed errors & tenant isolation (`api-*`, `sec-*`) | `semgrep` (`ts-no-generic-error-throw-in-service`), error-contract tests, cross-customer isolation integration tests |
+| Access refused by default (`sec-boundary-isolation` §9.6) | A test that lists all routes and fails for one that does not state its caller |
+| Database limits and rights (`db-migrations-lifecycle`) | Integration tests with the app's own login: a slow statement is stopped, and changing an append-only row is refused |
 | Logins, keys & webhooks (`sec-logins-secrets`) | Integration tests: a changed body, signature or old time is refused, a repeated event changes nothing, a closed session and a revoked key stop working, values stay readable while the key is replaced |
 | Monitoring & backups (`ops-monitoring-backups`) | A test that reads the metrics endpoint, `promtool check rules`, and a scheduled job that restores the latest backup |
 | Secrets, deps & boot (`ops-*`) | `gitleaks`, `.env.example` check, `osv-scanner` / ecosystem audit, boot smoke probe, log PII redaction tests |
@@ -62,7 +64,7 @@ Prefer automated gates over review checklists. Every project rule in `AGENTS.md`
 
 | Rule | Gate |
 | :--- | :--- |
-| App -> Package DAG (`mono-dag-topology`) | `@nx/enforce-module-boundaries`, `dependency-cruiser`, `turbo` boundaries, Cargo/Go workspace layout |
+| App -> Package DAG (`mono-dag-topology`) | `@nx/enforce-module-boundaries`, `dependency-cruiser`, `turbo` boundaries, `dpdm`, Cargo/Go workspace layout |
 | Single lockfile & workspace deps (`mono-package-protocol`) | `--frozen-lockfile`, `knip`/`depcheck`, `syncpack` |
 | Cached pipeline graph (`mono-pipelines-ci`) | Orchestrator CI graph + cache input/key review |
 

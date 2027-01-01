@@ -1,10 +1,3 @@
----
-title: Logins, Keys, Stored Secrets, and Signed Webhooks
-impact: CRITICAL
-sections: "§9.4, §9.5"
-enforced_by: integration tests (sessions, signatures, key change) + gitleaks + review
----
-
 ## Logins, Keys & Signed Webhooks
 
 Use what the framework or a proven library offers; never write your own cryptography.

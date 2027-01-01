@@ -1,10 +1,3 @@
----
-title: Short Transactions, Unit of Work, and Transactional Outbox
-impact: CRITICAL
-sections: "§6.3, §6.4, §6.5"
-enforced_by: semgrep (ts-no-network-in-transaction, ts-no-direct-provider-call) + forbidden-import architecture check + review
----
-
 ## Transactions, Append-Only Logs & Outbox
 
 ### Short Transactions & Unit of Work (§6.3)
@@ -13,7 +6,7 @@ enforced_by: semgrep (ts-no-network-in-transaction, ts-no-direct-provider-call) 
 - **One connection per transaction:** every query inside runs on the transaction's own connection, also in the helpers it calls. Taking a second connection from the pool while holding one stops the whole service when enough requests do it together.
 
 ### Append-Only Logs (§6.4)
-- Audit trails, outbox events, and ledgers are append-only, written inside the mutating transaction, and never updated/deleted in place (retention policies aside).
+- Audit trails, outbox events, and ledgers are append-only, written inside the mutating transaction, and never updated/deleted in place, apart from retention and the deletion of personal data (§9.7).
 
 ### Jobs & Transactional Outbox (§6.5)
 - Trigger external side effects (email, SMS, chat, webhooks, provider calls, cache/search sync) **only** by inserting a job or outbox record inside the same DB transaction as the state change; asynchronous workers dispatch with backoff.

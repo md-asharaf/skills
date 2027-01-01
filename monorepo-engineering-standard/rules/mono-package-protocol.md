@@ -1,10 +1,3 @@
----
-title: Lockfile Discipline, Workspace Protocol, and Shared Configs
-impact: HIGH
-sections: "§3, §5"
-enforced_by: "--frozen-lockfile / knip / depcheck / syncpack"
----
-
 ## Package Protocol & Shared Configs (§3, §5)
 
 ### Package Manager & Protocol (§3)

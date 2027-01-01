@@ -1,10 +1,3 @@
----
-title: Monorepo Topology and Package Boundary DAG
-impact: CRITICAL
-sections: "§1, §2"
-enforced_by: "@nx/enforce-module-boundaries / dependency-cruiser / turbo boundaries / dpdm"
----
-
 ## Monorepo Topology & Boundary DAG (§1–§2)
 
 ### Topology (§1)

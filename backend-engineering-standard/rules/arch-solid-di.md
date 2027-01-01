@@ -1,10 +1,3 @@
----
-title: SOLID, Dependency Injection, State, and Typed Startup Config
-impact: HIGH
-sections: "§2.4, §2.5, §2.6, §2.8"
-enforced_by: semgrep (ts-no-new-collaborator, ts-no-process-env-outside-config, py-no-os-environ-outside-config) + gitleaks + review
----
-
 ## SOLID, DI & Typed Startup Config
 
 ### SOLID Laws for Services (§2.4)

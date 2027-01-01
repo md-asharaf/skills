@@ -1,10 +1,3 @@
----
-title: Design Token Exclusivity
-impact: CRITICAL
-sections: "§4, §4.1"
-enforced_by: stylelint (declaration-strict-value, color-no-hex) + Tailwind no-arbitrary-value + review
----
-
 ## Design Token Exclusivity (§4)
 
 - Use semantic CSS/theme tokens (`globals.css` / theme config) exclusively.

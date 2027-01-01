@@ -19,7 +19,7 @@ Read the project's `agent-setup.json` first. In `light` and `client` projects th
 - [ ] **Existing pattern:** new code copies the pattern the project names; code that breaks a rule was not copied as a pattern.
 - [ ] **Scope:** only the lines the task needs; no drive-by refactors, formatting sweeps or speculative options.
 - [ ] **Needed at all:** the problem this code guards against can happen here. A finding names where the type, the framework or another layer already rules it out; removal is a proposal, never a blocker, and never for a guard that a rule or the spec asks for (customer filters, input checks, locks).
-- [ ] **Tests first:** a bug fix has a regression test; new behaviour has a test of that behaviour; tests live under `tests/` (except standard adjacent Go, Rust and JVM tests).
+- [ ] **Tests first:** a bug fix has a regression test; new behaviour has a test of that behaviour; tests stand in the project's place for them (`process-tdd-decisions` §10.4).
 - [ ] **Acceptance list (`process-inspection-verification` §7):** a feature or behaviour change has one, every line names a proof that exists, and one proof follows the real path from the action to the final effect (a small fix as defined in §7.1 needs only its regression test, except in auth, an API or money).
 - [ ] **Speed measured (`process-inspection-verification` §7.4):** a change to queues, worker or connection limits, locks or a query over many rows names its measured numbers, also from before when it existed before.
 - [ ] **No false outcome (`api-domain-exceptions` §4.6, `ui-five-view-states` §3.6):** a requested change that was refused, failed or ignored is reported; a safe repeat counts as success; after a lost answer the UI says neither that it worked nor that it failed.
@@ -38,9 +38,10 @@ Read the project's `agent-setup.json` first. In `light` and `client` projects th
 - [ ] **Each table read once per request (`db-set-based-queries`):** no second read of a row already loaded; no query inside a loop; batch work in a constant number of statements.
 - [ ] **One statement under a lock (`db-concurrency-locks`):** checks under a lock are one statement; tables locked in the project's written order and rows in id order; constraints reject conflicts instead of read-then-write.
 - [ ] **Transactions (`db-transactions-outbox`):** opened through the repository unit of work; no network call inside, and every query inside uses the transaction's own connection.
-- [ ] **Outbound calls (`api-outbound-resilience`):** timeouts, retries only when idempotent, errors mapped to typed errors.
+- [ ] **Outbound calls (`api-outbound-resilience`):** timeouts, retries only when idempotent, errors mapped to typed errors; an unknown result is settled, never counted as failed.
 - [ ] **Error contract (`api-domain-exceptions`):** typed errors with catalogue codes; one code, one status; no internal message reaches the client.
-- [ ] **Customer data isolation (`sec-boundary-isolation`):** every new query path over customer-owned data has a test proving another customer (project, workspace, organisation) can neither read nor change it.
+- [ ] **Customer data isolation (`sec-boundary-isolation`):** every new query path over customer-owned data has a test proving another customer (project, workspace, organisation) can neither read nor change it; every new route states who may call it.
+- [ ] **Uploads and personal data (`api-contracts-idempotency` §5.7, `sec-boundary-isolation` §9.7):** the content of a file is checked and it is private by default; the spec says how long new personal data is kept, and deleting the person covers it.
 - [ ] **Migrations (`db-migrations-lifecycle`):** journaled, forward-only, no silent data loss, destructive steps approved and planned.
 - [ ] **Stopped, repeated, late (`test-backend-matrix` §10.6):** new jobs and provider messages have tests for these cases, and no "in progress" status can stay for ever.
 - [ ] **Fair sharing (`ops-boot-caching` §7.5):** one customer's work or error cannot hold up the others.

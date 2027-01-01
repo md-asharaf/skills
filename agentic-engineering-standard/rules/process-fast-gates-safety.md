@@ -1,10 +1,3 @@
----
-title: Fast Feedback, Scope Guardrails, Stop-and-Ask, and Safety
-impact: CRITICAL
-sections: "§4, §5"
-enforced_by: agent-standards guard, post-edit and stop + managed-settings.json
----
-
 ## Fast-Feedback, Scope Guardrails & Safety
 
 ### Targeted Iteration & Gate Order (§4.1–§4.6)

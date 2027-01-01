@@ -1,13 +1,4 @@
----
-title: Backend 6-Dimension Testing Matrix and Runtime Boot Smoke
-impact: HIGH
-sections: "§10.1, §10.2, §10.3, §10.4, §10.6"
-enforced_by: agent-standards check (--require-tests) + CI integration/boot suite + GATES.md
----
-
 ## Backend Testing & Verification Gates (§10)
-
-Process rules live in `agentic-engineering-standard`.
 
 ### Raw Third-Party Fixtures (§10.1)
 - Unmarshal sanitized raw vendor payloads (such as `tests/fixtures/<provider>_<event>.json`) into domain parsers in integration tests; never rely solely on hand-crafted mocks.

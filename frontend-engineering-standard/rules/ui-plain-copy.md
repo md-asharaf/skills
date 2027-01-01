@@ -1,10 +1,3 @@
----
-title: Plain Human Language and Zero Developer Jargon
-impact: HIGH
-sections: "§6.1, §6.2"
-enforced_by: review + cspell (flagWords, only "tenant")
----
-
 ## Plain Human Language & Zero Developer Jargon (§6)
 
 ### Plain Language Copy (§6.1)
